@@ -63,6 +63,10 @@ await smaller.run(provenance, { surface }, { previous: run });
 
 To compute only what is needed, such as what is on screen, name the nodes in `targets`.
 
+[examples/birds.mjs](../examples/birds.mjs) does the same for tables: it joins and filters bird
+sightings, counts them for a bar chart, and traces a bar back to its rows. It defines its own
+data types and operations. Run it with `npm run example`.
+
 ## Randomness
 
 Equal deterministic computations run once, although each use gets its own step. Set

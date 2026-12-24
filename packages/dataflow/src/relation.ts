@@ -2,8 +2,8 @@
  * @module Relation
  * Says which elements of an input became which elements of an output.
  *
- * Relations let a result be traced to its sources by element, not only by step. Each input
- * element leads to at most one output element, but many can lead to the same one.
+ * Relations let a result be traced to its sources by element, not only by step. Use
+ * the simplest kind that fits, because it takes the least space.
  */
 
 /** In a table: this input element is not part of the output. */
@@ -15,7 +15,10 @@ export type ElementMap =
   /** Element i becomes element i + offset. Merging several inputs does this. */
   | { kind: 'offset'; offset: number }
   /** Element i becomes element `targets[i]`, or `NO_ELEMENT`. */
-  | { kind: 'table'; targets: Uint32Array };
+  | { kind: 'table'; targets: Uint32Array }
+  /** Any relation, as an input element and an output element in turn: `[in, out, in, out]`.
+   * Needed where one input element becomes several, as in a join. */
+  | { kind: 'pairs'; pairs: Uint32Array };
 
 export interface Relation {
   /** Name of the input port. */
@@ -47,6 +50,10 @@ function fits(map: ElementMap, inputCount: number, outputCount: number): boolean
         map.targets.length === inputCount &&
         map.targets.every((target) => target < outputCount || target === NO_ELEMENT)
       );
+    case 'pairs':
+      return (
+        map.pairs.length % 2 === 0 && map.pairs.every((element, i) => element < (i % 2 ? outputCount : inputCount))
+      );
   }
 }
 
@@ -58,6 +65,11 @@ export function originsOf(map: ElementMap, inputCount: number, outputs: Readonly
       if (outputs.has(target)) origins.push(i);
     });
     return origins;
+  }
+  if (map.kind === 'pairs') {
+    const origins = new Set<number>();
+    for (let i = 0; i < map.pairs.length; i += 2) if (outputs.has(map.pairs[i + 1])) origins.add(map.pairs[i]);
+    return [...origins].sort((a, b) => a - b);
   }
   const offset = map.kind === 'offset' ? map.offset : 0;
   return Array.from(outputs, (output) => output - offset)

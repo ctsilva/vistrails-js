@@ -25,9 +25,9 @@ export interface DataRef {
   output: string;
 }
 
-/** A relation as recorded. A table is kept with the values, under its content ID. */
+/** A relation as recorded. Its array, if any, is kept with the values, under its content ID. */
 export interface RelationRecord extends Omit<Relation, 'map'> {
-  map: Exclude<ElementMap, { kind: 'table' }> | { kind: 'table'; id: ContentId };
+  map: Extract<ElementMap, { kind: 'same' | 'offset' }> | { kind: 'table' | 'pairs'; id: ContentId };
 }
 
 /** One operation applied to particular data with particular parameters. */
@@ -46,9 +46,15 @@ export interface Step {
   relations: RelationRecord[];
 }
 
+const elementArray: DataType<Uint32Array> = {
+  name: 'element-array',
+  parts: (elements) => ({ elements }),
+  elements: () => ({}),
+};
+
 export class Provenance {
   private readonly records: Step[] = [];
-  /** Data and relation tables. */
+  /** Data and relation arrays. */
   private readonly values = new Map<ContentId, unknown>();
 
   get steps(): readonly Step[] {
@@ -118,7 +124,9 @@ export class Provenance {
 
   /** The element map of a recorded relation. */
   elementMap({ map }: RelationRecord): ElementMap {
-    return map.kind === 'table' ? { kind: 'table', targets: this.load(map.id) as Uint32Array } : map;
+    if (!('id' in map)) return map;
+    const elements = this.load(map.id) as Uint32Array;
+    return map.kind === 'table' ? { kind: 'table', targets: elements } : { kind: 'pairs', pairs: elements };
   }
 
   private load(id: ContentId): unknown {
@@ -158,15 +166,11 @@ export class Provenance {
   }
 
   private async storeMap(map: ElementMap): Promise<RelationRecord['map']> {
-    if (map.kind !== 'table') return map;
-    const table: DataType<Uint32Array> = {
-      name: 'element-table',
-      parts: (targets) => ({ targets }),
-      elements: () => ({}),
-    };
-    const { id } = await describe(table, map.targets);
-    this.values.set(id, map.targets);
-    return { kind: 'table', id };
+    if (map.kind === 'same' || map.kind === 'offset') return map;
+    const elements = map.kind === 'table' ? map.targets : map.pairs;
+    const { id } = await describe(elementArray, elements);
+    this.values.set(id, elements);
+    return { kind: map.kind, id };
   }
 
   private append(step: Omit<Step, 'id'>): Step {
