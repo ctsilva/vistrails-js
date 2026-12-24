@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Provenance with shapes · vistrails-js</title>
+    <link rel="stylesheet" href="./tutorial.css" />
+    <script type="module" src="./cells.js"></script>
+  </head>
+  <body>
+    <div class="layout">
+      <nav aria-label="On this page">
+        <ol>
+          <li><a href="#scene">The scene</a></li>
+          <li><a href="#draw">Draw it</a></li>
+          <li><a href="#actions">Actions</a></li>
+          <li><a href="#mouse">Move and delete</a></li>
+          <li><a href="#tree">The version tree</a></li>
+          <li><a href="#difference">What happened?</a></li>
+          <li><a href="#replay">Play it again</a></li>
+          <li><a href="#whole">The whole app</a></li>
+          <li><a href="#sdk">Then and now</a></li>
+        </ol>
+      </nav>
+      <main>
+        <h1>Provenance with shapes</h1>
+        <p class="lede">
+          We build a small drawing app that remembers everything. People add, move and delete boxes and triangles. They
+          can go back to any moment, and continue from there without losing what they did later.
+        </p>
+        <p>
+          This is the <em>shapes</em> example of the VisTrails SDK, which gave the same abilities to desktop programs.
+          If you have not used this library before, start with <a href="./first-app.html">Your first app</a>. The code
+          on this page runs in the page. Change it, and press <strong>Run</strong>. Later cells use the names of earlier
+          ones, so run them in order.
+        </p>
+
+        <section id="scene">
+          <h2>1. The scene</h2>
+          <p>
+            What should be remembered? Here it is the list of shapes. Everything that is remembered is a parameter of a
+            module, so one module has this list, and gives it to a view that draws it.
+          </p>
+          <figure class="cell" data-app data-title="One module and one view">
+            <script type="text/plain">
+              import { defineModule, listOf, Pipeline } from '@vistrails/dataflow';
+
+              const shapeList = listOf('shapes');
+
+              const scene = defineModule({
+                name: 'scene',
+                title: 'Scene',
+                outputs: { shapes: shapeList },
+                defaults: { shapes: [] },
+                run: (_, { shapes }) => ({ outputs: { shapes } }),
+              });
+
+              const drawing = defineModule({ name: 'drawing', title: 'Drawing', inputs: { shapes: shapeList } });
+
+              const pipeline = new Pipeline([scene, drawing])
+                .add('scene', scene, { shapes: [] })
+                .add('drawing', drawing)
+                .connect('scene.shapes', 'drawing.shapes');
+            </script>
+          </figure>
+          <p>
+            This is a very small pipeline, and that is fine. An app that only needs versions uses the same parts as one
+            that computes a lot. If you later want to compute something from the shapes, add a module.
+          </p>
+        </section>
+
+        <section id="draw">
+          <h2>2. Draw it</h2>
+          <p>
+            The view makes an SVG element with one polygon per shape. It returns a copy as a picture, for the gallery of
+            versions.
+          </p>
+          <figure class="cell" data-app data-title="Draw the shapes, and start">
+            <script type="text/plain">
+              import { startApp } from '@vistrails/app';
+
+              const POINTS = { box: '0,0 50,0 50,50 0,50', triangle: '25,0 50,50 0,50' };
+
+              function create(tag, attributes) {
+                const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+                for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+                return element;
+              }
+
+              const canvas = create('svg', { viewBox: '0 0 480 300' });
+              canvas.style.cssText = 'display: block; background: #f1f6fa; touch-action: none; user-select: none';
+
+              function draw({ shapes }) {
+                canvas.replaceChildren(
+                  ...shapes.map(({ id, kind, x, y, color }) =>
+                    create('polygon', { 'data-id': id, points: POINTS[kind], transform: `translate(${x} ${y})`, fill: color }),
+                  ),
+                );
+                return 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(canvas));
+              }
+
+              const app = await startApp({
+                pipeline,
+                views: { drawing: draw },
+                describe: (pipeline) => `Shapes: ${pipeline.find('scene').parameters.shapes.length}`,
+              });
+              out.append(canvas);
+            </script>
+          </figure>
+        </section>
+
+        <section id="actions">
+          <h2>3. Actions</h2>
+          <p>
+            In the first tutorial, a change was a preview until someone accepted it. That is right for settings, which
+            people try out. Here every action counts, so <code>perform</code> makes a version at once. It gets a name
+            for the version, the module, and a function from the old parameters to the new ones.
+          </p>
+          <figure class="cell" data-app data-title="Buttons that add a shape">
+            <script type="text/plain">
+              function add(kind) {
+                const color = `hsl(${Math.floor(360 * Math.random())} 60% 55%)`;
+                return app.perform(`Add ${kind}`, 'scene', ({ shapes }) => {
+                  const place = 20 + 25 * shapes.length;
+                  const shape = { id: crypto.randomUUID(), kind, x: place % 430, y: place % 250, color };
+                  return { shapes: [...shapes, shape] };
+                });
+              }
+
+              for (const kind of ['box', 'triangle']) {
+                const button = document.createElement('button');
+                button.textContent = `Add ${kind}`;
+                button.onclick = () => add(kind);
+                out.append(button);
+              }
+            </script>
+          </figure>
+          <p>
+            The color is random, but it is chosen <em>before</em> the action and becomes part of the scene. If
+            <code>run</code> or <code>draw</code> chose it, going back to a version would not bring back the same
+            picture.
+          </p>
+          <p>Code can perform the same actions:</p>
+          <figure class="cell" data-title="Add three shapes">
+            <script type="text/plain">
+              await add('triangle');
+              await add('box');
+              await add('triangle');
+              show(app.session.document.history.versions.map(({ label }) => label));
+            </script>
+          </figure>
+        </section>
+
+        <section id="mouse">
+          <h2>4. Move and delete</h2>
+          <p>
+            A drag has many positions, and only the last one matters. <code>adjust</code> shows each of them without
+            remembering it, and <code>perform</code> at the end makes one version.
+          </p>
+          <figure class="cell" data-app data-title="Drag to move, double-click to delete">
+            <script type="text/plain">
+              const shapeWith = (id) => app.pipeline.find('scene').parameters.shapes.find((shape) => shape.id === id);
+              const move = (id, x, y) => ({ shapes }) => ({
+                shapes: shapes.map((shape) => (shape.id === id ? { ...shape, x, y } : shape)),
+              });
+              const remove = (id) => ({ shapes }) => ({ shapes: shapes.filter((shape) => shape.id !== id) });
+
+              // From the screen to the coordinates of the drawing
+              const pointAt = ({ clientX, clientY }) =>
+                new DOMPoint(clientX, clientY).matrixTransform(canvas.getScreenCTM().inverse());
+
+              let pressed;
+              let drag;
+
+              canvas.onpointerdown = (event) => {
+                pressed = shapeWith(event.target.dataset.id);
+                if (!pressed) return;
+                const { id, x, y } = pressed;
+                const start = pointAt(event);
+                drag = (event) => {
+                  const point = pointAt(event);
+                  return move(id, Math.round(x + point.x - start.x), Math.round(y + point.y - start.y));
+                };
+                canvas.setPointerCapture(event.pointerId);
+              };
+              canvas.onpointermove = (event) => {
+                if (drag) app.adjust('scene', drag(event));
+              };
+              canvas.onpointerup = (event) => {
+                if (drag) app.perform(`Move ${pressed.kind}`, 'scene', drag(event));
+                drag = undefined;
+              };
+              canvas.onpointercancel = () => {
+                drag = undefined;
+                app.session.revert();
+              };
+              canvas.ondblclick = () => {
+                if (pressed) app.perform(`Delete ${pressed.kind}`, 'scene', remove(pressed.id));
+              };
+            </script>
+          </figure>
+          <p>
+            Go back to the drawing in step 2, and move something. A click that moves nothing makes no version, because
+            the scene stays the same.
+          </p>
+          <p>
+            <code>pressed</code> and <code>drag</code> are ordinary variables. They say what the mouse is doing, and
+            nobody wants to go back to that. Deciding what <em>not</em> to remember is a part of the design.
+          </p>
+        </section>
+
+        <section id="tree">
+          <h2>5. The version tree</h2>
+          <figure class="cell" data-app data-title="Show the versions">
+            <script type="text/plain">
+              app.panel.setOpen(true);
+              out.append(app.panel.element);
+            </script>
+          </figure>
+          <p class="try">
+            <strong>Try it.</strong> Click an older version, and add a box there. The tree gets a second branch, and the
+            shapes that you added before are still in the first one. An ordinary undo list would have dropped them.
+          </p>
+          <p>
+            The tree folds long chains of versions, and the + button shows them. Look at the gallery too, write a note
+            on a version, and mark the one that you like best. Undo in the panel goes to the version above, and Redo
+            returns to where you were last.
+          </p>
+        </section>
+
+        <section id="difference">
+          <h2>6. What happened?</h2>
+          <p>
+            Names such as “Move box” are only for people. A version has the whole pipeline, so what someone did can
+            always be found by comparing it with the version that it was made from:
+          </p>
+          <figure class="cell" data-title="Compare each version with its parent">
+            <script type="text/plain">
+              const shapesOf = (version) => app.session.pipelineOf(version).find('scene').parameters.shapes;
+              const has = (shapes) => (shape) => shapes.some(({ id }) => id === shape.id);
+
+              const { versions } = app.session.document.history;
+              for (const version of versions.slice(1)) {
+                const before = shapesOf(versions[version.parent]);
+                const after = shapesOf(version);
+                const added = after.filter((shape) => !has(before)(shape)).length;
+                const deleted = before.filter((shape) => !has(after)(shape)).length;
+                const moved = after.filter(({ id, x, y }) =>
+                  before.some((old) => old.id === id && (old.x !== x || old.y !== y)),
+                ).length;
+                show(`${version.parent} → ${version.id}: ${added} added, ${deleted} deleted, ${moved} moved`);
+              }
+            </script>
+          </figure>
+          <p class="try">
+            <strong>Try it.</strong> Compare two versions of different branches instead. This works as well, because a
+            version does not depend on how someone got there.
+          </p>
+        </section>
+
+        <section id="replay">
+          <h2>7. Play it again</h2>
+          <p>The parents of a version tell how it was made, from the start. Watch the drawing while this runs:</p>
+          <figure class="cell" data-title="Show how this drawing was made">
+            <script type="text/plain">
+              const { history } = app.session.document;
+              const path = [];
+              for (let id = history.current; id !== null; id = history.versions[id].parent) path.unshift(id);
+
+              canvas.scrollIntoView({ block: 'center', behavior: 'smooth' });
+              for (const id of path) {
+                app.select(id);
+                await new Promise((resolve) => setTimeout(resolve, 400));
+              }
+              show(path.map((id) => history.versions[id].label).join(' → '));
+            </script>
+          </figure>
+        </section>
+
+        <section id="whole">
+          <h2>8. The whole app</h2>
+          <p>
+            These are the cells that belong to the app, as one file. To use it in a page of your own, add
+            <code>const out = document.body;</code> after the imports, and the styles of the panel, as in
+            <a href="./first-app.html#versions">the first tutorial</a>. Saving and opening also works as
+            <a href="./first-app.html#save">described there</a>.
+          </p>
+          <figure class="cell" data-whole data-title="shapes.js"></figure>
+        </section>
+
+        <section id="sdk">
+          <h2>9. Then and now</h2>
+          <p>The original does the same with other means:</p>
+          <table>
+            <thead>
+              <tr>
+                <th></th>
+                <th>VisTrails SDK</th>
+                <th>Here</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>A version is</th>
+                <td>an action, such as “move shape 3”, and its inverse</td>
+                <td>the whole pipeline</td>
+              </tr>
+              <tr>
+                <th>Going to a version</th>
+                <td>performs the actions or inverses on the way there</td>
+                <td>shows its pipeline</td>
+              </tr>
+              <tr>
+                <th>For each action, you write</th>
+                <td>a class that can be performed, saved and loaded, and how to invert it</td>
+                <td>a function from the old parameters to the new ones</td>
+              </tr>
+              <tr>
+                <th>Long histories</th>
+                <td>need checkpoints, so that there are not too many actions to perform</td>
+                <td>take more space, because every version has all shapes</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            Whole versions are simpler, and no inverse can be wrong. Actions need less space. If your scene has
+            thousands of shapes, keep them in a file or a database, and only its name and the changes in the parameters.
+          </p>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

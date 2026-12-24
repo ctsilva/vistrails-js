@@ -98,6 +98,19 @@ const CASES = {
     engine.stop();
     return [!!failure, by, app.failureOf('scale') ?? 'fine', app.session.isPreview, drawn.at(-1)];
   },
+  async 'makes each action a version'() {
+    const { app } = await window.start();
+    const double = ({ by }) => ({ by: by * 2 });
+    const made = await Promise.all([
+      app.perform('First', 'scale', double),
+      app.perform('Second', 'scale', double),
+      app.perform('Fails', 'scale', { by: -1 }),
+      app.perform('Same', 'scale', {}),
+    ]);
+    const { versions } = app.session.document.history;
+    const { by } = app.pipeline.find('scale').parameters;
+    return [made, versions.map(({ label }) => label), by, app.session.isDraft, app.session.isPreview];
+  },
   async 'connects all kinds of fields'() {
     const { app } = await window.start();
     const form = document.createElement('form');
@@ -134,6 +147,7 @@ const EXPECTED = {
   ],
   'runs in a worker': [['2,4m', '3,6m'], 'Scale: by 3', ['3,6m']],
   'keeps a failure that the user can repair': [true, -1, 'fine', true, '4,8m'],
+  'makes each action a version': [[true, true, false, false], ['Start', 'First', 'Second'], 8, false, false],
   'connects all kinds of fields': [
     ['2', false, true, false],
     { by: 7, isRounded: true, mode: 'b', unit: 'km' },

@@ -13,6 +13,7 @@ export default defineConfig({
     rolldownOptions: {
       input: [
         resolve('tutorial/first-app.html'),
+        resolve('tutorial/shapes.html'),
         resolve('examples/birds/index.html'),
         resolve('examples/tables/index.html'),
       ],

@@ -12,8 +12,7 @@ nobody else has used them yet.
 4. **A dataflow editor**, as an optional package. A first version is done: `@vistrails/editor`, with `examples/tables`.
 5. **More tutorials**, as pages with cells that can be edited and run, like those of Autark:
    - your own modules, with the editor
-   - provenance, with the shapes example of the VisTrails SDK (`examples/shapes` there): people add, move and delete
-     boxes and triangles, and each of these actions is a version. It has no dataflow to explain first.
+   - provenance, with the shapes example of the VisTrails SDK. Done: `tutorial/shapes.html`.
    - a complete app
    - maps with Autark
 

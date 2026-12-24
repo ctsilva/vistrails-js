@@ -143,6 +143,12 @@ app.session.accept();
 const text = app.save(); // give it to `startApp` as `saved` to continue
 ```
 
+In some apps every action counts, and nobody wants to accept each one. There, `perform` makes a version at once:
+
+```js
+await app.perform('Add box', 'scene', ({ shapes }) => ({ shapes: [...shapes, box] }));
+```
+
 A view is drawn when its inputs are there and something changed for it. If its function returns a picture as a data URL,
 the versions keep it for the gallery. An app that needs more control can use `app.engine`, `app.session`, `app.runner`
 and `app.panel`, or connect these parts itself, as Faceta and birdvis-js do.

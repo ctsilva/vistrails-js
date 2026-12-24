@@ -153,3 +153,34 @@ code {
   align-items: center;
   gap: 8px;
 }
+.cell .out > button {
+  margin-right: 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-control);
+  border-radius: 7px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.cell .out > svg {
+  width: 100%;
+  max-width: 640px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+}
+.cell .out polygon {
+  cursor: move;
+}
+main table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+main :is(th, td) {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}

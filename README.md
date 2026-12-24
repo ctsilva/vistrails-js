@@ -30,6 +30,7 @@ npm run dev       # then open /tutorial/first-app.html or /examples/birds/
 
 - **Tutorial**: `/tutorial/first-app.html` on the development server builds a small app, step by step, in cells that
   you can change and run
+- **Provenance**: `/tutorial/shapes.html` builds a drawing app in which every action becomes a version.
 - [Guide](docs/GUIDE.md): the concepts, with an example that runs
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel

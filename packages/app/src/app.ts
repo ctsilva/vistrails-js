@@ -56,6 +56,9 @@ export async function startApp(options: AppOptions): Promise<App> {
   return app;
 }
 
+/** New values for some parameters, or a function that makes them from the current ones. */
+export type ParameterChange = object | ((parameters: any) => object);
+
 export class App {
   readonly engine: AppEngine;
   readonly session: Session<{ history: HistoryDescription }>;
@@ -67,6 +70,10 @@ export class App {
   private readonly isEditable: boolean;
   /** Why modules failed, by signature. */
   private readonly failures = new Map<string, string>();
+  /** Actions wait for each other, so that each becomes a version. */
+  private actions: Promise<unknown> = Promise.resolve();
+  /** Names the version of the action that is going on. */
+  private label: string | undefined;
 
   /** Use `startApp`, which also runs the pipeline. */
   constructor(options: AppOptions) {
@@ -81,7 +88,7 @@ export class App {
     this.session = new Session(types, { history });
     this.drawer = new ViewDrawer(this.engine, views, viewTypes);
     this.runner = new Runner(this.engine, {
-      nameVersion: (after, before) => describeChange(after, before) || 'Change',
+      nameVersion: (after, before) => (this.label ?? describeChange(after, before)) || 'Change',
       failed: (error) => this.report(error),
       keepsFailures: isEditable,
       changed: () => this.showWork(),
@@ -104,8 +111,8 @@ export class App {
   }
 
   /** Show other parameters of a module at once, while the user still moves something. Its other parameters stay. */
-  adjust(module: string, parameters: object): void {
-    this.runner.adjust(this.configured(module, parameters));
+  adjust(module: string, change: ParameterChange): void {
+    this.runner.adjust(this.configured(module, change));
   }
 
   /** Keep what `adjust` did, as a preview that the user can accept. */
@@ -114,8 +121,32 @@ export class App {
   }
 
   /** Change parameters of a module in one step. Its other parameters stay. */
-  change(module: string, parameters: object): Promise<void> {
-    return this.edit(this.configured(module, parameters));
+  change(module: string, change: ParameterChange): Promise<void> {
+    return this.edit(this.configured(module, change));
+  }
+
+  /** Change parameters and keep the result as a version at once, without a preview. This is for apps in which every
+   * action counts, such as a drawing. Use a function for changes that depend on the parameters, because another action
+   * can still be going on.
+   * @param label - Names the version, such as `Add box`.
+   * @returns Whether there is a new version. There is none if nothing changed, or if a module failed. */
+  perform(label: string, module: string, change: ParameterChange): Promise<boolean> {
+    const act = async () => {
+      const { session } = this;
+      const { settled } = session;
+      const count = session.acceptedDocument.history.versions.length;
+      this.label = label;
+      try {
+        await this.runner.edit(this.configured(module, change), { isAsked: true, isDecided: true });
+      } finally {
+        this.label = undefined;
+      }
+      if (session.isDraft && !this.isEditable) session.edit(settled);
+      return session.acceptedDocument.history.versions.length > count;
+    };
+    const action = this.actions.then(act);
+    this.actions = action.catch(() => {});
+    return action;
   }
 
   /** Change the pipeline in any way, such as adding a module. */
@@ -171,10 +202,12 @@ export class App {
     await this.draw();
   }
 
-  private configured(module: string, parameters: object): Pipeline {
+  private configured(module: string, change: ParameterChange): Pipeline {
     const { pipeline } = this;
     pipeline.typeOf(module);
-    return pipeline.configure(module, { ...pipeline.find(module)!.parameters, ...parameters });
+    const { parameters } = pipeline.find(module)!;
+    const changed = typeof change === 'function' ? change(parameters) : change;
+    return pipeline.configure(module, { ...parameters, ...changed });
   }
 
   private async draw(): Promise<void> {
