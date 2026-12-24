@@ -100,7 +100,7 @@ export class Session<Document extends Versioned> {
   }
 
   pipelineOf({ pipeline: description }: Version): Pipeline {
-    const pipeline = this.pipelines.get(description) ?? new Pipeline(this.available, description);
+    const pipeline = this.pipelines.get(description) ?? Pipeline.open(this.available, description);
     this.pipelines.set(description, pipeline);
     return pipeline;
   }

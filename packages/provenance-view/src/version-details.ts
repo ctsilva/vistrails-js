@@ -12,6 +12,7 @@ export class VersionDetails {
   private readonly name = create('input', { type: 'text', maxLength: 64, ariaLabel: 'Version name' });
   private readonly action = create('p');
   private readonly origin = create('small');
+  private readonly missing = create('p', { className: 'pv-missing', role: 'status' });
   private readonly note = create('textarea', {
     rows: 2,
     maxLength: 2000,
@@ -27,6 +28,7 @@ export class VersionDetails {
       { className: 'pv-details' },
       this.picture,
       create('div', {}, this.name, this.action, this.origin),
+      this.missing,
       this.note,
       create('div', { className: 'pv-marks' }, this.prefer, this.hide),
     );
@@ -44,6 +46,9 @@ export class VersionDetails {
     this.origin.textContent = [dateText(current), parent !== null && 'from ' + versions[parent].label]
       .filter(Boolean)
       .join(' · ');
+    const { missingTypes } = session.pipelineOf(current);
+    this.missing.hidden = !missingTypes.length;
+    this.missing.textContent = `Not everything can run, because this app does not have ${missingTypes.join(', ')}.`;
     fillField(this.note, note);
     this.prefer.textContent = id === preferred ? '★ Preferred' : '☆ Prefer';
     this.prefer.setAttribute('aria-pressed', String(id === preferred));

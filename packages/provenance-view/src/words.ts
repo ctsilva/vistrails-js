@@ -2,7 +2,7 @@
  * @module Words
  * Describes modules and changes in general words, for apps that do not have their own.
  */
-import { isView, type Pipeline } from '@vistrails/dataflow';
+import { isView, type Pipeline, type Status } from '@vistrails/dataflow';
 
 /** Longest text of one value. */
 const MAX_LENGTH = 24;
@@ -11,6 +11,14 @@ const MAX_CHANGES = 2;
 
 export function titleOf(pipeline: Pipeline, module: string): string {
   return pipeline.typeOf(module).title ?? module;
+}
+
+/** Why a module has no result, or nothing if it has one. */
+export function statusText(pipeline: Pipeline, module: string, status: Status): string {
+  if (pipeline.typeOf(module).isUnknown) return `Missing: ${pipeline.find(module)!.type}`;
+  return { done: '', outdated: 'Needs to run', incomplete: 'Needs an input', unavailable: 'Needs a missing module' }[
+    status
+  ];
 }
 
 /** The parameters of a module, one per line. */

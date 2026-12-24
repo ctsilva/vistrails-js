@@ -263,11 +263,14 @@
 .pv-panel .pv-modules .pv-outdated {
   background: var(--module-waiting);
 }
-.pv-panel .pv-modules .pv-incomplete {
+.pv-panel .pv-modules :is(.pv-incomplete, .pv-unavailable) {
   background: var(--module-stuck);
 }
-.pv-panel .pv-modules :is(.pv-outdated, .pv-incomplete) small {
+.pv-panel .pv-modules :is(.pv-outdated, .pv-incomplete, .pv-unavailable) small {
   color: var(--module-ink);
+}
+.pv-panel .pv-modules .pv-unavailable {
+  border-style: dashed;
 }
 .pv-panel .pv-modules [aria-current='true'] {
   border-color: var(--module-selected);
@@ -350,6 +353,15 @@
 }
 .pv-details small {
   color: var(--text-muted);
+}
+.pv-details .pv-missing {
+  grid-column: 1 / -1;
+  padding: 6px 10px;
+  border: 1px dashed currentcolor;
+  border-radius: 6px;
+}
+.pv-details .pv-missing[hidden] {
+  display: none;
 }
 .pv-details textarea {
   grid-column: 1 / -1;

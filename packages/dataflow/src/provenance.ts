@@ -35,8 +35,10 @@ export type Steps = ReadonlyMap<string, Step>;
  * - `done`: there is a result.
  * - `outdated`: the module has to run.
  * - `incomplete`: it cannot run, because it or a module before it lacks an input.
+ * - `unavailable`: it cannot run, because the app does not have its type or that of a module before it. The record can
+ *   still have what it did.
  */
-export type Status = 'done' | 'outdated' | 'incomplete';
+export type Status = 'done' | 'outdated' | 'incomplete' | 'unavailable';
 
 /** The state of each module of a pipeline. A view is done when it has everything to draw. */
 export function statusOf(pipeline: Pipeline, steps: Steps): Map<string, Status> {
@@ -46,7 +48,8 @@ export function statusOf(pipeline: Pipeline, steps: Steps): Map<string, Status> 
     const isReady = isView(pipeline.typeOf(name))
       ? Object.values(pipeline.sourcesOf(name)).every(({ module }) => statuses.get(module) === 'done')
       : steps.has(signature!);
-    if (!signature) statuses.set(name, 'incomplete');
+    if (pipeline.unavailable.has(name)) statuses.set(name, 'unavailable');
+    else if (!signature) statuses.set(name, 'incomplete');
     else statuses.set(name, isReady ? 'done' : 'outdated');
   }
   return statuses;

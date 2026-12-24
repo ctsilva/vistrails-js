@@ -184,7 +184,10 @@
 .vt-outdated > .vt-box {
   background: var(--module-waiting);
 }
-:is(.vt-incomplete, .vt-failed) > .vt-box {
+.vt-unavailable > .vt-box {
+  border-style: dashed;
+}
+:is(.vt-incomplete, .vt-unavailable, .vt-failed) > .vt-box {
   background: var(--module-stuck);
 }
 .vt-node[data-selected] > .vt-box {

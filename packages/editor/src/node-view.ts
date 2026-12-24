@@ -4,7 +4,7 @@
  */
 import type { App } from '@vistrails/app';
 import type { Pipeline, Position, Status } from '@vistrails/dataflow';
-import { linesOf, titleOf } from '@vistrails/provenance-view';
+import { linesOf, statusText, titleOf } from '@vistrails/provenance-view';
 import { create } from './elements.ts';
 
 /** Settings to mention in the box. */
@@ -16,10 +16,16 @@ const PORT_MARGIN = 5;
 
 export type Side = 'input' | 'output';
 
-const STATUS_TEXT: Partial<Record<Status, string>> = { outdated: 'Needs to run', incomplete: 'Needs an input' };
+/** The type and the ports of a module. In another version, the module with this name can have others. */
+export function shapeOf(pipeline: Pipeline, name: string): string {
+  const { inputs, outputs, isUnknown } = pipeline.typeOf(name);
+  return JSON.stringify([pipeline.find(name)!.type, isUnknown, Object.keys(inputs), Object.keys(outputs)]);
+}
 
 export class NodeView {
   readonly name: string;
+  /** Another one needs another box. */
+  readonly shape: string;
   readonly element: HTMLElement;
   private readonly box = create('div', { className: 'vt-box' });
   private readonly title = create('b');
@@ -28,6 +34,7 @@ export class NodeView {
 
   constructor(name: string, app: App) {
     this.name = name;
+    this.shape = shapeOf(app.pipeline, name);
     const { inputs, outputs } = app.pipeline.typeOf(name);
     this.box.append(this.title, this.detail);
     this.addPorts('input', Object.keys(inputs));
@@ -61,7 +68,7 @@ export class NodeView {
     // The name tells modules with the same title apart.
     const isShared = pipeline.modules.some((other) => other.name !== name && titleOf(pipeline, other.name) === title);
     const lines = [...(isShared ? [name] : []), ...linesOf(pipeline, name)];
-    const detail = failure ?? STATUS_TEXT[status] ?? lines.slice(0, MAX_LINES).join(' · ');
+    const detail = (failure ?? statusText(pipeline, name, status)) || lines.slice(0, MAX_LINES).join(' · ');
     this.title.textContent = title;
     this.detail.textContent = detail;
     this.box.title = detail;

@@ -120,7 +120,7 @@ console.log(ran); // ['above/1']
 
 Pipelines never change. `add`, `configure`, `connect` and `remove` return a new one. It can be
 incomplete: modules without all their inputs just do not run. `statusOf(pipeline, engine.steps)` says
-which modules are `done`, `outdated` or `incomplete`. To compute only some modules, name them in
+which modules are `done`, `outdated`, `incomplete` or `unavailable`. To compute only some modules, name them in
 `targets`.
 
 This is [examples/temperatures.mjs](../examples/temperatures.mjs). [examples/birds](../examples/birds) is a
@@ -398,6 +398,20 @@ A data type can put a `summary` in the record, such as the dates in a table. A m
 
 Give an engine a `cache` to keep slow results between sessions, for example in a browser database. A
 damaged entry is ignored and computed again.
+
+### Files with unknown modules
+
+Someone can open a file without having all of its packages, or with newer versions of them. A `Session`, and so
+`startApp`, opens it anyway. A module whose type is missing keeps its name, parameters and connections, but it cannot
+run, and neither can what comes after it. They are `unavailable`. The rest works, and the versions keep their notes and
+pictures. When the types are there again, so are the results.
+
+`pipeline.missingTypes` has the names of these types, and `pipeline.unavailable` those of the modules. The panel and the
+editor show both. An app that draws its own `views` should also look at them: a view that is not available is not drawn,
+so it keeps showing the version before. `viewTypes` are emptied.
+
+To open a single pipeline in this way, use `Pipeline.open(available, description)`. `new Pipeline` refuses unknown types,
+because in code they are mistakes.
 
 ## Randomness
 

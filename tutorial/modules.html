@@ -413,6 +413,30 @@
             <code>blur</code>. <code>createPackage</code> checks that. Two packages with the same name are refused.
           </p>
           <p>
+            What if someone gets a saved file, but not all of its packages? Here we open the app from above without the
+            mirrors:
+          </p>
+          <figure class="cell" data-title="A package is missing">
+            <script type="text/plain">
+              const opened = await startApp({
+                pipeline: new Pipeline([images]),
+                saved: shared.save(),
+                viewTypes: { 'image.show': drawPicture },
+                isEditable: true,
+              });
+              const openedEditor = new PipelineEditor(opened);
+              openedEditor.element.style.height = '600px';
+              opened.panel.setOpen(true);
+              out.append(openedEditor.element, opened.panel.element);
+              show(opened.pipeline.missingTypes);
+            </script>
+          </figure>
+          <p>
+            All versions are there, with their notes and pictures. The missing module cannot run, and neither can what
+            comes after it, but nothing is lost: with the package, everything works again. Click
+            <strong>turn</strong> to see what it was. You can also remove it, and connect the picture to the pattern.
+          </p>
+          <p>
             To share yours, publish it with npm. Export the package, and also the types of your data and what draws
             them, so that others can connect to your modules: <code>export { images, image, drawPicture };</code>
           </p>

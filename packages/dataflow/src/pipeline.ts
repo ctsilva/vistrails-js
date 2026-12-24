@@ -8,7 +8,9 @@
 import { contentId, type ContentId } from './content-id.ts';
 import { isView, typeId, type ModuleType } from './module-type.ts';
 import { indexTypes, type Available } from './package.ts';
+import { isSamePort, parsePort, sortModules } from './ports.ts';
 import type { DataRef } from './provenance.ts';
+import { createUnknownType, UNKNOWN_DATA } from './unknown-type.ts';
 
 /** One use of a module type. */
 export interface Module {
@@ -70,16 +72,26 @@ export class Pipeline {
   /** Pipelines can have hundreds of modules, so nothing should search for them. */
   private readonly byName: ReadonlyMap<string, Module>;
   private readonly typesById: ReadonlyMap<string, ModuleType>;
+  /** What stands for the types that are missing, by module. */
+  private readonly unknown: ReadonlyMap<string, ModuleType>;
+  private blocked: ReadonlySet<string> | undefined;
+  private readonly allowsUnknown: boolean;
   /** The inputs of each module, by port. */
   private readonly sources = new Map<string, Record<string, Port>>();
 
   /**
    * @param available - The packages and module types that the pipeline can use.
    * @param description - A saved pipeline. Without it, start with an empty one.
+   * @param allowsUnknown - Use `Pipeline.open` for this.
    * @throws If names of modules, types or packages repeat, types or ports are unknown, or connections do not fit.
    */
-  constructor(available: readonly Available[], description: PipelineDescription = { modules: [], connections: [] }) {
+  constructor(
+    available: readonly Available[],
+    description: PipelineDescription = { modules: [], connections: [] },
+    allowsUnknown = false,
+  ) {
     this.available = available;
+    this.allowsUnknown = allowsUnknown;
     // This also drops parameters that are undefined.
     const { modules, connections }: PipelineDescription = JSON.parse(JSON.stringify(description));
     this.byName = new Map(modules.map((module) => [module.name, module]));
@@ -87,21 +99,56 @@ export class Pipeline {
     this.typesById = indexTypes(available);
     this.types = [...this.typesById.values()];
     this.connections = connections;
+    this.unknown = new Map(
+      modules.filter(({ type }) => !this.typesById.has(type)).map((module) => [module.name, this.standIn(module)]),
+    );
+    const [missing] = this.missingTypes;
+    if (missing && !allowsUnknown) throw Error(`Unknown module type ${missing}`);
     for (const connection of connections) this.addConnection(connection);
     this.modules = sortModules(modules, connections);
+  }
+
+  /** Open a saved pipeline, even if it has modules of types that are not available. Those cannot run, and neither can
+   * the modules after them, but they keep their parameters and connections. */
+  static open(available: readonly Available[], description: PipelineDescription): Pipeline {
+    return new Pipeline(available, description, true);
+  }
+
+  /** Names and versions of the module types that are not available. */
+  get missingTypes(): string[] {
+    return [...new Set([...this.unknown.keys()].map((name) => this.find(name)!.type))];
+  }
+
+  /** Names of the modules that cannot run, because their type or that of a module before them is missing. */
+  get unavailable(): ReadonlySet<string> {
+    if (this.blocked) return this.blocked;
+    const blocked = new Set(this.unknown.keys());
+    if (blocked.size)
+      for (const { name } of this.modules)
+        if (Object.values(this.sourcesOf(name)).some(({ module }) => blocked.has(module))) blocked.add(name);
+    this.blocked = blocked;
+    return blocked;
+  }
+
+  /** This pipeline without the modules that are unavailable. */
+  get runnable(): Pipeline {
+    const { unavailable } = this;
+    if (!unavailable.size) return this;
+    return new Pipeline(this.available, {
+      modules: this.modules.filter(({ name }) => !unavailable.has(name)),
+      connections: this.connections.filter(({ to }) => !unavailable.has(to.module)),
+    });
   }
 
   find(name: string): Module | undefined {
     return this.byName.get(name);
   }
 
-  /** The type of a module. */
+  /** The type of a module. If it is missing, this is one that stands for it, with `isUnknown`. */
   typeOf(name: string): ModuleType {
     const module = this.find(name);
     if (!module) throw Error(`There is no module "${name}"`);
-    const type = this.typesById.get(module.type);
-    if (!type) throw Error(`Unknown module type ${module.type}`);
-    return type;
+    return this.typesById.get(module.type) ?? this.unknown.get(name)!;
   }
 
   /** The parameters of a module, together with the settings that it shares with others. Its own ones win. */
@@ -113,9 +160,10 @@ export class Pipeline {
     return Object.assign({}, ...shared, this.find(name)!.parameters);
   }
 
-  /** @throws If the name is taken, or the pipeline has another type with the name and version of this one. */
+  /** @throws If the name is taken, or this is not one of the types that the pipeline can use. */
   add(name: string, type: ModuleType, parameters: object = {}): Pipeline {
     indexTypes([...this.types, type]);
+    if (!this.types.includes(type)) throw Error(`Unknown module type ${typeId(type)}`);
     return this.with({ modules: [...this.modules, { name, type: typeId(type), parameters }] });
   }
 
@@ -245,7 +293,19 @@ export class Pipeline {
   }
 
   private with(change: Partial<PipelineDescription>): Pipeline {
-    return new Pipeline(this.available, { ...this.toJSON(), ...change });
+    return new Pipeline(this.available, { ...this.toJSON(), ...change }, this.allowsUnknown);
+  }
+
+  /** Its ports are those with a connection, and what they take is what is at the other end. */
+  private standIn(module: Module): ModuleType {
+    const typeAt = (port: Port) => this.typesById.get(this.find(port.module)?.type ?? '');
+    const inputs = this.connections
+      .filter(({ to }) => to.module === module.name)
+      .map(({ from, to }) => [to.port, { type: typeAt(from)?.outputs[from.port] ?? UNKNOWN_DATA }]);
+    const outputs = this.connections
+      .filter(({ from }) => from.module === module.name)
+      .map(({ from, to }) => [from.port, typeAt(to)?.inputs[to.port]?.type ?? UNKNOWN_DATA]);
+    return createUnknownType(module, Object.fromEntries(inputs), Object.fromEntries(outputs));
   }
 
   private addConnection({ from, to }: Connection): void {
@@ -255,19 +315,16 @@ export class Pipeline {
     const input = target.inputs[to.port];
     if (!output) throw Error(`"${from.module}" has no output "${from.port}"`);
     if (!input) throw Error(`"${to.module}" has no input "${to.port}"`);
-    if (output.name !== input.type.name)
+    const isKnown = !source.isUnknown && !target.isUnknown;
+    if (isKnown && output.name !== input.type.name)
       throw Error(`"${to.module}.${to.port}" takes ${input.type.name}, not ${output.name}`);
-    if (source.isSettings && !isView(target)) throw Error(`"${from.module}" has settings, which only views can use`);
+    if (isKnown && source.isSettings && !isView(target))
+      throw Error(`"${from.module}" has settings, which only views can use`);
     const sources = this.sources.get(to.module) ?? {};
     if (Object.hasOwn(sources, to.port)) throw Error(`"${to.module}.${to.port}" has two connections`);
     sources[to.port] = from;
     this.sources.set(to.module, sources);
   }
-}
-
-function parsePort(text: string): Port {
-  const dot = text.lastIndexOf('.');
-  return { module: text.slice(0, dot), port: text.slice(dot + 1) };
 }
 
 type ConnectedModule = [Module, inputs: Record<string, Port>];
@@ -277,22 +334,3 @@ const isSameModule = (a: ConnectedModule, b: ConnectedModule) => {
   const [one, other] = [a, b].map(([{ type, parameters }, inputs]) => ({ type, parameters, inputs }));
   return JSON.stringify(one) === JSON.stringify(other) || contentId(one) === contentId(other);
 };
-
-const isSamePort = (a: Port, b: Port) => a.module === b.module && a.port === b.port;
-
-/** Put producers first, and otherwise keep the order. */
-function sortModules(modules: readonly Module[], connections: readonly Connection[]): Module[] {
-  const places = new Map(modules.map(({ name }, i) => [name, i]));
-  // Every change starts from a sorted pipeline, so there is rarely something to do.
-  if (connections.every(({ from, to }) => places.get(from.module)! < places.get(to.module)!)) return [...modules];
-  const sorted: Module[] = [];
-  const pending = [...modules];
-  while (pending.length) {
-    const isWaiting = ({ name }: Module) =>
-      connections.some(({ from, to }) => to.module === name && pending.some((other) => other.name === from.module));
-    const next = pending.findIndex((module) => !isWaiting(module));
-    if (next < 0) throw Error('The connections form a cycle');
-    sorted.push(...pending.splice(next, 1));
-  }
-  return sorted;
-}

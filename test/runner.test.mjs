@@ -126,6 +126,22 @@ test('a worker answers its own requests and those of every app', async () => {
   await assert.rejects(client.value({ ...ref, output: 'other' }), /no output/);
 });
 
+test('a worker gets only what can run', async () => {
+  const { client, pipelineOf, types, release } = await connect();
+  await client.open({ name: 'A' });
+  const complete = pipelineOf(5);
+  const opened = Pipeline.open(
+    types.filter(({ name }) => name !== 'quick'),
+    complete.toJSON(),
+  );
+  const run = client.run(opened);
+  await release(run);
+  assert.deepEqual([...client.steps.keys()], [complete.signatures.get('start')]);
+  const verdicts = client.verify(opened);
+  await release(verdicts);
+  assert.deepEqual(Object.fromEntries(await verdicts), { start: 'verified', result: 'unverified' });
+});
+
 test('of many runs only the last one matters', async () => {
   const { client, pipelineOf, ran, release } = await connect();
   await client.open({});

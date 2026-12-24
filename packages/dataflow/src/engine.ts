@@ -67,7 +67,7 @@ export class Engine {
     return this.record;
   }
 
-  /** Run what has not run yet. Modules without all their inputs are left out.
+  /** Run what has not run yet. Modules without all their inputs, or without a type, are left out.
    * @returns True, because nothing takes its place. An engine in a worker can also skip a run.
    * @throws {RunError} If modules fail. Everything that does not depend on them still runs. */
   async run(pipeline: Pipeline, { targets, progress, finished }: RunOptions = {}): Promise<boolean> {
@@ -75,6 +75,7 @@ export class Engine {
     const failures: Failure[] = [];
     let cause: unknown;
     for (const module of pipeline.modules) {
+      if (pipeline.unavailable.has(module.name)) continue;
       const signature = pipeline.signatures.get(module.name);
       const isWanted = !needed || needed.has(module);
       if (!signature || !isWanted || this.record.has(signature) || isView(pipeline.typeOf(module.name))) continue;

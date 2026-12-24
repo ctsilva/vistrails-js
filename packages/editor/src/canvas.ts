@@ -11,7 +11,7 @@ import { layoutPipeline } from '@vistrails/provenance-view';
 import { canConnect, freeInput } from './connections.ts';
 import { create, followPointer } from './elements.ts';
 import { Lines } from './lines.ts';
-import { NodeView } from './node-view.ts';
+import { NodeView, shapeOf } from './node-view.ts';
 import { Viewport } from './viewport.ts';
 
 /** How far an arrow key moves a module, in pixels. */
@@ -89,7 +89,7 @@ export class Canvas {
     if (connection && (!pipeline.find(connection.module) || !pipeline.sourceOf(connection.module, connection.port)))
       this.selection = {};
     for (const [name, node] of this.nodes) {
-      if (pipeline.find(name)) continue;
+      if (pipeline.find(name) && shapeOf(pipeline, name) === node.shape) continue;
       node.element.remove();
       this.nodes.delete(name);
     }

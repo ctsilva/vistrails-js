@@ -8,7 +8,7 @@ export async function run(page) {
   const output = (title) => cell(title).locator('.out').innerText();
   const finish = (title) => page.locator('.cell[data-state=done]').filter({ hasText: title }).waitFor();
 
-  const last = 'Two packages in one editor';
+  const last = 'A package is missing';
   await cell(last).locator('.all').click();
   await finish(last);
   assert.equal(await page.locator('.cell[data-state=done]').count(), (await page.locator('.cell').count()) - 1);
@@ -30,6 +30,23 @@ export async function run(page) {
   await shared.locator('.vt-items button', { hasText: 'Blur' }).waitFor({ state: 'hidden' });
   await shared.locator('.vt-items button', { hasText: 'Turn' }).waitFor();
   if (process.env.SCREENSHOT) await shared.screenshot({ path: process.env.SCREENSHOT });
+
+  // Without the second package, the file still opens, and can be repaired.
+  const opened = cell(last).locator('.out');
+  const box = (name) => opened.locator(`.vt-node[data-module="${name}"]`);
+  await box('turn').getByText('Missing: mirror.turn/1').waitFor();
+  await box('picture').getByText('Needs a missing module').waitFor();
+  assert.equal(await box('picture').locator('canvas').count(), 0);
+  await opened.locator('.pv-missing', { hasText: 'does not have mirror.turn/1' }).waitFor();
+  await box('turn').locator('b').click();
+  await opened.locator('.vt-inspector', { hasText: 'This app does not have mirror.turn/1' }).waitFor();
+  if (process.env.SCREENSHOT) await opened.screenshot({ path: process.env.SCREENSHOT });
+  await opened.locator('.vt-remove').click();
+  await box('picture').getByText('Needs an input').waitFor();
+  await box('picture').locator('b').click();
+  await opened.locator('.vt-inspector select').selectOption('pattern.image');
+  await box('picture').locator('canvas').waitFor();
+  await opened.locator('.pv-missing').waitFor({ state: 'hidden' });
 
   // The whole app, as one file
   const app = cell('images.js');

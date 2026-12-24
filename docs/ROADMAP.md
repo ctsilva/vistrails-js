@@ -17,8 +17,8 @@ nobody else has used them yet.
    - maps with Autark. Done: `tutorial/maps.html`.
 
 6. **Packages of modules**, as in VisTrails. Done: `createPackage`, and the editor's list shows them.
-7. **Opening files with unknown modules**, for example if a package is missing. The versions, notes and pictures should
-   still be there, and only these modules cannot run.
+7. **Opening files with unknown modules**, for example if a package is missing. Done: `Pipeline.open`. The versions, notes
+   and pictures are there, and only these modules and those after them cannot run.
 
 ## Upgrades
 

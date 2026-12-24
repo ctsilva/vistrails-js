@@ -14,4 +14,4 @@ export { layoutPipeline, type PipelineLayout, type Point, type Size } from './pi
 export { outlineVersions, type OutlineNode, type OutlineOptions } from './outline.ts';
 export { ProvenancePanel, type PanelActions, type VersionText } from './provenance-panel.ts';
 export { findVersions } from './search.ts';
-export { describeChange, linesOf, titleOf } from './words.ts';
+export { describeChange, linesOf, statusText, titleOf } from './words.ts';

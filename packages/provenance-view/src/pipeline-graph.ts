@@ -9,6 +9,7 @@
 import type { Pipeline, Status } from '@vistrails/dataflow';
 import { create } from './elements.ts';
 import { layoutPipeline, type PipelineLayout, type Point } from './pipeline-layout.ts';
+import { statusText } from './words.ts';
 
 /** Sizes in pixels. The style sheet has the same port size, and limits the width of a box. */
 const MODULE_HEIGHT = 60;
@@ -31,12 +32,6 @@ const CROWDED = 100;
 /** Space to keep around a module that is scrolled into view. */
 const SCROLL_MARGIN = 14;
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
-
-const STATUS_TEXT: Record<Status, string> = {
-  done: '',
-  outdated: 'Needs to run',
-  incomplete: 'Needs an input',
-};
 
 export interface PipelineGraphActions {
   /** Name of a module. */
@@ -113,7 +108,7 @@ export class PipelineGraph {
     const sources = pipeline.sourcesOf(name);
     const inputs = Object.keys(type.inputs).filter((port) => sources[port] || !type.inputs[port].isOptional);
     const outputs = Object.keys(type.outputs);
-    const detail = STATUS_TEXT[status] || this.actions.detail(name);
+    const detail = statusText(pipeline, name, status) || this.actions.detail(name);
     const button = create(
       'button',
       { type: 'button', className: 'pv-box pv-' + status, title: detail, onclick: () => this.actions.select(name) },

@@ -34,7 +34,8 @@ export class ViewDrawer {
   }
 
   elementOf(name: string, pipeline: Pipeline): HTMLElement | undefined {
-    if (!pipeline.find(name) || !Object.hasOwn(this.viewTypes, pipeline.typeOf(name).name)) return undefined;
+    const type = pipeline.find(name) && pipeline.typeOf(name);
+    if (!type || type.isUnknown || !Object.hasOwn(this.viewTypes, type.name)) return undefined;
     const element = this.elements.get(name) ?? document.createElement('div');
     this.elements.set(name, element);
     return element;
@@ -47,10 +48,11 @@ export class ViewDrawer {
     return element && ((inputs, parameters) => this.viewTypes[pipeline.typeOf(name).name](element, inputs, parameters));
   }
 
-  /** Forget views that were removed, and empty those that lost an input. */
+  /** Forget views that were removed, and empty those that lost an input or cannot run here. */
   private clear(pipeline: Pipeline): void {
     for (const [name, element] of this.elements) {
-      if (pipeline.signatures.has(name) && this.elementOf(name, pipeline)) continue;
+      const isPossible = pipeline.signatures.has(name) && !pipeline.unavailable.has(name);
+      if (isPossible && this.elementOf(name, pipeline)) continue;
       element.replaceChildren();
       this.drawings.delete(name);
       if (!pipeline.find(name)) this.elements.delete(name);

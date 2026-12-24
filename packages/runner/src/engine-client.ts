@@ -86,7 +86,7 @@ export class EngineClient<App extends AppRequests> {
       if (worker !== this.worker) throw new Cancelled();
       if (this.latest !== turn) return false;
     }
-    const running = this.send('run', { pipeline: pipeline.toJSON() });
+    const running = this.send('run', { pipeline: pipeline.runnable.toJSON() });
     this.running = running;
     try {
       await running;
@@ -112,7 +112,8 @@ export class EngineClient<App extends AppRequests> {
 
   /** Compute a pipeline again, and compare it with the record. */
   async verify(pipeline: Pipeline): Promise<Map<string, Verdict>> {
-    return new Map(await this.send('verify', { pipeline: pipeline.toJSON() }));
+    const verdicts = await this.send('verify', { pipeline: pipeline.runnable.toJSON() });
+    return new Map([...verdicts, ...[...pipeline.unavailable].map((name) => [name, 'unverified'] as const)]);
   }
 
   /** Stop everything. The next request starts a new worker, which has to be opened first. The record stays. */
