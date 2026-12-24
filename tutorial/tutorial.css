@@ -197,3 +197,21 @@ section > table :is(th, td) {
 nav .home {
   margin-bottom: 12px;
 }
+.table {
+  margin: 20px 0;
+  overflow-x: auto;
+}
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.table :is(th, td) {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.table code {
+  white-space: nowrap;
+}

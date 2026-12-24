@@ -14,6 +14,7 @@ export default defineConfig({
     rolldownOptions: {
       input: [
         resolve('index.html'),
+        resolve('tutorial/javascript.html'),
         resolve('tutorial/first-app.html'),
         resolve('tutorial/shapes.html'),
         resolve('tutorial/modules.html'),

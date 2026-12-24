@@ -5,7 +5,7 @@ import { readdir } from 'node:fs/promises';
 export const path = '';
 
 export async function run(page) {
-  const links = await page.locator('.cards a').evaluateAll((all) => all.map(({ href }) => href));
+  const links = await page.locator('main a[href^="./"]').evaluateAll((all) => all.map(({ href }) => href));
   const paths = links.map((link) => new URL(link).pathname);
   const tutorials = (await readdir('tutorial')).filter((name) => name.endsWith('.html'));
   const examples = (await readdir('examples', { withFileTypes: true })).filter((entry) => entry.isDirectory());

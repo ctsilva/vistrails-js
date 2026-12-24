@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Just enough JavaScript · vistrails-js</title>
+    <link rel="stylesheet" href="./tutorial.css" />
+    <script type="module" src="./cells.js"></script>
+  </head>
+  <body>
+    <div class="layout">
+      <nav aria-label="On this page">
+        <a class="home" href="../index.html">← All tutorials</a>
+        <ol>
+          <li><a href="#values">Values and functions</a></li>
+          <li><a href="#lists">Lists</a></li>
+          <li><a href="#objects">Objects</a></li>
+          <li><a href="#arguments">Objects as arguments</a></li>
+          <li><a href="#wait">Wait for a result</a></li>
+          <li><a href="#page">Change the page</a></li>
+          <li><a href="#module">Read a module</a></li>
+        </ol>
+      </nav>
+      <main>
+        <h1>Just enough JavaScript</h1>
+        <p class="lede">
+          The other tutorials use a small part of JavaScript. This page has that part, for people who have programmed
+          before, in Python for example.
+        </p>
+        <p>
+          The code on this page runs in the page. Change it, and press <strong>Run</strong>, or Ctrl+Enter (⌘+Enter on a
+          Mac). <code>show(value)</code> writes a value below the code. Later cells use the names of earlier ones, so
+          run them in order.
+        </p>
+
+        <section id="values">
+          <h2>1. Values and functions</h2>
+          <p>Modern JavaScript is closer to Python than its reputation suggests.</p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Python</th>
+                  <th>JavaScript</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>x = 3</code></td>
+                  <td><code>const x = 3;</code><br /><code>let x = 3;</code></td>
+                  <td>A <code>const</code> name cannot get another value. Use it by default.</td>
+                </tr>
+                <tr>
+                  <td><code>[1, 2, 3]</code></td>
+                  <td><code>[1, 2, 3]</code></td>
+                  <td>An array. Its length is <code>a.length</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>{"a": 1}</code></td>
+                  <td><code>{ a: 1 }</code></td>
+                  <td>An object. Read it with <code>o.a</code> or <code>o['a']</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>lambda d: d * 2</code></td>
+                  <td><code>(d) =&gt; d * 2</code></td>
+                  <td>With several lines: <code>(d) =&gt; { …; return v; }</code></td>
+                </tr>
+                <tr>
+                  <td><code>f"{x} degrees"</code></td>
+                  <td><code>`${x} degrees`</code></td>
+                  <td>With backticks, not quotes.</td>
+                </tr>
+                <tr>
+                  <td><code>a if c else b</code></td>
+                  <td><code>c ? a : b</code></td>
+                  <td></td>
+                </tr>
+                <tr>
+                  <td><code>for d in a:</code></td>
+                  <td><code>for (const d of a) { … }</code></td>
+                  <td><code>of</code>, not <code>in</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>None</code></td>
+                  <td><code>undefined</code>, <code>null</code></td>
+                  <td>What is missing is usually <code>undefined</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>==</code></td>
+                  <td><code>===</code></td>
+                  <td>Always three. Two would convert the values first.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="cell" data-title="A week of temperatures">
+            <script type="text/plain">
+              const days = [14, 17, 21, 24, 23, 19, 16];
+              const limit = 20;
+
+              const isWarm = (value) => value > limit;
+              const describe = (value) => `${value} degrees is ${isWarm(value) ? 'warm' : 'cool'}`;
+
+              show(days.length);
+              show(describe(days[0]));
+              show(describe(days[3]));
+            </script>
+          </figure>
+        </section>
+
+        <section id="lists">
+          <h2>2. Lists</h2>
+          <p>
+            Arrays have methods that take a function, and give a new array. The old one stays as it is. Where Python has
+            <code>[f(d) for d in a if c(d)]</code>, JavaScript has <code>a.filter(c).map(f)</code>.
+          </p>
+          <figure class="cell" data-title="Keep some, change each, add up">
+            <script type="text/plain">
+              show(days.filter(isWarm));
+              show(days.map((value) => value - 20));
+
+              // The function can also take the position. A name with _ says: not used.
+              show(days.map((_, day) => day));
+
+              // From the left: the sum so far and the next value give the next sum. It starts at 0.
+              show(days.reduce((sum, value) => sum + value, 0) / days.length);
+
+              // A part: from 2, up to but not including 5
+              show(days.slice(2, 5));
+            </script>
+          </figure>
+          <p class="try">
+            <strong>Try it.</strong> Show the warm days in Fahrenheit, which is <code>value * 1.8 + 32</code>.
+          </p>
+        </section>
+
+        <section id="objects">
+          <h2>3. Objects</h2>
+          <p>
+            An object has values with names. Two short forms are everywhere in the tutorials: braces on the
+            <em>left</em> take values out of an object, and <code>...</code> copies all that is in one.
+          </p>
+          <figure class="cell" data-title="Put in, take out, copy">
+            <script type="text/plain">
+              const week = { place: 'New York', days };
+              show(week);
+
+              const { place } = week;
+              show(place);
+
+              // A copy with a change. The first object stays the same.
+              show({ ...week, place: 'Boston' });
+              show(week.place);
+
+              // The same with arrays
+              const [first, second] = days;
+              show([...days, first + second]);
+            </script>
+          </figure>
+          <p>
+            In <code>{ place: 'New York', days }</code>, <code>days</code> is short for <code>days: days</code>. Copies
+            instead of changes matter here: old versions of your work stay as they were.
+          </p>
+        </section>
+
+        <section id="arguments">
+          <h2>4. Objects as arguments</h2>
+          <p>
+            JavaScript has no arguments with names, like <code>smooth(days, reach=1)</code>. So functions take an
+            object, and take it apart in the same place. After <code>=</code> is the value to use if there is none.
+          </p>
+          <figure class="cell" data-title="Arguments with names">
+            <script type="text/plain">
+              function countAbove({ days, limit = 20 }) {
+                return days.filter((value) => value > limit).length;
+              }
+
+              show(countAbove({ days }));
+              show(countAbove({ days, limit: 15 }));
+            </script>
+          </figure>
+        </section>
+
+        <section id="wait">
+          <h2>5. Wait for a result</h2>
+          <p>
+            Some work takes time, such as reading a file or running a pipeline. Such a function returns a
+            <em>promise</em> at once, and <code>await</code> waits for its value. A function that uses
+            <code>await</code> has <code>async</code> in front. The page keeps working while it waits.
+          </p>
+          <figure class="cell" data-title="Half a second later">
+            <script type="text/plain">
+              const wait = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds));
+
+              async function countSlowly(days) {
+                await wait(500);
+                return countAbove({ days });
+              }
+
+              show('Counting…');
+              show(await countSlowly(days));
+            </script>
+          </figure>
+          <p class="try">
+            <strong>Try it.</strong> Remove the <code>await</code> in the last line. You get the promise, which shows as
+            <code>{}</code>, and not the number. If you see that in your own code, an <code>await</code> is missing.
+          </p>
+        </section>
+
+        <section id="page">
+          <h2>6. Change the page</h2>
+          <p>
+            Code can make the elements of a page, set their properties, and say what happens on a click.
+            <code>out</code> is the element below each cell.
+          </p>
+          <figure class="cell" data-title="Bars, and a button">
+            <script type="text/plain">
+              const bars = document.createElement('div');
+              for (const value of days) {
+                const bar = document.createElement('div');
+                bar.textContent = value;
+                bar.style.cssText = 'margin: 2px; padding: 2px 6px; background: #f3b27a';
+                bar.style.width = `${value * 10}px`;
+                bars.append(bar);
+              }
+
+              const button = document.createElement('button');
+              button.textContent = 'Mark the warm days';
+              button.onclick = () => {
+                for (const bar of bars.children) {
+                  if (isWarm(Number(bar.textContent))) bar.style.background = '#d2691e';
+                }
+              };
+              out.append(bars, button);
+            </script>
+          </figure>
+          <p>
+            Text from the page is always text, so <code>Number</code> makes it a number. For real charts, use a library
+            such as D3.
+          </p>
+        </section>
+
+        <section id="module">
+          <h2>7. Read a module</h2>
+          <p>
+            This is a module, as the next tutorial explains them. You know all of its JavaScript now, except the first
+            line: <code>import</code> takes names from a package.
+          </p>
+          <figure class="cell" data-title="All of it together">
+            <script type="text/plain">
+              import { defineModule, listOf } from '@vistrails/dataflow';
+
+              const daily = listOf('days');
+
+              const keepWarm = defineModule({
+                name: 'keep-warm',
+                inputs: { days: daily },
+                outputs: { days: daily },
+                defaults: { limit: 20 },
+                run({ days }, { limit }) {
+                  return { outputs: { days: days.filter((value) => value > limit) } };
+                },
+              });
+
+              // The library calls this function for you. Here we do it ourselves.
+              show(keepWarm.run({ days }, { limit: 22 }));
+            </script>
+          </figure>
+          <p>
+            <code>run</code> takes two objects, the inputs and the parameters, and takes <code>days</code> and
+            <code>limit</code> out of them. It returns an object with the outputs.
+          </p>
+          <h2>Next</h2>
+          <ul>
+            <li><a href="./first-app.html">Your first app</a> connects modules like this one.</li>
+            <li>
+              <a href="https://github.com/ctsilva/d3-in-one-page">A minimal D3 tutorial</a> goes on with HTML, CSS, SVG
+              and D3, for charts of your own.
+            </li>
+          </ul>
+          <p>
+            Parts of this page, such as the table, are adapted from that tutorial by Claudio T. Silva, whose text has
+            the license <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+          </p>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

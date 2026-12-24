@@ -30,6 +30,7 @@ npm run dev       # then open the address that it prints
 
 The page that opens has all tutorials and examples. In the tutorials, you can change the code and run it:
 
+- **Just enough JavaScript**: what the other tutorials use, for people who know another language
 - **Your first app**: modules, a pipeline, a form and versions, step by step
 - **Provenance with shapes**: a drawing app in which every action becomes a version
 - **Your own modules**: modules for images, and the editor in which people connect them
