@@ -52,6 +52,8 @@ export class Engine {
   private readonly results: ResultStore;
   /** Results that are being made again, so that nothing makes them twice at once. */
   private readonly loading = new Map<ContentId, Promise<Result>>();
+  /** Whether steps give the same whenever they run, by signature. */
+  private readonly repeatable = new Map<ContentId, boolean>();
 
   constructor(available: readonly Available[], { cache, steps = [], maxBytes = Infinity }: EngineOptions = {}) {
     this.typesById = indexTypes(available);
@@ -130,7 +132,7 @@ export class Engine {
     const inputs = await this.loadInputs(step.inputs);
     const result =
       restored(type, step, inputs) ??
-      (await this.findCached(type, signature, inputs))?.result ??
+      (await this.findCached(type, signature, step.inputs, inputs))?.result ??
       (await type.run(inputs, step.parameters));
     await assertRecorded(type, step, result);
     this.store(step, result);
@@ -169,7 +171,7 @@ export class Engine {
     for (const [port, from] of Object.entries(pipeline.sourcesOf(module.name)))
       inputs[port] = { step: pipeline.signatures.get(from.module)!, output: from.port };
     const values = await this.loadInputs(inputs);
-    const cached = await this.findCached(type, signature, values);
+    const cached = await this.findCached(type, signature, inputs, values);
     if (cached) {
       this.record.set(signature, cached.step);
       this.store(cached.step, cached.result);
@@ -195,9 +197,10 @@ export class Engine {
   private async findCached(
     type: ModuleType,
     signature: ContentId,
+    refs: Step['inputs'],
     inputs: Outputs,
   ): Promise<Required<CachedStep> | undefined> {
-    if (!isCached(type)) return undefined;
+    if (!this.isCached(type, refs)) return undefined;
     try {
       const entry = await this.cache?.get(signature);
       const result = entry && (entry.result ?? restored(type, entry.step, inputs));
@@ -210,12 +213,32 @@ export class Engine {
   }
 
   private async keep(type: ModuleType, step: Step, result: Result): Promise<void> {
-    if (!isCached(type)) return;
+    if (!this.isCached(type, step.inputs)) return;
     try {
       await this.cache?.put(step.signature, type.restore ? { step } : { step, result });
     } catch {
       // The result is still valid without being cached.
     }
+  }
+
+  /** Only slow results are worth keeping. A signature does not say what a random module gave, so nothing after one can be
+   * shared with other engines. */
+  private isCached(type: ModuleType, inputs: Step['inputs']): boolean {
+    return !!this.cache && !!type.isSlow && this.isRepeatable(type, inputs);
+  }
+
+  private isRepeatable({ isDeterministic }: ModuleType, inputs: Step['inputs']): boolean {
+    return isDeterministic !== false && Object.values(inputs).every(({ step }) => this.isStepRepeatable(step));
+  }
+
+  private isStepRepeatable(signature: ContentId): boolean {
+    const known = this.repeatable.get(signature);
+    if (known !== undefined) return known;
+    const step = this.record.get(signature);
+    const type = step && this.typesById.get(step.type);
+    const isRepeatable = !!type && this.isRepeatable(type, step.inputs);
+    this.repeatable.set(signature, isRepeatable);
+    return isRepeatable;
   }
 
   private assertRelation({ input, from, output, to, map }: Relation, inputs: Step['inputs'], outputs: Step['outputs']) {
@@ -227,9 +250,6 @@ export class Engine {
     assertFits(map, inputCount, outputCount);
   }
 }
-
-/** Only slow results are worth keeping, and random ones would no longer be random. */
-const isCached = ({ isSlow, isDeterministic }: ModuleType) => !!isSlow && isDeterministic !== false;
 
 function restored(type: ModuleType, { outputs, parameters }: Step, inputs: Outputs): Result | undefined {
   if (!type.restore) return undefined;

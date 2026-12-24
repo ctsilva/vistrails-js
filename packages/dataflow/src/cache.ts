@@ -2,8 +2,9 @@
  * @module Cache
  * Keeps results of slow modules outside an engine, such as in a browser database.
  *
- * A signature covers everything that a result depends on, so it is valid in any project. A cache
- * may lose or damage its contents. Then the module simply runs.
+ * A signature covers everything that a result depends on, so it is valid in any project. The exception is what a random
+ * module gave, so an engine does not keep such results, or any that depend on them. A cache may lose or damage its
+ * contents. Then the module simply runs.
  */
 import type { ContentId } from './content-id.ts';
 import type { Result } from './module-type.ts';

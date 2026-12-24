@@ -485,7 +485,8 @@ A data type can put a `summary` in the record, such as the dates in a table. A m
 `restore` can make its outputs from these summaries, without running.
 
 Give an engine a `cache` to keep slow results between sessions, for example in a browser database. A
-damaged entry is ignored and computed again.
+damaged entry is ignored and computed again. Results that depend on a random module are not kept there, because another
+engine would draw something else.
 
 ### Files with unknown modules
 

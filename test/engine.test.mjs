@@ -215,6 +215,41 @@ test('a cache serves other engines, and damaged entries are computed again', asy
   assert.equal(ran.length, 3);
 });
 
+test('a cache does not mix results of different random draws', async () => {
+  const entries = new Map();
+  const cache = {
+    get: async (signature) => structuredClone(entries.get(signature)),
+    put: async (signature, entry) => entries.set(signature, structuredClone(entry)),
+  };
+  let draws = 0;
+  const ran = [];
+  const slow = (name) => module(name, ['value'], ({ value }) => (ran.push(name), 2 * value), { isSlow: true });
+  const draw = module('draw', ['value'], ({ value }) => value + ++draws, { isDeterministic: false });
+  const between = module('between', ['value'], ({ value }) => value);
+  const types = [start, draw, between, slow('after'), slow('beside')];
+  const [, , , after, beside] = types;
+  const pipeline = new Pipeline(types)
+    .add('start', start, { value: 10 })
+    .add('draw', draw)
+    .add('between', between)
+    .add('after', after)
+    .add('beside', beside)
+    .connect('start.value', 'draw.value')
+    .connect('draw.value', 'between.value')
+    .connect('between.value', 'after.value')
+    .connect('start.value', 'beside.value');
+  for (const expected of [22, 24]) {
+    const engine = new Engine(types, { cache });
+    await engine.run(pipeline);
+    assert.equal(await engine.value(pipeline.output('after.value')), expected);
+    // In one engine, the draw stays.
+    await engine.run(pipeline);
+    assert.equal(draws, expected / 2 - 10);
+  }
+  assert.deepEqual([...entries.keys()], [pipeline.signatures.get('beside')]);
+  assert.deepEqual(ran.sort(), ['after', 'after', 'beside']);
+});
+
 test('verifying repeats every module, and explains what differs', async () => {
   const engine = new Engine(birdModules);
   await engine.run(birdsPerHabitat);
