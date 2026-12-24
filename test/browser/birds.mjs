@@ -8,6 +8,7 @@ export async function run(page) {
   const modules = page.locator('.pv-modules button');
   const from = page.locator('[name="season.min"]');
   await nodes.first().waitFor();
+  assert.equal(await page.inputValue('[name="chart.color"]'), '#106780', 'the form shows the color of the bars');
   for (const [week, isAccepted] of [
     ['19', false],
     ['22', true],
