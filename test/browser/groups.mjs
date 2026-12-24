@@ -115,6 +115,7 @@ export async function run(page) {
   await copyAndPaste(page, { node, count });
   await showPanel(page, { node, group, shot });
   await makeModule(page, { node, group, button, count, versions, shot });
+  await openNested(page);
 }
 
 async function copyAndPaste(page, { node, count }) {
@@ -208,4 +209,28 @@ async function makeModule(page, { node, group, button, count, versions, shot }) 
   await group('group').waitFor();
   await count('.pv-composite', 0);
   assert.equal(await node('chart').innerText(), bars);
+}
+
+/** A composite inside an open one has run too, and says so. */
+async function openNested(page) {
+  await page.evaluate(async () => {
+    const { startApp } = await import('/packages/app/src/index.ts');
+    const { birdsPerHabitat } = await import('/examples/birds/birds.mjs');
+    const pipeline = birdsPerHabitat
+      .group('inner', ['season'])
+      .compose('inner', { name: 'inner', title: 'Inner' })
+      .group('outer', ['join', 'inner'])
+      .compose('outer', { name: 'outer', title: 'Outer' });
+    const { panel } = await startApp({ pipeline, views: { chart: () => {} } });
+    panel.setOpen(true);
+    const place = Object.assign(document.createElement('div'), { id: 'nested' });
+    place.append(panel.element);
+    document.body.replaceChildren(place);
+  });
+  const nested = page.locator('#nested');
+  await nested.getByRole('button', { name: 'Dataflow' }).click();
+  await nested.locator('.pv-composite', { hasText: 'Outer' }).waitFor();
+  await nested.locator('.pv-modules .pv-more').click();
+  const inner = nested.locator('.pv-composite', { hasText: 'Inner' });
+  assert.match(await inner.innerText(), /Inner\s+1 module$/);
 }
