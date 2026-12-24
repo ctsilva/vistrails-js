@@ -6,27 +6,12 @@ nobody else has used them yet.
 ## In order
 
 1. **A repository of its own.** Done.
-2. **A first tutorial page.** Done: `tutorial/first-app.html`, with the API as it was.
-3. **A simpler start**, from what was hard to explain there. See the next section.
+2. **A first tutorial page.** Done: `tutorial/first-app.html`.
+3. **A simpler start**, from what was hard to explain there. Done: `startApp`, `defineModule` and defaults for the panel.
+   The app of the tutorial went from 182 to 102 lines, and most of the rest is its own work.
 4. **More tutorials**, as pages with cells that can be edited and run, like those of Autark: a first pipeline, your own
    modules, provenance, a complete app, and maps with Autark.
 5. **A dataflow editor**, as an optional package, and a tutorial for it.
-
-## What the tutorial showed
-
-The app of the tutorial has about 180 lines, and too many of them connect our own parts:
-
-- **There is no single start.** An app makes an engine, a history, a session, a runner and a panel, and connects each to
-  the others. One function should do that, for an engine in the page or in a worker. The parts stay available.
-- **An `Engine` does not fit a `Runner`.** `run` has to return whether it ran, as that of `EngineClient` does.
-- **Getting a result takes too much**: `engine.value({ step: pipeline.signatures.get('warm'), output: 'months' })`. It could
-  be `engine.valueOf(pipeline, 'warm.months')`, as in `connect`.
-- **Every app writes `inputsOf`** to draw a view, and has to check first whether the results are there. A view could have a
-  `draw` function that is called when they are.
-- **Names are given twice.** Titles of modules and descriptions of versions could come from the module types.
-- **The panel asks for obvious things.** `select`, `settle` and `run` do the same in simple apps, so they should have
-  defaults.
-- **Simple data types are boilerplate.** A list of numbers or a table should come with the package.
 
 ## The editor
 

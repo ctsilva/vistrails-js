@@ -26,6 +26,8 @@ export interface Result<Outputs = Record<string, unknown>> {
 export interface ModuleType<Inputs = any, Outputs = any, Parameters = any> {
   /** Unique name, such as `mesh.smooth`. */
   name: string;
+  /** What people call it, such as `Smooth`. */
+  title?: string;
   /** Increase this whenever the same inputs could give a different result. */
   version: number;
   inputs: { [Port in keyof Inputs]: InputPort };

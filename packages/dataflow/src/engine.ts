@@ -64,8 +64,9 @@ export class Engine {
   }
 
   /** Run what has not run yet. Modules without all their inputs are left out.
+   * @returns True, because nothing takes its place. An engine in a worker can also skip a run.
    * @throws If a module fails. What ran before it is kept. */
-  async run(pipeline: Pipeline, { targets, progress, finished }: RunOptions = {}): Promise<void> {
+  async run(pipeline: Pipeline, { targets, progress, finished }: RunOptions = {}): Promise<boolean> {
     const needed = targets && new Set(targets.flatMap((name) => pipeline.upstream(name)));
     for (const module of pipeline.modules) {
       const signature = pipeline.signatures.get(module.name);
@@ -75,6 +76,7 @@ export class Engine {
       const step = await this.runModule(pipeline, module, signature, report);
       finished?.(step);
     }
+    return true;
   }
 
   /** The data of an output. It is made again if necessary. Do not change it. */

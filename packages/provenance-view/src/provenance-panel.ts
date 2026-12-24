@@ -13,6 +13,7 @@ import { drawGallery } from './gallery.ts';
 import { findVersions } from './search.ts';
 import { VersionDetails } from './version-details.ts';
 import { VersionTree } from './version-tree.ts';
+import { describeChange } from './words.ts';
 
 /** How the app describes a version. */
 export interface VersionText {
@@ -22,14 +23,16 @@ export interface VersionText {
   action: string;
 }
 
+/** Everything is optional. By default, the panel changes the session itself. */
 export interface PanelActions {
-  describe(version: Version): VersionText;
+  /** Without an `action`, the panel says what changed since the version before. */
+  describe?(version: Version): Partial<VersionText>;
   /** Go to a version, with `session.select`. */
-  select(id: number): void;
+  select?(id: number): void;
   /** Accept or reject the preview. Rejecting also discards a draft. */
-  settle(isAccepted: boolean): void;
-  /** Run the draft. The user asks for this, because it can take long. */
-  run(): void;
+  settle?(isAccepted: boolean): void;
+  /** Run the draft. The user asks for this, because it can take long. Without this, there is no such button. */
+  run?: () => void;
   /** Show the version before the preview, or the preview again. Without this, there is no such
    * button. */
   compare?: (showsBefore: boolean) => void;
@@ -82,12 +85,12 @@ export class ProvenancePanel {
 
   private readonly previewName = create('span', { role: 'status' });
   private readonly before = textButton('Before', () => this.setBefore(this.before.ariaPressed !== 'true'));
-  private readonly runDraft = textButton('Run', () => this.actions.run());
-  private readonly reject = textButton('Reject', () => this.actions.settle(false));
-  private readonly accept = textButton('Accept', () => this.actions.settle(true));
+  private readonly runDraft = textButton('Run', () => this.actions.run?.());
+  private readonly reject = textButton('Reject', () => this.settle(false));
+  private readonly accept = textButton('Accept', () => this.settle(true));
   private readonly preview: HTMLElement;
 
-  constructor(actions: PanelActions) {
+  constructor(actions: PanelActions = {}) {
     this.actions = actions;
     this.dataflow = actions.dataflow && new DataflowView(this.canvas, actions.dataflow);
     this.tabs.dataflow.hidden = !this.dataflow;
@@ -172,7 +175,27 @@ export class ProvenancePanel {
   }
 
   private go(id: number | null | undefined): void {
-    if (typeof id === 'number') this.actions.select(id);
+    if (typeof id === 'number') this.select(id);
+  }
+
+  private select(id: number): void {
+    if (this.actions.select) this.actions.select(id);
+    else this.session?.select(id);
+  }
+
+  private settle(isAccepted: boolean): void {
+    if (this.actions.settle) this.actions.settle(isAccepted);
+    else if (isAccepted) this.session?.accept();
+    else this.session?.reject();
+  }
+
+  private describe(version: Version): VersionText {
+    const text = this.actions.describe?.(version);
+    if (text?.action !== undefined) return { detail: '', ...text, action: text.action };
+    const { session } = this;
+    const before = session!.document.history.versions[version.parent ?? version.id];
+    const change = describeChange(session!.pipelineOf(version), session!.pipelineOf(before));
+    return { detail: '', ...text, action: change || version.label };
   }
 
   private draw(): void {
@@ -193,7 +216,7 @@ export class ProvenancePanel {
     this.reject.hidden = isDraft && this.isRunning;
     this.before.hidden = !isPreview || !this.actions.compare;
     this.accept.hidden = !isPreview;
-    this.runDraft.hidden = !isDraft || this.isRunning;
+    this.runDraft.hidden = !isDraft || this.isRunning || !this.actions.run;
     for (const button of [this.before, this.reject, this.accept, this.runDraft]) button.disabled = this.isLocked;
     if (!isPreview) this.before.ariaPressed = 'false';
     if (this.isOpen) this.drawBody(session);
@@ -214,18 +237,17 @@ export class ProvenancePanel {
 
   private drawVersions(session: Session<Versioned>): void {
     const { history } = session.document;
-    const { describe, select } = this.actions;
     this.hiddenLabel.hidden = !history.versions.some(({ isHidden }) => isHidden);
     const showsHidden = this.showHidden.checked;
     const found = this.query.value.trim()
-      ? findVersions(history.versions, this.query.value, (version) => Object.values(describe(version)).join(' '))
+      ? findVersions(history.versions, this.query.value, (version) => Object.values(this.describe(version)).join(' '))
       : undefined;
     const isLocked = this.isLocked || session.isPreview;
     this.canvas.classList.toggle('pv-locked', isLocked);
     const options = {
-      detailOf: (version: Version) => describe(version).detail,
+      detailOf: (version: Version) => this.describe(version).detail,
       select: (id: number) => {
-        if (!isLocked) select(id);
+        if (!isLocked) this.select(id);
       },
     };
     if (this.view === 'tree') this.tree.draw(history, { ...options, found, showsHidden, isPreview: session.isPreview });
@@ -235,6 +257,6 @@ export class ProvenancePanel {
       const isShown = (version: Version) => (showsHidden || !isHidden(version)) && (!found || found.has(version.id));
       drawGallery(this.canvas, history, { ...options, isShown });
     }
-    this.details.draw(session, describe(session.current).action);
+    this.details.draw(session, this.describe(session.current).action);
   }
 }

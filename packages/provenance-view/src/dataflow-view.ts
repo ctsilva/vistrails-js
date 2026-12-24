@@ -6,16 +6,17 @@
 import { statusOf, stepOf, type Pipeline, type Steps } from '@vistrails/dataflow';
 import { create } from './elements.ts';
 import { PipelineGraph } from './pipeline-graph.ts';
+import { linesOf, titleOf } from './words.ts';
 
-/** How the app describes modules, and what it can do with them. */
+/** How the app describes modules, and what it can do with them. Titles are those of the module types by default. */
 export interface DataflowActions {
   /** Everything that ran. */
   steps: Steps;
-  title(module: string): string;
-  /** Settings and sizes, one per line. The first ones are also on the card. */
-  lines(module: string): string[];
+  title?(module: string): string;
+  /** Settings and sizes, one per line. The first ones are also on the card. Without this, all parameters. */
+  lines?(module: string): string[];
   /** Show the result of a module, or the end of the pipeline again. */
-  select(module: string | undefined): void;
+  select?(module: string | undefined): void;
   /** Without this, modules cannot be removed. */
   canRemove?: (module: string) => boolean;
   remove?: (module: string) => void;
@@ -36,8 +37,8 @@ export class DataflowView {
   constructor(container: HTMLElement, actions: DataflowActions) {
     this.actions = actions;
     this.graph = new PipelineGraph(container, {
-      title: (module) => actions.title(module),
-      detail: (module) => actions.lines(module).slice(0, CARD_LINES).join(' · '),
+      title: (module) => this.titleOf(module),
+      detail: (module) => this.linesOf(module).slice(0, CARD_LINES).join(' · '),
       select: (module) => this.select(module),
     });
   }
@@ -55,13 +56,21 @@ export class DataflowView {
   leave(): void {
     if (this.selected === undefined) return;
     this.selected = undefined;
-    this.actions.select(undefined);
+    this.actions.select?.(undefined);
   }
 
   private select(module: string): void {
     this.selected = module;
     this.draw(this.pipeline!, this.isLocked);
-    this.actions.select(module);
+    this.actions.select?.(module);
+  }
+
+  private titleOf(module: string): string {
+    return this.actions.title?.(module) ?? titleOf(this.pipeline!, module);
+  }
+
+  private linesOf(module: string): string[] {
+    return this.actions.lines?.(module) ?? linesOf(this.pipeline!, module);
   }
 
   private describe(pipeline: Pipeline): void {
@@ -73,8 +82,8 @@ export class DataflowView {
     const step = stepOf(pipeline, actions.steps, selected);
     const record = JSON.stringify(step ?? pipeline.find(selected), null, 2);
     this.details.replaceChildren(
-      create('b', {}, actions.title(selected)),
-      create('ul', {}, ...actions.lines(selected).map((line) => create('li', {}, line))),
+      create('b', {}, this.titleOf(selected)),
+      create('ul', {}, ...this.linesOf(selected).map((line) => create('li', {}, line))),
       create('details', {}, create('summary', {}, 'Full record'), create('pre', {}, record)),
     );
     if (!actions.canRemove?.(selected)) return;

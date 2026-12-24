@@ -8,6 +8,7 @@ with notes, and an answer to "where does this come from?" without writing them.
 
 | Package | Does |
 | --- | --- |
+| `@vistrails/app` | The short way: `startApp` connects all the others, and `bind` connects a form |
 | `@vistrails/dataflow` | Pipelines, the engine, the record of what ran, tracing, versions and sessions. No dependencies. Works in browsers, workers and Node. |
 | `@vistrails/runner` | Runs pipelines in a Web Worker, and decides when: quick changes at once, slow ones when asked |
 | `@vistrails/provenance-view` | A panel with the version tree, gallery, search, notes, previews and the dataflow |
@@ -39,6 +40,7 @@ Put your project next to this one, and add the packages that you need:
 
 ```json
 "dependencies": {
+  "@vistrails/app": "file:../vistrails-js/packages/app",
   "@vistrails/dataflow": "file:../vistrails-js/packages/dataflow",
   "@vistrails/runner": "file:../vistrails-js/packages/runner",
   "@vistrails/provenance-view": "file:../vistrails-js/packages/provenance-view"

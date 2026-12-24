@@ -10,11 +10,13 @@
  */
 import { javascript } from '@codemirror/lang-javascript';
 import { basicSetup, EditorView } from 'codemirror';
+import * as app from '@vistrails/app';
 import * as dataflow from '@vistrails/dataflow';
 import * as provenanceView from '@vistrails/provenance-view';
 import * as runner from '@vistrails/runner';
 
 const PACKAGES = {
+  '@vistrails/app': app,
   '@vistrails/dataflow': dataflow,
   '@vistrails/provenance-view': provenanceView,
   '@vistrails/runner': runner,
@@ -128,8 +130,8 @@ function codeOf(figure) {
 }
 
 const figures = [...document.querySelectorAll('figure.cell')];
-const app = figures.filter(({ dataset }) => 'app' in dataset).map(codeOf);
+const appCells = figures.filter(({ dataset }) => 'app' in dataset).map(codeOf);
 // Imports go to the top of a file.
-const imports = app.flatMap((code) => code.match(IMPORT) ?? []).join('\n');
-const whole = [imports, ...app.map((code) => code.replace(IMPORT, '').trim())].join('\n\n');
+const imports = appCells.flatMap((code) => code.match(IMPORT) ?? []).join('\n');
+const whole = [imports, ...appCells.map((code) => code.replace(IMPORT, '').trim())].join('\n\n');
 for (const figure of figures) setUp(figure, 'whole' in figure.dataset ? whole : codeOf(figure));

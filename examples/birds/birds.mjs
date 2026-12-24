@@ -28,6 +28,7 @@ export const bars = {
  * is the content itself, so the pipeline has everything that it needs. */
 export const readTable = {
   name: 'table.read',
+  title: 'Read table',
   version: 1,
   inputs: {},
   outputs: { table },
@@ -51,6 +52,7 @@ export const readTable = {
  * out. A right row can match many left rows. */
 export const join = {
   name: 'table.join',
+  title: 'Join',
   version: 1,
   inputs: { left: { type: table }, right: { type: table } },
   outputs: { table },
@@ -80,6 +82,7 @@ export const join = {
 /** Keep the rows whose value lies in a range. */
 export const filter = {
   name: 'table.filter',
+  title: 'Choose weeks',
   version: 1,
   inputs: { table: { type: table } },
   outputs: { table },
@@ -105,6 +108,7 @@ export const filter = {
 /** Add up a column for each group, in the order in which the groups appear. */
 export const sum = {
   name: 'table.sum',
+  title: 'Count',
   version: 1,
   inputs: { table: { type: table } },
   outputs: { bars },
@@ -134,6 +138,7 @@ function rowsTo(input, output, pairs) {
 /** Draws bars. A module without outputs is a view, which the app draws. */
 export const chart = {
   name: 'bars.chart',
+  title: 'Chart',
   version: 1,
   inputs: { bars: { type: bars } },
   outputs: {},

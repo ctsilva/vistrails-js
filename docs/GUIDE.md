@@ -41,41 +41,33 @@ data, the pipeline leaves it open, and the step has the value that was used.
 ## Example
 
 ```js
-import { Engine, follow, Pipeline, trace } from '@vistrails/dataflow';
+import { defineModule, Engine, follow, listOf, Pipeline, trace } from '@vistrails/dataflow';
 
-// What flows: lists of numbers. The parts identify a list, and its elements can be traced.
-const numbers = {
-  name: 'numbers',
-  parts: (values) => ({ values }),
-  elements: (values) => ({ numbers: values.length }),
-};
+// What flows: lists of numbers. Their elements can be traced.
+const numbers = listOf('numbers');
 
 // Three kinds of modules
-const read = {
+const read = defineModule({
   name: 'read',
-  version: 1,
-  inputs: {},
   outputs: { values: numbers },
-  resolve: ({ values }) => ({ values }),
+  defaults: { values: [] },
   run: (_, { values }) => ({ outputs: { values } }),
-};
-const smooth = {
+});
+const smooth = defineModule({
   name: 'smooth',
-  version: 1,
-  inputs: { values: { type: numbers } },
+  inputs: { values: numbers },
   outputs: { values: numbers },
-  resolve: ({ weight = 0.5 }) => ({ weight }),
+  defaults: { weight: 0.5 },
   run({ values }, { weight }) {
     const mix = (value, before) => (1 - weight) * value + weight * before;
     return { outputs: { values: values.map((value, i) => mix(value, values[i - 1] ?? value)) } };
   },
-};
-const above = {
+});
+const above = defineModule({
   name: 'above',
-  version: 1,
-  inputs: { values: { type: numbers } },
+  inputs: { values: numbers },
   outputs: { values: numbers },
-  resolve: ({ limit = 0 }) => ({ limit }),
+  defaults: { limit: 0 },
   run({ values }, { limit }) {
     const kept = values.flatMap((value, i) => (value > limit ? [i] : []));
     // Says which input became which output, so that results can be traced.
@@ -89,7 +81,7 @@ const above = {
     };
     return { outputs: { values: kept.map((i) => values[i]) }, relations: [relation] };
   },
-};
+});
 const types = [read, smooth, above];
 
 // What to compute
@@ -103,7 +95,7 @@ const pipeline = new Pipeline(types)
 // Compute it
 const engine = new Engine(types);
 await engine.run(pipeline);
-const result = { step: pipeline.signatures.get('warm'), output: 'values' };
+const result = pipeline.output('warm.values');
 console.log(await engine.value(result)); // [24, 26]
 
 // Which smoothed day became the second result?
@@ -111,7 +103,7 @@ const [origin] = await trace(engine, result, 'numbers', [1]);
 console.log(origin.elements); // [3]
 
 // What became of the smoothed days 0 and 2?
-const source = { step: pipeline.signatures.get('smooth'), output: 'values' };
+const source = pipeline.output('smooth.values');
 const found = await follow(engine, { from: source, set: 'numbers', elements: [0, 2] }, { to: result, set: 'numbers' });
 console.log(found.elements); // [0]
 
@@ -129,6 +121,34 @@ which modules are `done`, `outdated` or `incomplete`. To compute only some modul
 This is [examples/temperatures.mjs](../examples/temperatures.mjs). [examples/birds](../examples/birds) is a
 small app: it joins two tables, counts them for a bar chart, and has the panel described below. Open `/examples/birds/`
 on the development server, or run `npm run example` to see which rows are behind each bar.
+
+## Starting an app
+
+Most apps have one pipeline, some views and the panel. `startApp` from `@vistrails/app` connects them, along with the
+engine, the session and the runner that the next sections describe:
+
+```js
+import { startApp } from '@vistrails/app';
+
+const app = await startApp({
+  pipeline,
+  views: { chart: ({ values }, { color }) => drawChart(values, color) },
+  describe: (pipeline) => `Weight ${pipeline.find('smooth').parameters.weight}`,
+});
+app.bind(form); // a field named "smooth.weight" has that parameter
+document.body.append(app.panel.element);
+
+await app.change('smooth', { weight: 0.7 }); // now there is a preview
+app.session.accept();
+const text = app.save(); // give it to `startApp` as `saved` to continue
+```
+
+A view is drawn when its inputs are there and something changed for it. If its function returns a picture as a data URL,
+the versions keep it for the gallery. An app that needs more control can use `app.engine`, `app.session`, `app.runner`
+and `app.panel`, or connect these parts itself, as Faceta and birdvis-js do.
+
+`defineModule` and `listOf` are short ways to write types. They make plain objects like those that the packages use
+everywhere, so everything can also be written out.
 
 ## Quick and slow modules
 
@@ -260,6 +280,9 @@ If changes come faster than they run, only the last one runs next. `client.stop(
 modules that finished stay in the record. Values are copied to the page, so give a large one its own request
 that returns only what the page needs, or its own output.
 
+`startApp` can use the client as well. Open it first, and pass it as `engine`. To continue from a saved text, open it with
+`client.open({ files }, JSON.parse(saved).steps)`.
+
 ## Showing it
 
 `@vistrails/provenance-view` has one panel for all of this, for any app:
@@ -268,15 +291,17 @@ that returns only what the page needs, or its own output.
 import { ProvenancePanel } from '@vistrails/provenance-view';
 
 const panel = new ProvenancePanel({
-  describe: (version) => ({ detail: 'Weight 0.9', action: 'Smoothed the days' }),
-  select: (id) => session.select(id),
-  settle: (isAccepted) => (isAccepted ? session.accept() : session.reject()),
+  describe: (version) => ({ detail: 'Weight 0.9' }),
   run: () => runDraft(),
-  dataflow: { steps: engine.steps, title, lines, select: showModule },
+  dataflow: { steps: engine.steps },
 });
 document.body.append(panel.element);
 panel.show(session); // it follows the session from here on
 ```
+
+Everything that you give it is optional. By default, modules have the `title` of their type, a version says what
+changed since the one before, and the buttons change the session directly. Set `select` or `settle` if the app has to do
+more then, such as loading data.
 
 It has the version tree, the gallery, search, details, undo and redo, previews, and the pipeline with
 the state of each module. The page must load `@vistrails/provenance-view/style.css`, and either `theme.css`

@@ -12,8 +12,10 @@
 export type { CachedStep, ResultCache } from './cache.ts';
 export { contentId, digest, type ContentId } from './content-id.ts';
 export { describe, type DataType, type Datum } from './data.ts';
+export { defineModule, listOf, type ModuleDefinition } from './define.ts';
 export { Engine, type EngineOptions, type RunOptions } from './engine.ts';
 export { History, type HistoryDescription, type Version } from './history.ts';
+export { loadInputs, type Results } from './inputs.ts';
 export { isView, typeId, type InputPort, type ModuleType, type Result } from './module-type.ts';
 export {
   Pipeline,

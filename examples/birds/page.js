@@ -1,37 +1,17 @@
 /**
  * @module BirdsPage
- * A small app on the dataflow and provenance packages.
+ * A small app on tables.
  *
- * The form sets a parameter of the pipeline, which then runs at once, because every module here is
- * quick. The result is a preview until it is accepted. The chart has a color, which belongs to a
- * view, so changing it runs nothing and needs no decision.
+ * The form sets parameters of the pipeline, and the result is a preview until it is accepted. The color belongs to the
+ * chart, which is a view, so changing it runs nothing and needs no decision.
  */
-import { Engine, History, Session, stepOf } from '@vistrails/dataflow';
-import { ProvenancePanel } from '@vistrails/provenance-view';
-import { birdModules, birdsPerHabitat } from './birds.mjs';
+import { startApp } from '@vistrails/app';
+import { birdsPerHabitat } from './birds.mjs';
 
-const TITLES = {
-  sightings: 'Read sightings',
-  species: 'Read species',
-  join: 'Add habitats',
-  season: 'Choose weeks',
-  count: 'Count',
-  chart: 'Chart',
-};
-const element = (id) => document.getElementById(id);
+const picture = Object.assign(new Image(320), { alt: 'Birds per habitat' });
 
-const engine = new Engine(birdModules);
-await engine.run(birdsPerHabitat);
-const session = new Session(birdModules, {
-  history: History.start(birdsPerHabitat.toJSON(), 'Spring').toJSON(),
-});
-
-const weeksOf = (version) => session.pipelineOf(version).find('season').parameters;
-
-/** A bar chart as an SVG file, which is also the picture of the version. */
-async function drawChart(pipeline) {
-  const bars = await engine.value({ step: pipeline.signatures.get('count'), output: 'bars' });
-  const { color = '#106780' } = pipeline.find('chart').parameters;
+/** Draw the bars as an SVG file, which is also the picture of the version. */
+function drawChart({ bars }, { color }) {
   const rows = bars.map(
     ({ label, value }, i) =>
       `<text x="4" y="${61 + 60 * i}">${label}</text>` +
@@ -39,61 +19,19 @@ async function drawChart(pipeline) {
       `<text x="${86 + 7 * value}" y="${61 + 60 * i}">${value}</text>`,
   );
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" font-family="sans-serif" font-size="13">`;
-  return 'data:image/svg+xml,' + encodeURIComponent(svg + rows.join('') + '</svg>');
+  picture.src = 'data:image/svg+xml,' + encodeURIComponent(svg + rows.join('') + '</svg>');
+  return picture.src;
 }
 
-const panel = new ProvenancePanel({
-  describe(version) {
-    const { min = 'the first', max } = weeksOf(version);
-    return { detail: `Weeks ${min}–${max}`, action: `Counted the birds of weeks ${min} to ${max}` };
-  },
-  select: (id) => session.select(id),
-  settle: (isAccepted) => (isAccepted ? session.accept() : session.reject()),
-  run: () => run(),
-  dataflow: {
-    steps: engine.steps,
-    title: (name) => TITLES[name],
-    lines(name) {
-      const { text, ...parameters } = session.pipeline.find(name).parameters;
-      return text ? ['Table'] : Object.entries(parameters).map(([key, value]) => `${key} ${value}`);
-    },
-    select: showResult,
+const app = await startApp({
+  pipeline: birdsPerHabitat,
+  views: { chart: drawChart },
+  describe(pipeline) {
+    const { min = 1, max } = pipeline.find('season').parameters;
+    return `Weeks ${min}–${max}`;
   },
 });
-
-/** Write the result of a module below the panel. */
-async function showResult(name) {
-  const step = name && stepOf(session.pipeline, engine.steps, name);
-  const [output] = Object.keys(step?.outputs ?? {});
-  element('result').textContent = output ? JSON.stringify(await engine.value({ step: step.signature, output })) : '';
-}
-
-async function show() {
-  const { current, pipeline, isDraft } = session;
-  if (isDraft) return;
-  const picture = await drawChart(pipeline);
-  if (session.pipeline !== pipeline) return;
-  if (current.picture !== picture) return session.setPicture(current.id, picture);
-  element('chart').replaceChildren(Object.assign(new Image(320), { src: picture, alt: 'Birds per habitat' }));
-}
-
-async function run() {
-  const { pipeline } = session;
-  await engine.run(pipeline);
-  const { min, max } = pipeline.find('season').parameters;
-  if (session.pipeline === pipeline) session.propose(`Weeks ${min}–${max}`);
-}
-
-element('weeks').onsubmit = async (event) => {
-  event.preventDefault();
-  const [min, max] = ['from', 'to'].map((id) => element(id).valueAsNumber);
-  session.edit(session.pipeline.configure('season', { column: 'week', min, max }));
-  await run();
-};
-element('color').onchange = () => session.edit(session.pipeline.configure('chart', { color: element('color').value }));
-
-element('versions').append(panel.element);
-session.subscribe(show);
-panel.show(session);
-panel.setOpen(true);
-await show();
+app.bind(document.getElementById('settings'));
+app.panel.setOpen(true);
+document.getElementById('chart').append(picture);
+document.getElementById('versions').append(app.panel.element);

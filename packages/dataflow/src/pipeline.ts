@@ -7,6 +7,7 @@
  */
 import { contentId, type ContentId } from './content-id.ts';
 import { isView, typeId, type ModuleType } from './module-type.ts';
+import type { DataRef } from './provenance.ts';
 
 /** One use of a module type. */
 export interface Module {
@@ -169,6 +170,16 @@ export class Pipeline {
     }
     this.known = signatures;
     return signatures;
+  }
+
+  /** Where to find an output, written as `module.port`. An engine has its value once the pipeline ran.
+   * @throws If there is no such output, or the module lacks an input. */
+  output(name: string): DataRef {
+    const { module, port } = parsePort(name);
+    if (!Object.hasOwn(this.typeOf(module).outputs, port)) throw Error(`"${module}" has no output "${port}"`);
+    const step = this.signatures.get(module);
+    if (!step) throw Error(`"${module}" needs an input`);
+    return { step, output: port };
   }
 
   /** What changed since another pipeline. Connections count as a part of the module they enter. */

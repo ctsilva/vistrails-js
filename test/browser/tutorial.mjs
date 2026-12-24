@@ -13,15 +13,18 @@ export async function run(page) {
   await finish(last);
   assert.equal(await page.locator('.cell[data-state=done]').count(), (await page.locator('.cell').count()) - 1);
 
-  const months = JSON.parse(await output('Look at a result'));
+  const months = JSON.parse(await output('Run it, and look at a result'));
   assert.equal(months.length, 12);
   assert.ok(months[4] > 0 && months[4] < 31, 'May is partly warm');
-  assert.match(await output('Count from 20 degrees'), /\["days\.count-warm\/1"\]/);
-  assert.match(await output('Keep one change, by hand'), /"Only hot days","parent":0.*First look/s);
+  assert.match(await output('Count from 20 degrees'), /\["count-warm-days\/1"\]/);
+  assert.match(
+    await output('Keep a change, without the mouse'),
+    /^Count warm days: limit 22\s+Start\s+\[.*"parent":0\}\]/s,
+  );
   const [days, isSource] = (await output('Which days made May warm?')).trim().split(/\n+/);
   assert.equal(JSON.parse(days).length, months[4]);
   assert.equal(isSource, 'false');
-  assert.match(await output(last), /Versions: 1\. Modules that ran: 0\./);
+  assert.match(await output(last), /Start, 2 versions/);
 
   // The whole app, as one file
   const app = cell('app.js');
@@ -30,18 +33,18 @@ export async function run(page) {
   const picture = app.locator('.out > img');
   const slide = async (name, value) => {
     const before = await picture.getAttribute('src');
-    await app.locator(`[name=${name}]`).fill(value);
+    await app.locator(`[name="${name}"]`).fill(value);
     await page.waitForFunction(([image, old]) => image.src !== old, [await picture.elementHandle(), before]);
   };
-  await slide('limit', '22');
+  await slide('warm.limit', '22');
   await app.locator('.pv-accept:visible').click();
   await app.locator('.pv-diagram .pv-node').nth(1).waitFor();
-  await slide('reach', '10');
+  await slide('smooth.reach', '10');
   await app.locator('.pv-reject').click();
   await app.locator('.pv-preview').waitFor({ state: 'hidden' });
   assert.equal(await app.locator('.pv-diagram .pv-node').count(), 2);
-  assert.equal(await app.locator('[name=reach]').inputValue(), '3');
-  await slide('color', '#3366aa');
+  assert.equal(await app.locator('[name="smooth.reach"]').inputValue(), '3');
+  await slide('chart.color', '#3366aa');
   assert.ok(await app.locator('.pv-preview').isHidden(), 'a color needs no decision');
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT, fullPage: true });
 }

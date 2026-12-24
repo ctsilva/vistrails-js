@@ -4,7 +4,7 @@ import { birdModules, birdsPerHabitat } from './birds.mjs';
 
 const engine = new Engine(birdModules);
 /** What the chart shows. */
-const barsOf = (pipeline) => ({ step: pipeline.signatures.get('count'), output: 'bars' });
+const barsOf = (pipeline) => pipeline.output('count.bars');
 
 await engine.run(birdsPerHabitat);
 const bars = barsOf(birdsPerHabitat);

@@ -75,7 +75,7 @@ function describeNode(
   const isPreferred = id === preferred;
   const isDimmed = !!found && !found.has(id);
   const title = (isPreferred ? '★ ' : '') + label;
-  const subtitle = detailOf(version) + (note ? ' · note' : '');
+  const subtitle = [detailOf(version), note && 'note'].filter(Boolean).join(' · ');
   const looks = {
     'pv-preferred': isPreferred,
     'pv-proposed': isPreview && isCurrent,
@@ -87,7 +87,7 @@ function describeNode(
     parent,
     title,
     subtitle,
-    tooltip: note || `${title} · ${subtitle}`,
+    tooltip: note || [title, subtitle].filter(Boolean).join(' · '),
     classes: Object.entries(looks).flatMap(([name, applies]) => (applies ? [name] : [])),
     isCurrent,
     isDimmed,

@@ -48,6 +48,11 @@ export class Session<Document extends Versioned> {
     return this.proposal ?? this.accepted;
   }
 
+  /** What the user decided to keep, without a preview. This is the one to save. */
+  get acceptedDocument(): Document {
+    return this.accepted;
+  }
+
   /** The version to show. A draft started from it. */
   get current(): Version {
     const { versions, current } = this.document.history;

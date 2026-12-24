@@ -1,0 +1,172 @@
+/**
+ * @module App
+ * Everything that an app with one pipeline needs, connected.
+ *
+ * The app says what its pipeline is and how to draw its views. Changes go through `adjust`, `change` or a form. They run,
+ * the views follow, and the panel lets the user keep the result as a version.
+ */
+import {
+  Engine,
+  History,
+  Session,
+  type HistoryDescription,
+  type Pipeline,
+  type Results,
+  type Step,
+} from '@vistrails/dataflow';
+import { describeChange, ProvenancePanel } from '@vistrails/provenance-view';
+import { Cancelled, Runner, type Executor } from '@vistrails/runner';
+import { bindForm } from './form.ts';
+import { ViewDrawer, type DrawView } from './view-drawer.ts';
+
+/** An `Engine` in the page, or an `EngineClient` for one in a worker. */
+export type AppEngine = Executor & Results;
+
+export interface AppOptions {
+  /** Where to start. Its types are all that the app can use. */
+  pipeline: Pipeline;
+  /** How to draw each view, by the name of its module. The first one that returns a picture gives the versions theirs. */
+  views?: Record<string, DrawView>;
+  /** A few words about a pipeline, for the versions, such as its main setting. */
+  describe?(pipeline: Pipeline): string;
+  /** What `save` returned, to continue from there. */
+  saved?: string;
+  /** By default, a new `Engine`. An `EngineClient` has to be open, with the saved steps if there are any. */
+  engine?: AppEngine;
+  /** Something could not run or be drawn. By default, it goes to the console. */
+  failed?(error: unknown): void;
+}
+
+interface Saved {
+  history: HistoryDescription;
+  steps: Step[];
+}
+
+/** Start an app, and draw its views.
+ * @throws If the pipeline cannot run or the saved text does not fit. */
+export async function startApp(options: AppOptions): Promise<App> {
+  const app = new App(options);
+  await app.refresh();
+  return app;
+}
+
+export class App {
+  readonly engine: AppEngine;
+  readonly session: Session<{ history: HistoryDescription }>;
+  readonly runner: Runner<{ history: HistoryDescription }>;
+  readonly panel: ProvenancePanel;
+  private readonly drawer: ViewDrawer;
+  private readonly listeners = new Set<() => void>();
+  private readonly fail: (error: unknown) => void;
+
+  /** Use `startApp`, which also runs the pipeline. */
+  constructor({ pipeline, views = {}, describe = () => '', saved, engine, failed = console.error }: AppOptions) {
+    const { types } = pipeline;
+    const { history, steps }: Saved = saved
+      ? JSON.parse(saved)
+      : { history: History.start(pipeline.toJSON(), 'Start').toJSON(), steps: [] };
+    this.fail = failed;
+    this.engine = engine ?? new Engine(types, { steps });
+    this.session = new Session(types, { history });
+    this.drawer = new ViewDrawer(this.engine, views);
+    this.runner = new Runner(this.engine, {
+      nameVersion: (after, before) => describeChange(after, before) || 'Change',
+      failed: (error) => this.report(error),
+      changed: () => this.showWork(),
+      adjusted: () => this.notify(),
+    });
+    this.panel = new ProvenancePanel({
+      describe: (version) => ({ detail: describe(this.session.pipelineOf(version)) }),
+      select: (id) => this.select(id),
+      run: () => void this.runner.edit(this.session.settled, { isAsked: true }),
+      dataflow: { steps: this.engine.steps },
+    });
+    this.runner.open(this.session);
+    this.session.subscribe(() => this.notify());
+    this.panel.show(this.session);
+  }
+
+  /** What the views show. It includes a change that is going on. */
+  get pipeline(): Pipeline {
+    return this.session.pipeline;
+  }
+
+  /** Show other parameters of a module at once, while the user still moves something. Its other parameters stay. */
+  adjust(module: string, parameters: object): void {
+    this.runner.adjust(this.configured(module, parameters));
+  }
+
+  /** Keep what `adjust` did, as a preview that the user can accept. */
+  commit(): Promise<void> {
+    return this.runner.commit();
+  }
+
+  /** Change parameters of a module in one step. Its other parameters stay. */
+  change(module: string, parameters: object): Promise<void> {
+    return this.edit(this.configured(module, parameters));
+  }
+
+  /** Change the pipeline in any way, such as adding a module. */
+  edit(pipeline: Pipeline): Promise<void> {
+    return this.runner.edit(pipeline);
+  }
+
+  /** Go to another version. If it comes from a file, its results can be missing, so this runs what is needed. */
+  select(id: number): void {
+    this.session.select(id);
+    this.refresh().catch((error) => this.report(error));
+  }
+
+  /** Let a form show and change parameters. Each field is named after a module and a parameter, such as
+   * `smooth.reach`. */
+  bind(form: HTMLFormElement): void {
+    bindForm(this, form);
+  }
+
+  /** Call a function after every change, and when its results are there.
+   * @returns A function that stops this. */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** All versions and the record of what ran, as text. A preview is not part of it. The results are not either, because
+   * they can be computed again. */
+  save(): string {
+    const { history } = this.session.acceptedDocument;
+    return JSON.stringify({ history, steps: [...this.engine.steps.values()] } satisfies Saved);
+  }
+
+  /** Run what the current pipeline needs, and draw the views. */
+  async refresh(): Promise<void> {
+    if (await this.engine.run(this.pipeline)) await this.draw();
+  }
+
+  private configured(module: string, parameters: object): Pipeline {
+    const { pipeline } = this;
+    pipeline.typeOf(module);
+    return pipeline.configure(module, { ...pipeline.find(module)!.parameters, ...parameters });
+  }
+
+  private async draw(): Promise<void> {
+    const { session, pipeline } = this;
+    const picture = await this.drawer.draw(pipeline, () => this.pipeline);
+    const isDecided = session.pipeline === pipeline && !session.isAdjusting && !session.isDraft;
+    // This tells everybody again, and then the picture is the same.
+    if (picture && isDecided && session.current.picture !== picture) session.setPicture(session.current.id, picture);
+  }
+
+  private notify(): void {
+    this.draw().catch((error) => this.report(error));
+    for (const listener of this.listeners) listener();
+  }
+
+  private showWork(): void {
+    this.panel.setLocked(this.runner.isLocked);
+    this.panel.setRunning(this.runner.isRunning);
+  }
+
+  private report(error: unknown): void {
+    if (!(error instanceof Cancelled)) this.fail(error);
+  }
+}

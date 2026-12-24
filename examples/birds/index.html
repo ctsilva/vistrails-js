@@ -9,16 +9,14 @@
   <body>
     <h1>Sightings per habitat</h1>
     <p>A small app with invented tables. Change the weeks, and accept or reject the result.</p>
-    <form id="weeks">
-      <label>From week <input id="from" type="number" value="1" min="1" max="52" required /></label>
-      <label>to <input id="to" type="number" value="30" min="1" max="52" required /></label>
-      <button>Count</button>
-      <label>Color <input id="color" type="color" value="#106780" /></label>
+    <form id="settings">
+      <label>From week <input name="season.min" type="number" value="1" min="1" max="52" required /></label>
+      <label>to <input name="season.max" type="number" min="1" max="52" required /></label>
+      <label>Color <input name="chart.color" type="color" /></label>
     </form>
     <div id="chart"></div>
     <h2>Provenance</h2>
     <div id="versions"></div>
-    <p id="result" role="status"></p>
     <script type="module" src="./page.js"></script>
   </body>
 </html>

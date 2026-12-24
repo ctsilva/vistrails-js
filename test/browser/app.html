@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>App test</title>
+    <script type="module">
+      import * as app from '@vistrails/app';
+      import * as dataflow from '@vistrails/dataflow';
+      import * as runner from '@vistrails/runner';
+      import * as modules from './modules.js';
+      window.packages = { ...app, ...dataflow, ...runner, ...modules };
+    </script>
+  </head>
+  <body></body>
+</html>

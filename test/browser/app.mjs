@@ -1,0 +1,135 @@
+// What `startApp` does in cases that the examples do not have.
+import assert from 'node:assert/strict';
+
+export const path = 'test/browser/app.html';
+
+/** Lets each case start an app in the page. The modules are in `modules.js`. */
+function prepare() {
+  const { read, scale, text, Pipeline, startApp } = window.packages;
+  window.start = async (options = {}, isSlow = false) => {
+    const type = { ...scale, isSlow };
+    const pipeline = new Pipeline([read, type, text])
+      .add('read', read)
+      .add('scale', type, { by: 2 })
+      .add('text', text)
+      .connect('read.out', 'scale.in')
+      .connect('scale.out', 'text.in');
+    const drawn = [];
+    const errors = [];
+    const draw = (inputs, { unit }) => void drawn.push(inputs.in.join() + unit);
+    const app = await startApp({ pipeline, views: { text: draw }, failed: (e) => errors.push(e.message), ...options });
+    return { app, drawn, errors };
+  };
+  window.wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
+}
+
+const CASES = {
+  async 'draws only what changed'() {
+    const { app, drawn } = await window.start();
+    await app.change('scale', { by: 3 });
+    await window.wait(20);
+    app.session.annotate(1, 'A note');
+    await app.change('text', { unit: 'km' });
+    await window.wait(20);
+    return [drawn, app.session.isPreview];
+  },
+  async 'shows a view again that was overtaken'() {
+    const { app, drawn } = await window.start();
+    app.adjust('scale', { by: 5 });
+    app.adjust('scale', { by: 2 });
+    await window.wait(120);
+    app.adjust('scale', { by: 5 });
+    await window.wait(20);
+    return [drawn.at(-1), new Set(drawn).size];
+  },
+  async 'returns to the last result after a failure'() {
+    const { app, drawn, errors } = await window.start();
+    await app.change('scale', { by: -1 });
+    await window.wait(20);
+    return [errors, app.pipeline.find('scale').parameters.by, drawn.at(-1)];
+  },
+  async 'waits for the user before a slow run'() {
+    const { app, drawn } = await window.start({}, true);
+    await app.change('scale', { by: 4 });
+    const waits = app.session.isDraft;
+    document.body.append(app.panel.element);
+    app.panel.element.querySelector('.pv-run').click();
+    await window.wait(40);
+    return [waits, app.session.isPreview, drawn];
+  },
+  async 'saves without the preview, and computes again when opened'() {
+    const { app } = await window.start();
+    await app.change('scale', { by: 3 });
+    app.session.accept();
+    await app.change('scale', { by: 4 });
+    const { app: opened, drawn } = await window.start({ saved: app.save() });
+    opened.select(0);
+    await window.wait(40);
+    return [opened.session.document.history.versions.map(({ label }) => label), drawn];
+  },
+  async 'runs in a worker'() {
+    const { EngineClient } = window.packages;
+    const start = () => new Worker(new URL('./worker.js', location.href), { type: 'module' });
+    const engine = new EngineClient(start);
+    await engine.open({});
+    const { app, drawn } = await window.start({ engine });
+    await app.change('scale', { by: 3 });
+    app.session.accept();
+    await app.change('scale', { by: -1 }); // fails
+    const saved = app.save();
+    engine.stop();
+    const again = new EngineClient(start);
+    await again.open({}, JSON.parse(saved).steps);
+    const { app: opened, drawn: redrawn } = await window.start({ engine: again, saved });
+    await window.wait(100);
+    again.stop();
+    return [drawn, opened.session.current.label, redrawn];
+  },
+  async 'connects all kinds of fields'() {
+    const { app } = await window.start();
+    const form = document.createElement('form');
+    form.innerHTML = `<input name="scale.by" type="number"><input name="scale.isRounded" type="checkbox">
+      <input name="scale.mode" type="radio" value="a"><input name="scale.mode" type="radio" value="b">
+      <select name="text.unit"><option>m</option><option>km</option></select><input name="other">`;
+    app.bind(form);
+    const [by, isRounded, a, b, unit] = form.elements;
+    const before = [by.value, isRounded.checked, a.checked, b.checked];
+    const send = (field, change) => {
+      Object.assign(field, change);
+      for (const type of ['input', 'change']) field.dispatchEvent(new Event(type, { bubbles: true }));
+      return app.commit();
+    };
+    await send(b, { checked: true });
+    await send(isRounded, { checked: true });
+    await send(by, { value: '' });
+    await send(by, { value: '7' });
+    await send(unit, { value: 'km' });
+    const after = { ...app.pipeline.find('scale').parameters, ...app.pipeline.find('text').parameters };
+    app.session.reject();
+    return [before, after, [by.value, isRounded.checked, a.checked, b.checked]];
+  },
+};
+
+const EXPECTED = {
+  'draws only what changed': [['2,4m', '3,6m', '3,6km'], true],
+  'shows a view again that was overtaken': ['5,10m', 2],
+  'returns to the last result after a failure': [['Too small'], 2, '2,4m'],
+  'waits for the user before a slow run': [true, true, ['2,4m', '4,8m']],
+  'saves without the preview, and computes again when opened': [
+    ['Start', 'Scale: by 3'],
+    ['3,6m', '2,4m'],
+  ],
+  'runs in a worker': [['2,4m', '3,6m'], 'Scale: by 3', ['3,6m']],
+  'connects all kinds of fields': [
+    ['2', false, true, false],
+    { by: 7, isRounded: true, mode: 'b', unit: 'km' },
+    ['2', false, true, false],
+  ],
+};
+
+export async function run(page) {
+  await page.waitForFunction(() => window.packages);
+  await page.evaluate(prepare);
+  for (const [name, test] of Object.entries(CASES))
+    assert.deepEqual(await page.evaluate(`({ ${test.toString()} })[${JSON.stringify(name)}]()`), EXPECTED[name], name);
+}
