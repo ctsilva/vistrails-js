@@ -12,6 +12,7 @@ export default defineConfig({
     target: 'esnext',
     rolldownOptions: {
       input: [
+        resolve('index.html'),
         resolve('tutorial/first-app.html'),
         resolve('tutorial/shapes.html'),
         resolve('tutorial/modules.html'),

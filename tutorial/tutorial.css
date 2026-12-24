@@ -194,3 +194,6 @@ section > table :is(th, td) {
   text-align: left;
   vertical-align: top;
 }
+nav .home {
+  margin-bottom: 12px;
+}

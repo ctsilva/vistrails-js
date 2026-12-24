@@ -25,14 +25,18 @@ It needs Node 24 or later.
 ```sh
 npm install
 npm run example   # which sightings are behind each bar?
-npm run dev       # then open /tutorial/first-app.html or /examples/birds/
+npm run dev       # then open the address that it prints
 ```
 
-- **Tutorial**: `/tutorial/first-app.html` on the development server builds a small app, step by step, in cells that
-  you can change and run
-- **Provenance**: `/tutorial/shapes.html` builds a drawing app in which every action becomes a version.
-- **Your own modules**: `/tutorial/modules.html` writes modules for images, and puts them in the editor.
-- **Maps with Autark**: `/tutorial/maps.html` links a map with a chart, and finds the data behind each number.
+The page that opens has all tutorials and examples. In the tutorials, you can change the code and run it:
+
+- **Your first app**: modules, a pipeline, a form and versions, step by step
+- **Provenance with shapes**: a drawing app in which every action becomes a version
+- **Your own modules**: modules for images, and the editor in which people connect them
+- **Maps with Autark**: a map linked with a chart, and the data behind each number
+
+Also:
+
 - [Guide](docs/GUIDE.md): the concepts, with an example that runs
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel
@@ -84,4 +88,5 @@ class holds anything with state, constants have names and units, and comments sa
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The data of the maps tutorial comes from New York City. See
+[its description](public/tutorial/data/README.md).
