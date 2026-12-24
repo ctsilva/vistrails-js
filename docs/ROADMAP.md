@@ -20,6 +20,9 @@ nobody else has used them yet.
 7. **Opening files with unknown modules**, for example if a package is missing. Done: `Pipeline.open`. The versions, notes
    and pictures are there, and only these modules and those after them cannot run.
 
+8. **A file format** for all apps, with a version number. Done: `saveDocument`, `openDocument` and
+   [its description](FILE-FORMAT.md). Faceta and birdvis-js still have formats of their own.
+
 ## Upgrades
 
 VisTrails packages had code that changed old modules into new ones. It was hard to write, and often wrong. Here, an
@@ -48,6 +51,6 @@ missing:
 
 ## Later
 
-- Read and write `.vt` files
+- Read and write `.vt` files. The version tree can carry over, but the modules only run with packages that match.
 - Merge histories. Versions have unique IDs for this.
 - Playback of a history

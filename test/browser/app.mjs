@@ -79,7 +79,7 @@ const CASES = {
     const saved = app.save();
     engine.stop();
     const again = new EngineClient(start);
-    await again.open({}, JSON.parse(saved).steps);
+    await again.open({}, window.packages.openDocument(saved).steps);
     const { app: opened, drawn: redrawn } = await window.start({ engine: again, saved });
     await window.wait(100);
     again.stop();

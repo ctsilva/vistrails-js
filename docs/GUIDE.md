@@ -316,7 +316,7 @@ modules that finished stay in the record. Values are copied to the page, so give
 that returns only what the page needs, or its own output.
 
 `startApp` can use the client as well. Open it first, and pass it as `engine`. To continue from a saved text, open it with
-`client.open({ files }, JSON.parse(saved).steps)`.
+`client.open({ files }, openDocument(saved).steps)`.
 
 ## Showing it
 
@@ -388,8 +388,23 @@ The editor has its own undo for every single edit, also of views and positions. 
 
 ## Saving
 
-`JSON.stringify` works on a pipeline, a history and `[...engine.steps.values()]`. None of them
-contains bulk data. Give saved steps to a new `Engine`, and it runs nothing that is in the record.
+`app.save()` returns all versions and the record of what they computed, as text for a file. Without `startApp`, use the
+same functions as it does:
+
+```js
+import { openDocument, saveDocument } from '@vistrails/dataflow';
+
+const text = saveDocument({ history: session.acceptedDocument.history, steps: engine.steps, extra: { labels } });
+
+const { history, steps, extra } = openDocument(text); // throws if it is not such a file
+const engine = new Engine([tables], { steps });
+const session = new Session([tables], { history });
+```
+
+`extra` is for what your app wants to add. [File format](FILE-FORMAT.md) describes the file. For a single pipeline,
+`JSON.stringify(pipeline)` is enough, and `new Pipeline([tables], description)` reads it.
+
+There is no bulk data in a file. If a new `Engine` gets saved steps, it runs nothing that is in the record.
 When something needs the data of a step, the engine makes it again, and accepts only the recorded
 result.
 

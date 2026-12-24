@@ -8,12 +8,13 @@
 import {
   Engine,
   History,
+  openDocument,
   RunError,
+  saveDocument,
   Session,
   type HistoryDescription,
   type Pipeline,
   type Results,
-  type Step,
 } from '@vistrails/dataflow';
 import { describeChange, ProvenancePanel } from '@vistrails/provenance-view';
 import { Cancelled, Runner, type Executor } from '@vistrails/runner';
@@ -43,13 +44,8 @@ export interface AppOptions {
   failed?(error: unknown): void;
 }
 
-interface Saved {
-  history: HistoryDescription;
-  steps: Step[];
-}
-
 /** Start an app, and draw its views.
- * @throws If the pipeline cannot run or the saved text does not fit. */
+ * @throws If the pipeline cannot run or the saved text is not a file of this library. */
 export async function startApp(options: AppOptions): Promise<App> {
   const app = new App(options);
   await app.refresh();
@@ -79,8 +75,8 @@ export class App {
   constructor(options: AppOptions) {
     const { pipeline, views = {}, viewTypes = {}, describe = () => '', saved, isEditable = false } = options;
     const { available } = pipeline;
-    const { history, steps }: Saved = saved
-      ? JSON.parse(saved)
+    const { history, steps } = saved
+      ? openDocument(saved)
       : { history: History.start(pipeline.toJSON(), 'Start').toJSON(), steps: [] };
     this.fail = options.failed ?? console.error;
     this.isEditable = isEditable;
@@ -184,11 +180,11 @@ export class App {
     return () => this.listeners.delete(listener);
   }
 
-  /** All versions and the record of what ran, as text. A preview is not part of it. The results are not either, because
+  /** All versions and the record of what they computed, as text for a file. A preview is not part of it. The results are not either, because
    * they can be computed again. */
   save(): string {
     const { history } = this.session.acceptedDocument;
-    return JSON.stringify({ history, steps: [...this.engine.steps.values()] } satisfies Saved);
+    return saveDocument({ history, steps: this.engine.steps });
   }
 
   /** Run what the current pipeline needs, and draw the views. */

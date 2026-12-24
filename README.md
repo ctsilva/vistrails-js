@@ -38,6 +38,7 @@ The page that opens has all tutorials and examples. In the tutorials, you can ch
 
 Also:
 
+- [File format](docs/FILE-FORMAT.md): what `app.save()` writes
 - [Guide](docs/GUIDE.md): the concepts, with an example that runs
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel
