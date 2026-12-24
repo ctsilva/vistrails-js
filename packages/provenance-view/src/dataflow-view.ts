@@ -61,7 +61,7 @@ export class DataflowView {
     // A module inside a composite that closed is not there any more.
     const { selected, shown } = this;
     if (selected !== undefined && !shown.find(selected) && !shown.findGroup(selected)) this.leave();
-    this.graph.draw(this.shown, statusOf(pipeline, this.actions.steps), this.selected);
+    this.graph.draw(this.shown, statusOf(this.shown, this.actions.steps), this.selected);
     this.describe(this.shown);
   }
 
