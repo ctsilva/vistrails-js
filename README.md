@@ -28,7 +28,28 @@ npm run example   # which sightings are behind each bar?
 npm run dev       # then open the address that it prints
 ```
 
-The page that opens has all tutorials and examples. In the tutorials, you can change the code and run it:
+`npm run example` prints this:
+
+```text
+grassland: 11 birds, from
+   { species: 'Bobolink', week: 18, count: 4 }
+   { species: 'Bobolink', week: 22, count: 7 }
+   { species: 'Bobolink', habitat: 'grassland' }
+
+woodland: 10 birds, from
+   { species: 'Wood Thrush', week: 19, count: 2 }
+   { species: 'Indigo Bunting', week: 23, count: 3 }
+   { species: 'Wood Thrush', week: 24, count: 5 }
+   { species: 'Indigo Bunting', habitat: 'woodland' }
+   { species: 'Wood Thrush', habitat: 'woodland' }
+
+From week 22: [ { label: 'grassland', value: 7 }, { label: 'woodland', value: 8 } ]
+Changing the weeks ran only table.filter/1 and table.sum/1
+```
+
+So 2 of the 10 woodland birds are Wood Thrushes of week 19, and they are gone if the season starts in week 22.
+
+The page of `npm run dev` has all tutorials and examples. In the tutorials, you can change the code and run it:
 
 - **Just enough JavaScript**: what the other tutorials use, for people who know another language
 - **Your first app**: modules, a pipeline, a form and versions, step by step
@@ -43,11 +64,23 @@ Also:
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel
 - [examples/tables](examples/tables): the editor, with modules for tables
-- [Roadmap](docs/ROADMAP.md)
+- [Changelog](CHANGELOG.md): what is new
+- [Roadmap](docs/ROADMAP.md): what is next, and known gaps
 
 ## Use it in an app
 
-Put your project next to this one, and add the packages that you need:
+The folder [starter](starter) is a complete project for [Vite](https://vite.dev), with the app of the first tutorial.
+Copy it to a place next to this repository, whose folder has to be called `vistrails-js`:
+
+```sh
+npm install && npm run build:libs   # in vistrails-js
+cp -r starter ../my-app
+cd ../my-app
+npm install
+npm run dev
+```
+
+To add the packages to a project that you have, put it next to this repository too, and take those that you need:
 
 ```json
 "dependencies": {

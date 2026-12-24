@@ -181,3 +181,45 @@ Two versions, which count days as warm above 20 and above 15 degrees. `test/docu
   ]
 }
 ```
+
+## Compatibility
+
+Two kinds of versions matter, and they change for different reasons.
+
+**The format** has the number in `version`. It only increases if older programs could misunderstand a file. New names can
+appear without that. `openDocument` refuses files with a larger number than it knows.
+
+**Each module type** has a version of its own, which is the number after the `/`. It increases when the same inputs could
+give another result or other relations. A file never adapts to a new version: `days.above/1` and `days.above/2` are
+different types, with different signatures.
+
+Suppose that `days.above` now also counts the days that are exactly at the limit, so it became version 2. An app that only
+has the new version still opens the file above. The history, notes and pictures are there, but the module `warm` is of a
+type that is missing, so it cannot run. The record still says what it did.
+
+To keep the old results, keep the old type. Both can be in one app:
+
+```js
+const above2 = {
+  ...above,
+  version: 2,
+  run: ({ days }, { limit }) => ({ outputs: { days: days.filter((value) => value >= limit) } }),
+};
+const types = [read, above, above2];
+const { history, steps } = openDocument(text);
+const engine = new Engine(types, { steps });
+const session = new Session(types, { history });
+```
+
+Now everything works as before, with version 1. To go on with version 2, change the type in the pipeline. This is an edit
+like any other, so the user can accept or reject it, and the old version stays in the history:
+
+```js
+const description = session.pipeline.toJSON();
+for (const module of description.modules) if (module.type === 'days.above/1') module.type = 'days.above/2';
+session.edit(new Pipeline(types, description));
+await engine.run(session.pipeline);
+session.propose('Count days at the limit too');
+```
+
+If the parameters of the new version are different, change them in the same step.

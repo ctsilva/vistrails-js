@@ -81,6 +81,19 @@ code {
   border-radius: 8px;
   background: var(--selected-fill);
 }
+.solution {
+  margin: 16px 0;
+}
+.solution summary {
+  cursor: pointer;
+}
+.solution pre {
+  overflow-x: auto;
+}
+.solution pre code {
+  padding: 0;
+  background: none;
+}
 
 /* Cells */
 .cell {

@@ -1,0 +1,19 @@
+{
+  "name": "my-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@vistrails/app": "file:../vistrails-js/packages/app",
+    "@vistrails/dataflow": "file:../vistrails-js/packages/dataflow",
+    "@vistrails/provenance-view": "file:../vistrails-js/packages/provenance-view",
+    "@vistrails/runner": "file:../vistrails-js/packages/runner"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

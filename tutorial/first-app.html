@@ -321,6 +321,41 @@
             <code>smoothDays</code> return a relation as well, with a pair for each day that is part of a mean. Then run
             everything up to here. The trace should reach the source, with more days.
           </p>
+          <details class="solution">
+            <summary>A solution</summary>
+            <p>Replace <code>smoothDays</code> in step 1 with this:</p>
+            <pre><code>// The mean of each day and the days around it
+const smoothDays = defineModule({
+  name: 'smooth-days',
+  title: 'Smooth',
+  version: 2,
+  inputs: { days: daily },
+  outputs: { days: daily },
+  defaults: { reach: 3 },
+  run({ days }, { reach }) {
+    const mean = (values) =&gt; values.reduce((sum, value) =&gt; sum + value, 0) / values.length;
+    const pairs = [];
+    const smooth = days.map((_, day) =&gt; {
+      const first = Math.max(0, day - reach);
+      const around = days.slice(first, day + reach + 1);
+      around.forEach((_, i) =&gt; pairs.push(first + i, day));
+      return mean(around);
+    });
+    const map = { kind: 'pairs', pairs: Uint32Array.from(pairs) };
+    return { outputs: { days: smooth }, relations: [{ input: 'days', from: 'days', output: 'days', to: 'days', map }] };
+  },
+});
+</code></pre>
+            <p>
+              With the settings at the start, the trace first gave the 22 days from 129 to 150. Now it gives the 28 days
+              from 126 to 153, because each mean also uses the 3 days before and after. <code>isSource</code> is true:
+              <code>readDays</code> has no inputs, so there is nothing before it.
+            </p>
+            <p>
+              The temperatures are the same as before, but the relations are not. So the module has a new
+              <code>version</code>.
+            </p>
+          </details>
         </section>
 
         <section id="save">
@@ -343,8 +378,9 @@
           <h2>9. The whole app</h2>
           <p>
             These are the cells that belong to the app, as one file. To use it in a page of your own, add
-            <code>const out = document.body;</code> after the imports. The <a href="https://vite.dev">Vite</a> setup is
-            in the README.
+            <code>const out = document.body;</code> after the imports. The
+            <a href="https://github.com/ctsilva/vistrails-js/blob/main/README.md#use-it-in-an-app">README</a> has a
+            starter project with this file.
           </p>
           <figure class="cell" data-whole data-title="app.js"></figure>
           <h2>Next</h2>

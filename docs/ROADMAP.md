@@ -3,31 +3,16 @@
 The aim is that someone can add provenance to an app in an afternoon. The packages come from two real apps, but
 nobody else has used them yet.
 
-## In order
+What is done is in the [changelog](../CHANGELOG.md).
 
-1. **A repository of its own.** Done.
-2. **A first tutorial page.** Done: `tutorial/first-app.html`.
-3. **A simpler start**, from what was hard to explain there. Done: `startApp`, `defineModule` and defaults for the panel.
-   The app of the tutorial went from 182 to 102 lines, and most of the rest is its own work.
-4. **A dataflow editor**, as an optional package. A first version is done: `@vistrails/editor`, with `examples/tables`.
-5. **More tutorials**, as pages with cells that can be edited and run, like those of Autark:
-   - your own modules, with the editor. Done: `tutorial/modules.html`.
-   - provenance, with the shapes example of the VisTrails SDK. Done: `tutorial/shapes.html`.
-   - a complete app
-   - maps with Autark. Done: `tutorial/maps.html`.
+## Next, in order
 
-6. **Packages of modules**, as in VisTrails. Done: `createPackage`, and the editor's list shows them.
-7. **Opening files with unknown modules**, for example if a package is missing. Done: `Pipeline.open`. The versions, notes
-   and pictures are there, and only these modules and those after them cannot run.
+1. **A tutorial that builds a complete app**, from loading a table to opening a saved file. The others are done.
+2. **Running a module once for each item of a list.**
+3. **Comparing two versions**, and exploring parameters in a grid of results.
+4. **A user's guide**, for people who use an app, build one, or write packages.
 
-8. **A file format** for all apps, with a version number. Done: `saveDocument`, `openDocument` and
-   [its description](FILE-FORMAT.md). Faceta and birdvis-js still have formats of their own.
-9. **Groups** of modules, in the pipeline, the panel and the editor. Done: `pipeline.group`.
-10. **Modules made of modules**, as the subworkflows of VisTrails. Done: `defineComposite`, and the editor makes one from a
-    group. The species panels of birdvis-js use it.
-11. **Running a module once for each item of a list.**
-12. **Comparing two versions**, and exploring parameters in a grid of results.
-13. **A user's guide**, for people who use an app, build one, or write packages.
+Faceta and birdvis-js still have file formats of their own, and could use the common one.
 
 ## Upgrades
 
@@ -50,6 +35,10 @@ missing:
 
 ## Known gaps
 
+- `verify` compares output values. The record has no relations, so it cannot tell if these changed.
+- Every version has its whole pipeline, so files of large pipelines grow quickly. With 50 versions of 500 modules, a file
+  has about 3 MB without any results, and saving takes about 0.2 seconds.
+- The packages are not on npm, so an app has to be next to this repository.
 - Changes of views, such as zooming or colors, can only be undone in the editor.
 - Ports are fixed. A view of any number of inputs has to declare them all.
 - The dataflow diagram looks as in VisTrails. Groups make hundreds of modules readable, but only if

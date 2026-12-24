@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { contentId, Engine, History, openDocument, Pipeline, saveDocument, Session } from '@vistrails/dataflow';
 import { above, read, types } from './example-types.mjs';
+import { runGuide } from './guide-code.mjs';
 
 const text = readFileSync(new URL('../docs/FILE-FORMAT.md', import.meta.url), 'utf8').match(/```json\n(.*?)```/s)[1];
 const example = JSON.parse(text);
@@ -77,4 +78,28 @@ test('other files are refused, and say why', () => {
   for (const [change, message] of cases) assert.throws(damaged(change), message);
   // A newer program can add names.
   assert.doesNotThrow(damaged((file) => (file.other = 1)));
+});
+
+test('an old file works with a new version of a module, as the description says', async () => {
+  const page = readFileSync(new URL('../docs/FILE-FORMAT.md', import.meta.url), 'utf8');
+  const [open, upgrade] = [...page.matchAll(/```js\n(.*?)```/gs)].map(([, code]) => code);
+  const { above2, engine, session } = await runGuide(open, { above, read, text }, 'above2, engine, session');
+  const days = () => engine.value(session.pipeline.output('warm.days'));
+
+  const newOnly = new Session([read, above2], openDocument(text));
+  assert.equal(newOnly.current.note, 'More days count as warm');
+  assert.deepEqual(newOnly.pipeline.missingTypes, ['days.above/1']);
+  assert.deepEqual([...newOnly.pipeline.unavailable], ['warm']);
+
+  assert.deepEqual(await days(), [19, 24]);
+  session.edit(session.pipeline.configure('warm', { limit: 19 }));
+  await engine.run(session.pipeline);
+  assert.deepEqual(await days(), [24]);
+  session.propose('From 19');
+  session.accept();
+  await runGuide(upgrade, { engine, session, types: [read, above, above2] });
+  assert.deepEqual(await days(), [19, 24]);
+  assert.equal(session.isPreview, true);
+  session.reject();
+  assert.deepEqual(await days(), [24]);
 });
