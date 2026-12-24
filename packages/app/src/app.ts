@@ -24,7 +24,7 @@ import { ViewDrawer, type DrawElement, type DrawView } from './view-drawer.ts';
 export type AppEngine = Executor & Results;
 
 export interface AppOptions {
-  /** Where to start. Its types are all that the app can use. */
+  /** Where to start. Its packages and types are all that the app can use. */
   pipeline: Pipeline;
   /** How to draw each view, by the name of its module. The first one that returns a picture gives the versions theirs. */
   views?: Record<string, DrawView>;
@@ -78,14 +78,14 @@ export class App {
   /** Use `startApp`, which also runs the pipeline. */
   constructor(options: AppOptions) {
     const { pipeline, views = {}, viewTypes = {}, describe = () => '', saved, isEditable = false } = options;
-    const { types } = pipeline;
+    const { available } = pipeline;
     const { history, steps }: Saved = saved
       ? JSON.parse(saved)
       : { history: History.start(pipeline.toJSON(), 'Start').toJSON(), steps: [] };
     this.fail = options.failed ?? console.error;
     this.isEditable = isEditable;
-    this.engine = options.engine ?? new Engine(types, { steps });
-    this.session = new Session(types, { history });
+    this.engine = options.engine ?? new Engine(available, { steps });
+    this.session = new Session(available, { history });
     this.drawer = new ViewDrawer(this.engine, views, viewTypes);
     this.runner = new Runner(this.engine, {
       nameVersion: (after, before) => (this.label ?? describeChange(after, before)) || 'Change',

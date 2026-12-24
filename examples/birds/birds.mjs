@@ -137,7 +137,7 @@ function rowsTo(input, output, pairs) {
 
 /** Draws bars. A module without outputs is a view, which the app draws. */
 export const chart = {
-  name: 'bars.chart',
+  name: 'table.chart',
   title: 'Chart',
   version: 1,
   inputs: { bars: { type: bars } },

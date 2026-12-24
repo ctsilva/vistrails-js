@@ -6,7 +6,8 @@
  * what can run. Both parts can change without the other, as in VisTrails.
  */
 import { contentId, type ContentId } from './content-id.ts';
-import { indexTypes, isView, typeId, type ModuleType } from './module-type.ts';
+import { isView, typeId, type ModuleType } from './module-type.ts';
+import { indexTypes, type Available } from './package.ts';
 import type { DataRef } from './provenance.ts';
 
 /** One use of a module type. */
@@ -58,6 +59,9 @@ export interface PipelineChange {
 
 /** A pipeline never changes. Its methods return a new one, so a version can keep it. */
 export class Pipeline {
+  /** The packages and module types that it was made with. */
+  readonly available: readonly Available[];
+  /** Every module type that it can use. */
   readonly types: readonly ModuleType[];
   /** Every module comes after those that it depends on. */
   readonly modules: readonly Module[];
@@ -70,17 +74,18 @@ export class Pipeline {
   private readonly sources = new Map<string, Record<string, Port>>();
 
   /**
-   * @param types - Every module type that the pipeline can use.
+   * @param available - The packages and module types that the pipeline can use.
    * @param description - A saved pipeline. Without it, start with an empty one.
-   * @throws If names of modules or types repeat, types or ports are unknown, or connections do not fit.
+   * @throws If names of modules, types or packages repeat, types or ports are unknown, or connections do not fit.
    */
-  constructor(types: readonly ModuleType[], description: PipelineDescription = { modules: [], connections: [] }) {
-    this.types = types;
+  constructor(available: readonly Available[], description: PipelineDescription = { modules: [], connections: [] }) {
+    this.available = available;
     // This also drops parameters that are undefined.
     const { modules, connections }: PipelineDescription = JSON.parse(JSON.stringify(description));
     this.byName = new Map(modules.map((module) => [module.name, module]));
     if (this.byName.size !== modules.length) throw Error('Two modules have the same name');
-    this.typesById = indexTypes(types);
+    this.typesById = indexTypes(available);
+    this.types = [...this.typesById.values()];
     this.connections = connections;
     for (const connection of connections) this.addConnection(connection);
     this.modules = sortModules(modules, connections);
@@ -240,7 +245,7 @@ export class Pipeline {
   }
 
   private with(change: Partial<PipelineDescription>): Pipeline {
-    return new Pipeline(this.types, { ...this.toJSON(), ...change });
+    return new Pipeline(this.available, { ...this.toJSON(), ...change });
   }
 
   private addConnection({ from, to }: Connection): void {

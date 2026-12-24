@@ -17,6 +17,7 @@ export { Engine, type EngineOptions, type RunOptions } from './engine.ts';
 export { History, type HistoryDescription, type Version } from './history.ts';
 export { loadInputs, type Results } from './inputs.ts';
 export { isView, typeId, type InputPort, type ModuleType, type ParameterInfo, type Result } from './module-type.ts';
+export { createPackage, isPackage, type Available, type ModulePackage } from './package.ts';
 export {
   Pipeline,
   type Connection,

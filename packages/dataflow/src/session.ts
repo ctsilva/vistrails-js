@@ -14,7 +14,7 @@
  * a history is part of it. The design follows the session of the VisTrails SDK.
  */
 import { History, type HistoryDescription, type Version } from './history.ts';
-import type { ModuleType } from './module-type.ts';
+import type { Available } from './package.ts';
 import { Pipeline, type PipelineDescription } from './pipeline.ts';
 
 /** Anything that is saved together with its history. */
@@ -23,7 +23,7 @@ export interface Versioned {
 }
 
 export class Session<Document extends Versioned> {
-  private readonly types: readonly ModuleType[];
+  private readonly available: readonly Available[];
   private accepted: Document;
   /** The accepted document with one more version, or null when there is no preview. */
   private proposal: Document | null = null;
@@ -37,8 +37,8 @@ export class Session<Document extends Versioned> {
   /** Pipelines of versions, because they are slow to check. */
   private readonly pipelines = new WeakMap<PipelineDescription, Pipeline>();
 
-  constructor(types: readonly ModuleType[], document: Document) {
-    this.types = types;
+  constructor(available: readonly Available[], document: Document) {
+    this.available = available;
     this.accepted = document;
     this.rememberPath();
   }
@@ -100,7 +100,7 @@ export class Session<Document extends Versioned> {
   }
 
   pipelineOf({ pipeline: description }: Version): Pipeline {
-    const pipeline = this.pipelines.get(description) ?? new Pipeline(this.types, description);
+    const pipeline = this.pipelines.get(description) ?? new Pipeline(this.available, description);
     this.pipelines.set(description, pipeline);
     return pipeline;
   }

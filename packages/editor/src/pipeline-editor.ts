@@ -6,7 +6,7 @@
  * `isEditable`, and with `viewTypes` for the views that people can add.
  */
 import type { App } from '@vistrails/app';
-import type { ModuleType, Pipeline } from '@vistrails/dataflow';
+import type { Available, ModuleType, Pipeline } from '@vistrails/dataflow';
 import { Canvas } from './canvas.ts';
 import { nameFor } from './connections.ts';
 import { EditHistory } from './edit-history.ts';
@@ -19,8 +19,8 @@ const MESSAGE_TIME = 5000;
 const ZOOM_STEP = 1.25;
 
 export interface EditorOptions {
-  /** The modules in the list. By default, all that the pipeline can use. */
-  types?: readonly ModuleType[];
+  /** The packages and module types in the list. By default, all that the pipeline can use. */
+  available?: readonly Available[];
 }
 
 export class PipelineEditor {
@@ -36,7 +36,7 @@ export class PipelineEditor {
   private messageTimer: ReturnType<typeof setTimeout> | undefined;
   private frame = 0;
 
-  constructor(app: App, { types = app.pipeline.types }: EditorOptions = {}) {
+  constructor(app: App, { available = app.pipeline.available }: EditorOptions = {}) {
     this.app = app;
     this.history = new EditHistory(app);
     const edit = (pipeline: Pipeline) => this.edit(pipeline);
@@ -47,7 +47,7 @@ export class PipelineEditor {
     });
     this.canvas.element.tabIndex = -1;
     this.inspector = new Inspector(app, edit);
-    const list = new ModuleList(types, { add: (type, point) => this.add(type, point) });
+    const list = new ModuleList(available, { add: (type, point) => this.add(type, point) });
     const stage = create('div', { className: 'vt-stage' }, this.canvas.element, this.createTools(), this.message);
     const columns = create('div', { className: 'vt-columns' }, list.element, stage, this.inspector.element);
     this.element = create('div', { className: 'vt-editor' }, columns);

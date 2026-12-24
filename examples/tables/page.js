@@ -7,7 +7,7 @@ import { startApp } from '@vistrails/app';
 import { Pipeline } from '@vistrails/dataflow';
 import { PipelineEditor } from '@vistrails/editor';
 import { birdsPerHabitat } from '../birds/birds.mjs';
-import { tableModules } from './tables.mjs';
+import { tables } from './tables.mjs';
 
 function cell(tag, text) {
   return Object.assign(document.createElement(tag), { textContent: text });
@@ -47,8 +47,8 @@ function drawBars(element, { bars }, { color }) {
 }
 
 const app = await startApp({
-  pipeline: new Pipeline(tableModules, birdsPerHabitat.toJSON()),
-  viewTypes: { 'table.show': drawTable, 'bars.chart': drawBars },
+  pipeline: new Pipeline([tables], birdsPerHabitat.toJSON()),
+  viewTypes: { 'table.show': drawTable, 'table.chart': drawBars },
   isEditable: true,
 });
 document.getElementById('editor').append(new PipelineEditor(app).element);

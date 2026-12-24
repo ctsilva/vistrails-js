@@ -8,13 +8,28 @@ export async function run(page) {
   const output = (title) => cell(title).locator('.out').innerText();
   const finish = (title) => page.locator('.cell[data-state=done]').filter({ hasText: title }).waitFor();
 
-  const last = 'The same work, with another blur';
+  const last = 'Two packages in one editor';
   await cell(last).locator('.all').click();
   await finish(last);
   assert.equal(await page.locator('.cell[data-state=done]').count(), (await page.locator('.cell').count()) - 1);
   const { level } = JSON.parse(await output('Which level does it choose?'));
   assert.ok(level > 0.4 && level < 0.6);
-  assert.match(await output(last), /\["image.blur\/1","image.blur\/2"\]\s+false/);
+  assert.match(await output('The same work, with another blur'), /\["image.blur\/1","image.blur\/2"\]\s+false/);
+
+  // Two packages: the list has both, and they can be folded and searched.
+  const shared = cell('Two packages in one editor').locator('.out');
+  await shared.locator('.vt-node[data-module="picture"] canvas').waitFor();
+  assert.deepEqual(await shared.locator('.vt-list summary').allInnerTexts(), ['Images', 'Mirrors']);
+  await shared.locator('.vt-list summary', { hasText: 'Images' }).click();
+  await shared.locator('.vt-items button', { hasText: 'Blur' }).waitFor({ state: 'hidden' });
+  await shared.locator('.vt-list input').fill('blur');
+  assert.deepEqual(await shared.locator('.vt-items button').allInnerTexts(), ['Blur']);
+  await shared.locator('.vt-list input').fill('mirrors');
+  assert.deepEqual(await shared.locator('.vt-items button').allInnerTexts(), ['Turn']);
+  await shared.locator('.vt-list input').fill('');
+  await shared.locator('.vt-items button', { hasText: 'Blur' }).waitFor({ state: 'hidden' });
+  await shared.locator('.vt-items button', { hasText: 'Turn' }).waitFor();
+  if (process.env.SCREENSHOT) await shared.screenshot({ path: process.env.SCREENSHOT });
 
   // The whole app, as one file
   const app = cell('images.js');
@@ -72,5 +87,4 @@ export async function run(page) {
   await node('mix').getByText('The images need the same size').waitFor();
   await node('mix').locator('b').click();
   await app.locator('.vt-problem', { hasText: '64 and 128 wide' }).waitFor();
-  if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT, fullPage: true });
 }

@@ -12,7 +12,8 @@
 import type { CachedStep, ResultCache } from './cache.ts';
 import type { ContentId } from './content-id.ts';
 import { describe, sizeOf, type DataType } from './data.ts';
-import { indexTypes, isView, type ModuleType, type Result } from './module-type.ts';
+import { isView, type ModuleType, type Result } from './module-type.ts';
+import { indexTypes, type Available } from './package.ts';
 import type { Module, Pipeline } from './pipeline.ts';
 import type { DataRef, Step } from './provenance.ts';
 import { assertFits, type Relation } from './relation.ts';
@@ -52,9 +53,9 @@ export class Engine {
   /** Results that are being made again, so that nothing makes them twice at once. */
   private readonly loading = new Map<ContentId, Promise<Result>>();
 
-  constructor(types: readonly ModuleType[], { cache, steps = [], maxBytes = Infinity }: EngineOptions = {}) {
-    this.types = types;
-    this.typesById = indexTypes(types);
+  constructor(available: readonly Available[], { cache, steps = [], maxBytes = Infinity }: EngineOptions = {}) {
+    this.typesById = indexTypes(available);
+    this.types = [...this.typesById.values()];
     this.cache = cache;
     this.maxBytes = maxBytes;
     this.results = new ResultStore(maxBytes);

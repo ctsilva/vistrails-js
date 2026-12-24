@@ -20,6 +20,7 @@
           <li><a href="#editor">The editor</a></li>
           <li><a href="#yours">Your turn</a></li>
           <li><a href="#versions">New versions</a></li>
+          <li><a href="#share">Share a package</a></li>
           <li><a href="#whole">The whole app</a></li>
         </ol>
       </nav>
@@ -258,14 +259,15 @@
         <section id="editor">
           <h2>6. The editor</h2>
           <p>
-            To see an image, we need a view, which is a module without outputs. Then we start an app as before, with two
+            To see an image, we need a view, which is a module without outputs. All our modules together are a
+            <em>package</em>, and the pipeline can use everything in it. Then we start an app as before, with two
             differences. <code>viewTypes</code> says how to draw every view of a type, because people can add more of
             them. <code>isEditable</code> lets a module fail without undoing the change that caused it.
           </p>
           <figure class="cell" data-app data-title="A workbench for images">
             <script type="text/plain">
               import { startApp } from '@vistrails/app';
-              import { Pipeline } from '@vistrails/dataflow';
+              import { createPackage, Pipeline } from '@vistrails/dataflow';
               import { PipelineEditor } from '@vistrails/editor';
 
               const picture = defineModule({
@@ -277,9 +279,13 @@
                 inputs: { image },
               });
 
-              const types = [pattern, blur, threshold, mix, picture];
+              const images = createPackage({
+                name: 'image',
+                title: 'Images',
+                modules: [pattern, blur, threshold, mix, picture],
+              });
 
-              const pipeline = new Pipeline(types)
+              const pipeline = new Pipeline([images])
                 .add('pattern', pattern)
                 .add('blur', blur)
                 .add('threshold', threshold)
@@ -336,9 +342,9 @@
           </figure>
           <p class="try">
             <strong>Try it.</strong> Make black white, and white black. When the picture is right, add
-            <code>invert</code> to <code>types</code> in step 6, and run that cell again. Your module is now in the
-            list, with a plain picture because it has no <code>icon</code>. Then give it a parameter for how much it
-            inverts.
+            <code>invert</code> to the <code>modules</code> of the package in step 6, and run that cell again. Your
+            module is now in the list, with a plain picture because it has no <code>icon</code>. Then give it a
+            parameter for how much it inverts.
           </p>
         </section>
 
@@ -361,14 +367,59 @@
             </script>
           </figure>
           <p>
-            Saved files say which version they used. To open them, keep the old one in the types of the pipeline. If
-            people should not add it any more, give the editor its own list:
-            <code>new PipelineEditor(app, { types: [pattern, newBlur] })</code>.
+            Saved files say which version they used. To open them, keep the old one in the package. If people should not
+            add it any more, give the editor its own list:
+            <code>new PipelineEditor(app, { available: [pattern, newBlur] })</code>.
+          </p>
+        </section>
+
+        <section id="share">
+          <h2>9. Share a package</h2>
+          <p>
+            Other people can use your package in their apps, and you can use theirs. This one is from someone who only
+            knows what our images look like. With two packages, the list shows which module comes from where.
+          </p>
+          <figure class="cell" data-title="Two packages in one editor">
+            <script type="text/plain">
+              const turn = defineModule({
+                name: 'mirror.turn',
+                title: 'Turn',
+                description: 'Turns an image upside down.',
+                category: 'Filters',
+                icon: 'M4 12a8 8 0 1 0 3-6M7 2v4h4',
+                inputs: { image },
+                outputs: { image },
+                run: ({ image }) => ({ outputs: { image: { ...image, pixels: image.pixels.toReversed() } } }),
+              });
+              const mirrors = createPackage({ name: 'mirror', title: 'Mirrors', modules: [turn] });
+
+              const shared = await startApp({
+                pipeline: new Pipeline([images, mirrors])
+                  .add('pattern', pattern, { kind: 'stripes' })
+                  .add('turn', turn)
+                  .add('picture', picture)
+                  .connect('pattern.image', 'turn.image')
+                  .connect('turn.image', 'picture.image'),
+                viewTypes: { 'image.show': drawPicture },
+                isEditable: true,
+              });
+              const sharedEditor = new PipelineEditor(shared);
+              sharedEditor.element.style.height = '600px';
+              out.append(sharedEditor.element);
+            </script>
+          </figure>
+          <p>
+            The names of the modules in a package start with its name, so two packages can both have a
+            <code>blur</code>. <code>createPackage</code> checks that. Two packages with the same name are refused.
+          </p>
+          <p>
+            To share yours, publish it with npm. Export the package, and also the types of your data and what draws
+            them, so that others can connect to your modules: <code>export { images, image, drawPicture };</code>
           </p>
         </section>
 
         <section id="whole">
-          <h2>9. The whole app</h2>
+          <h2>10. The whole app</h2>
           <p>
             These are the cells that belong to the app, as one file. To use it in a page of your own, add
             <code>const out = document.body;</code> after the imports, and these styles to its CSS file:

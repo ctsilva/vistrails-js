@@ -16,6 +16,17 @@ nobody else has used them yet.
    - a complete app
    - maps with Autark. Done: `tutorial/maps.html`.
 
+6. **Packages of modules**, as in VisTrails. Done: `createPackage`, and the editor's list shows them.
+7. **Opening files with unknown modules**, for example if a package is missing. The versions, notes and pictures should
+   still be there, and only these modules cannot run.
+
+## Upgrades
+
+VisTrails packages had code that changed old modules into new ones. It was hard to write, and often wrong. Here, an
+upgrade is a change to a pipeline that anyone can propose, for example an assistant based on a language model. The library
+checks it: the pipeline has to be valid, and its results can be compared with the record. A person decides, and the
+upgrade becomes a new version, so the old one stays.
+
 ## The editor
 
 It has the list of modules on the side and the search by tags of [VisFlow](https://github.com/yubowenok/visflow), and the

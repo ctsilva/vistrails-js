@@ -1,8 +1,8 @@
 /**
  * @module ModuleList
- * All kinds of modules that can be added, in groups, as in VisFlow. The user drags one onto the canvas or clicks it.
+ * All kinds of modules that can be added, by package and category, with a search as in VisFlow. The user drags one onto the canvas or clicks it.
  */
-import type { ModuleType } from '@vistrails/dataflow';
+import { isPackage, type Available, type ModulePackage, type ModuleType } from '@vistrails/dataflow';
 import { create, followPointer } from './elements.ts';
 
 /** How far the pointer moves before a click becomes a drag, in pixels. */
@@ -19,8 +19,10 @@ export interface ModuleListActions {
 
 export class ModuleList {
   readonly element: HTMLElement;
-  private readonly types: readonly ModuleType[];
+  private readonly available: readonly Available[];
   private readonly actions: ModuleListActions;
+  /** Names of the packages that the user closed. */
+  private readonly folded = new Set<string>();
   private readonly groups = create('div', { className: 'vt-groups' });
   private readonly query = create('input', {
     type: 'search',
@@ -28,8 +30,8 @@ export class ModuleList {
     ariaLabel: 'Find a module',
   });
 
-  constructor(types: readonly ModuleType[], actions: ModuleListActions) {
-    this.types = types;
+  constructor(available: readonly Available[], actions: ModuleListActions) {
+    this.available = available;
     this.actions = actions;
     this.query.oninput = () => this.draw();
     this.query.onkeydown = ({ key }) => {
@@ -39,21 +41,39 @@ export class ModuleList {
     this.draw();
   }
 
+  /** Packages with a heading, which can be folded, and then the types without a package. A single package needs none. */
   private draw(): void {
-    const words = this.query.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const found = this.types.filter(({ name, title, description, category, tags }) => {
-      const text = [name, title, description, category, tags].join(' ').toLowerCase();
-      return words.every((word) => text.includes(word));
+    const isSearch = !!this.query.value.trim();
+    const packages = this.available.filter(isPackage);
+    const packaged = new Set(packages.flatMap(({ modules }) => modules));
+    const loose = this.available.filter((entry) => !isPackage(entry) && !packaged.has(entry)) as ModuleType[];
+    const parts = [...packages, { name: '', title: OTHER, modules: loose, description: undefined }]
+      .filter(({ modules }) => modules.length)
+      .map((part) => ({ ...part, sections: this.createSections(part) }));
+    const found = parts.filter(({ sections }) => sections.length);
+    const elements = found.flatMap(({ name, title, description, sections }) => {
+      if (parts.length === 1) return sections;
+      const summary = create('summary', { title: description ?? '' }, title);
+      const details = create('details', { open: isSearch || !this.folded.has(name) }, summary, ...sections);
+      summary.onclick = () => this.folded[details.open ? 'add' : 'delete'](name);
+      return [details];
     });
+    this.groups.replaceChildren(...(elements.length ? elements : [create('p', {}, 'No module found')]));
+  }
+
+  /** The modules of a package that fit the search, by category. */
+  private createSections({ title: packageTitle, modules }: Pick<ModulePackage, 'title' | 'modules'>): HTMLElement[] {
+    const words = this.query.value.toLowerCase().split(/\s+/).filter(Boolean);
     const groups = new Map<string, HTMLElement[]>();
-    for (const type of found) {
-      const { category = OTHER } = type;
+    for (const type of modules) {
+      const { name, title, description, category = OTHER, tags } = type;
+      const text = [packageTitle, name, title, description, category, tags].join(' ').toLowerCase();
+      if (!words.every((word) => text.includes(word))) continue;
       groups.set(category, [...(groups.get(category) ?? []), this.createItem(type)]);
     }
-    const sections = [...groups].map(([name, items]) =>
+    return [...groups].map(([name, items]) =>
       create('section', {}, create('h3', {}, name), create('div', { className: 'vt-items' }, ...items)),
     );
-    this.groups.replaceChildren(...(sections.length ? sections : [create('p', {}, 'No module found')]));
   }
 
   private createItem(type: ModuleType): HTMLButtonElement {

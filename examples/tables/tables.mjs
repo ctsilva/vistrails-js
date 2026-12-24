@@ -3,7 +3,7 @@
  * Modules for tables that people can connect in the editor. Most come from the birds example, and only get what an
  * editor needs: a description, a group for the list, and what is known about each parameter.
  */
-import { defineModule, NO_ELEMENT } from '@vistrails/dataflow';
+import { createPackage, defineModule, NO_ELEMENT } from '@vistrails/dataflow';
 import { chart, filter, join, readTable, sum, table } from '../birds/birds.mjs';
 
 const columnsOf = (rows) => Object.keys(rows[0] ?? {});
@@ -94,4 +94,9 @@ const showTable = defineModule({
   parameters: { rows: { min: 5, max: 100, step: 5 } },
 });
 
-export const tableModules = [read, joinTables, filterRows, sort, sumGroups, showTable, barChart];
+export const tables = createPackage({
+  name: 'table',
+  title: 'Tables',
+  description: 'Reads, changes and shows tables.',
+  modules: [read, joinTables, filterRows, sort, sumGroups, showTable, barChart],
+});

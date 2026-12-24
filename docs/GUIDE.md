@@ -24,6 +24,8 @@ one per change. What the user did is the difference between the pipelines of a v
 
 - **A module type** is a function from inputs and parameters to outputs. It has a name, a version,
   typed ports, and a `resolve` function that checks the parameters and fills in defaults.
+- **A package** is a collection of module types with a name, such as `table`. The names of its types start with it, as in
+  `table.sort`.
 - **A module** is a module type in a pipeline. It has a name of its own, which it keeps from version
   to version.
 - **A view** is a module without outputs. The app draws its inputs. It never has to run, so changing
@@ -36,8 +38,7 @@ one per change. What the user did is the difference between the pipelines of a v
   result can still be traced to modules, but not to elements.
 
 Names of modules are unique in a pipeline, and one type can be there many times under different names. Two module types
-cannot have the same name and version. An app can use modules from several packages, so start the names of your types
-with the name of your package, as in `table.sort` and `image.sort`. The `title`, which people see, can be the same.
+cannot have the same name and version, which packages take care of. The `title`, which people see, can be the same.
 
 A pipeline and the record can have different values for one parameter. If a default depends on the
 data, the pipeline leaves it open, and the step has the value that was used.
@@ -125,6 +126,30 @@ which modules are `done`, `outdated` or `incomplete`. To compute only some modul
 This is [examples/temperatures.mjs](../examples/temperatures.mjs). [examples/birds](../examples/birds) is a
 small app: it joins two tables, counts them for a bar chart, and has the panel described below. Open `/examples/birds/`
 on the development server, or run `npm run example` to see which rows are behind each bar.
+
+## Packages of modules
+
+As in VisTrails, modules that belong together go into a package:
+
+```js
+import { createPackage } from '@vistrails/dataflow';
+
+export const tables = createPackage({
+  name: 'table',
+  title: 'Tables',
+  modules: [read, filter, sort],
+});
+```
+
+The names of these modules have to start with `table.`, so two packages can both have a `sort`. Pipelines, engines and
+sessions take packages and single types: `new Pipeline([tables, images, mySource])`. Two different packages with the same
+name are an error. The editor shows each package under its title, if there are several.
+
+To share a package, export it from an npm package, with `@vistrails/dataflow` as a peer dependency. Export its data types
+too, so that others can make modules that connect to yours: data fits into an input if their types have the same name.
+
+Versions belong to module types, not to packages. Otherwise, one change in a package would make all its results out of
+date.
 
 ## Starting an app
 
@@ -326,7 +351,7 @@ import { PipelineEditor } from '@vistrails/editor';
 
 const app = await startApp({
   pipeline,
-  viewTypes: { 'bars.chart': (element, { bars }, { color }) => drawBars(element, bars, color) },
+  viewTypes: { 'table.chart': (element, { bars }, { color }) => drawBars(element, bars, color) },
   isEditable: true,
 });
 document.body.append(new PipelineEditor(app).element);

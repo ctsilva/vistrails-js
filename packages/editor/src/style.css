@@ -68,6 +68,16 @@
   margin-bottom: 14px;
   padding: 5px 9px;
 }
+.vt-list details {
+  margin-bottom: 14px;
+}
+.vt-list summary {
+  margin-bottom: 10px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 700;
+  cursor: pointer;
+}
 .vt-items {
   display: grid;
   grid-template-columns: 1fr 1fr;
