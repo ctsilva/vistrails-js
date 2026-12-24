@@ -21,6 +21,8 @@
     "format": "prettier --write ."
   },
   "devDependencies": {
+    "@codemirror/lang-javascript": "^6.2.5",
+    "codemirror": "^6.0.2",
     "oxlint": "1.99.0",
     "playwright": "1.66.1",
     "prettier": "3.10.3",

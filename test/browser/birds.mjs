@@ -1,7 +1,7 @@
 // The provenance panel on a small app.
 import assert from 'node:assert/strict';
 
-export const path = 'birds/';
+export const path = 'examples/birds/';
 
 export async function run(page) {
   const nodes = page.locator('.pv-diagram .pv-node');

@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Your first app · vistrails-js</title>
+    <link rel="stylesheet" href="./tutorial.css" />
+    <script type="module" src="./cells.js"></script>
+  </head>
+  <body>
+    <div class="layout">
+      <nav aria-label="On this page">
+        <ol>
+          <li><a href="#modules">Modules</a></li>
+          <li><a href="#pipeline">A pipeline</a></li>
+          <li><a href="#change">Change something</a></li>
+          <li><a href="#view">A view</a></li>
+          <li><a href="#versions">Versions</a></li>
+          <li><a href="#form">A form</a></li>
+          <li><a href="#panel">The panel</a></li>
+          <li><a href="#trace">Where from?</a></li>
+          <li><a href="#save">Save and open</a></li>
+          <li><a href="#whole">The whole app</a></li>
+        </ol>
+      </nav>
+      <main>
+        <h1>Your first app</h1>
+        <p class="lede">
+          We build a small app that finds the warm days of a year. It smooths daily temperatures, counts the warm days
+          of each month, and remembers every setting that you decided to keep.
+        </p>
+        <p>
+          You need to know JavaScript, and nothing about dataflows. The code on this page runs in the page. Change it,
+          and press <strong>Run</strong>, or Ctrl+Enter (⌘+Enter on a Mac). Later cells use the names of earlier ones,
+          so run them in order.
+        </p>
+
+        <section id="modules">
+          <h2>1. Modules</h2>
+          <p>
+            A <em>module type</em> is a function that says more about itself: what goes in, what comes out, and which
+            parameters it has. Ours read temperatures, smooth them, and count warm days.
+          </p>
+          <p>
+            What flows between them has a type too. A <em>data type</em> says what makes one value different from
+            another (<code>parts</code>), and what a value consists of (<code>elements</code>).
+          </p>
+          <figure class="cell" data-app data-title="Two data types and three module types">
+            <script type="text/plain">
+              const daily = {
+                name: 'daily',
+                parts: (values) => ({ values }),
+                elements: (values) => ({ days: values.length }),
+              };
+              const monthly = {
+                name: 'monthly',
+                parts: (counts) => ({ counts }),
+                elements: (counts) => ({ months: counts.length }),
+              };
+
+              const readDays = {
+                name: 'days.read',
+                version: 1,
+                inputs: {},
+                outputs: { days: daily },
+                resolve: ({ values }) => ({ values }),
+                run: (_, { values }) => ({ outputs: { days: values } }),
+              };
+
+              // The mean of each day and the days around it
+              const smoothDays = {
+                name: 'days.smooth',
+                version: 1,
+                inputs: { days: { type: daily } },
+                outputs: { days: daily },
+                resolve: ({ reach = 3 }) => ({ reach }),
+                run({ days }, { reach }) {
+                  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+                  const around = (day) => days.slice(Math.max(0, day - reach), day + reach + 1);
+                  return { outputs: { days: days.map((_, day) => mean(around(day))) } };
+                },
+              };
+
+              const countWarmDays = {
+                name: 'days.count-warm',
+                version: 1,
+                inputs: { days: { type: daily } },
+                outputs: { months: monthly },
+                resolve: ({ limit = 18 }) => ({ limit }),
+                run({ days }, { limit }) {
+                  const months = Array(12).fill(0);
+                  const pairs = [];
+                  days.forEach((value, day) => {
+                    if (value < limit) return;
+                    const month = new Date(Date.UTC(2025, 0, 1 + day)).getUTCMonth();
+                    months[month] += 1;
+                    pairs.push(day, month);
+                  });
+                  // Which day was counted in which month. We use this in step 8.
+                  const map = { kind: 'pairs', pairs: Uint32Array.from(pairs) };
+                  return { outputs: { months }, relations: [{ input: 'days', from: 'days', output: 'months', to: 'months', map }] };
+                },
+              };
+            </script>
+          </figure>
+          <p>
+            <code>resolve</code> gets the parameters that someone chose, and fills in the rest. <code>run</code> does
+            the work. It must not change its inputs, and equal inputs must give equal results. In return, nothing has to
+            run twice.
+          </p>
+          <p>
+            Increase <code>version</code> when you change what <code>run</code> computes. Otherwise, old results still
+            count.
+          </p>
+        </section>
+
+        <section id="pipeline">
+          <h2>2. A pipeline</h2>
+          <p>
+            A <em>pipeline</em> says what to compute: modules, their parameters, and the connections between them. An
+            <em>engine</em> computes it. The temperatures are invented. We also need a type for the chart, which has
+            inputs but no outputs. Step 4 explains it.
+          </p>
+          <figure class="cell" data-app data-title="Describe the work, and run it">
+            <script type="text/plain">
+              import { Engine, Pipeline } from '@vistrails/dataflow';
+
+              const chart = {
+                name: 'chart',
+                version: 1,
+                inputs: { days: { type: daily }, smooth: { type: daily }, months: { type: monthly } },
+                outputs: {},
+                resolve: ({ color = '#d2691e' }) => ({ color }),
+                run: () => ({ outputs: {} }),
+              };
+
+              const year = Array.from({ length: 365 }, (_, day) => {
+                const season = 12 - 11 * Math.cos((day / 365) * 2 * Math.PI);
+                return Math.round(10 * (season + 5 * Math.sin(day * day))) / 10;
+              });
+
+              const types = [readDays, smoothDays, countWarmDays, chart];
+              const firstPipeline = new Pipeline(types)
+                .add('read', readDays, { values: year })
+                .add('smooth', smoothDays, { reach: 3 })
+                .add('warm', countWarmDays, { limit: 18 })
+                .add('chart', chart, { color: '#d2691e' })
+                .connect('read.days', 'smooth.days')
+                .connect('smooth.days', 'warm.days')
+                .connect('read.days', 'chart.days')
+                .connect('smooth.days', 'chart.smooth')
+                .connect('warm.months', 'chart.months');
+
+              const engine = new Engine(types);
+              await engine.run(firstPipeline);
+            </script>
+          </figure>
+          <p>
+            The engine keeps each result under a <em>signature</em>, which stands for a module, its parameters and
+            everything before it. So to get a result, ask the pipeline for the signature, and the engine for the value:
+          </p>
+          <figure class="cell" data-title="Look at a result">
+            <script type="text/plain">
+              const warmDays = await engine.value({ step: firstPipeline.signatures.get('warm'), output: 'months' });
+              show(warmDays);
+            </script>
+          </figure>
+        </section>
+
+        <section id="change">
+          <h2>3. Change something</h2>
+          <p>
+            Pipelines never change. <code>configure</code> gives you a new one. The engine then runs only what it has
+            not seen before.
+          </p>
+          <figure class="cell" data-title="Count from 20 degrees">
+            <script type="text/plain">
+              const ran = [];
+              const finished = ({ type }) => ran.push(type);
+
+              const warmer = firstPipeline.configure('warm', { limit: 20 });
+              await engine.run(warmer, { finished });
+              show(await engine.value({ step: warmer.signatures.get('warm'), output: 'months' }));
+
+              // Going back costs nothing.
+              await engine.run(firstPipeline, { finished });
+              show(ran);
+            </script>
+          </figure>
+          <p class="try">
+            <strong>Try it.</strong> Change <code>reach</code> of <code>smooth</code> to 10 instead. Which modules run?
+            Run the cell a second time. Why is the list empty now?
+          </p>
+        </section>
+
+        <section id="view">
+          <h2>4. A view</h2>
+          <p>
+            The chart is a module without outputs, which we call a <em>view</em>. The engine never runs it. Your app
+            draws it, from its inputs and parameters. The pipeline knows where the inputs come from.
+          </p>
+          <figure class="cell" data-app data-title="Draw the chart">
+            <script type="text/plain">
+              async function inputsOf(pipeline, view) {
+                const inputs = {};
+                for (const [port, source] of Object.entries(pipeline.sourcesOf(view)))
+                  inputs[port] = await engine.value({ step: pipeline.signatures.get(source.module), output: source.port });
+                return inputs;
+              }
+
+              // An SVG picture, as a URL
+              async function drawChart(pipeline) {
+                const { days, smooth, months } = await inputsOf(pipeline, 'chart');
+                const { color } = pipeline.find('chart').parameters;
+                const line = (values) => values.map((value, day) => `${(day * 640) / 365},${150 - 4 * value}`).join(' ');
+                const bars = months.map((count, month) => {
+                  const x = (month * 640) / 12;
+                  const label = `<text x="${x + 20}" y="${225 - 1.5 * count}">${count || ''}</text>`;
+                  return `<rect x="${x + 4}" y="${230 - 1.5 * count}" width="45" height="${1.5 * count}" fill="${color}"/>${label}`;
+                });
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" font-family="sans-serif" font-size="11">
+                  <polyline points="${line(days)}" fill="none" stroke="#b8c7d3"/>
+                  <polyline points="${line(smooth)}" fill="none" stroke="${color}" stroke-width="2"/>
+                  ${bars.join('')}</svg>`;
+                return 'data:image/svg+xml,' + encodeURIComponent(svg);
+              }
+            </script>
+          </figure>
+          <figure class="cell" data-title="See it">
+            <script type="text/plain">
+              const firstPicture = new Image();
+              firstPicture.src = await drawChart(firstPipeline);
+              firstPicture.alt = 'Temperatures of a year, and the number of warm days per month';
+              show(firstPicture);
+            </script>
+          </figure>
+        </section>
+
+        <section id="versions">
+          <h2>5. Versions</h2>
+          <p>
+            People try things, and keep some of them. A <em>session</em> holds the pipeline that someone is working on,
+            and a tree of the versions that they kept. A change takes four steps:
+          </p>
+          <ol>
+            <li><code>edit</code> makes it a <em>draft</em>.</li>
+            <li>The engine runs the draft.</li>
+            <li><code>propose</code> shows it as a <em>preview</em>.</li>
+            <li><code>accept</code> keeps it as a version, and <code>reject</code> forgets it.</li>
+          </ol>
+          <figure class="cell" data-title="Keep one change, by hand">
+            <script type="text/plain">
+              import { History, Session } from '@vistrails/dataflow';
+
+              const practice = new Session(types, { history: History.start(firstPipeline.toJSON(), 'First look').toJSON() });
+
+              practice.edit(practice.pipeline.configure('warm', { limit: 22 }));
+              await engine.run(practice.pipeline);
+              practice.propose('Only hot days');
+              practice.accept();
+              show(practice.document.history.versions.map(({ label, parent }) => ({ label, parent })));
+
+              practice.undo();
+              show(practice.current.label);
+            </script>
+          </figure>
+          <p>
+            Undo goes to the parent and deletes nothing. If you now accept another change, the first version has two
+            children. That is why the history is a tree.
+          </p>
+        </section>
+
+        <section id="form">
+          <h2>6. A form</h2>
+          <p>
+            An app does not do these steps by hand. A <code>Runner</code> takes each change, runs it, and proposes the
+            result. For a slider it has two calls: <code>adjust</code> for every movement, and <code>commit</code> when
+            the user lets go. Only then is there a preview.
+          </p>
+          <p>
+            So the form has little to do. It says which parameter of which module changed, and shows the parameters of
+            the current pipeline.
+          </p>
+          <figure class="cell" data-app data-title="Sliders that change the pipeline">
+            <script type="text/plain">
+              import { History, Session, statusOf } from '@vistrails/dataflow';
+              import { Runner } from '@vistrails/runner';
+
+              const session = new Session(types, { history: History.start(firstPipeline.toJSON(), 'First look').toJSON() });
+
+              const runner = new Runner(
+                // Runs the pipelines. It has to say whether it ran this one.
+                { steps: engine.steps, run: (pipeline) => engine.run(pipeline).then(() => true) },
+                { nameVersion: describeSettings, adjusted: refresh, failed: (error) => console.error(error) },
+              );
+              runner.open(session);
+
+              function describeSettings(pipeline) {
+                const { reach } = pipeline.find('smooth').parameters;
+                return `From ${pipeline.find('warm').parameters.limit}°, ${2 * reach + 1} days`;
+              }
+
+              const form = document.createElement('form');
+              form.innerHTML = `
+                <label>Smoothing <input name="reach" type="range" min="0" max="30"></label>
+                <label>Warm from <input name="limit" type="range" min="10" max="26"></label>
+                <label>Color <input name="color" type="color"></label>`;
+              const moduleOf = { reach: 'smooth', limit: 'warm', color: 'chart' };
+              form.oninput = ({ target }) => {
+                const value = target.type === 'range' ? target.valueAsNumber : target.value;
+                runner.adjust(session.pipeline.configure(moduleOf[target.name], { [target.name]: value }));
+              };
+              form.onchange = () => runner.commit();
+
+              const picture = new Image();
+              picture.alt = 'Temperatures of a year, and the number of warm days per month';
+
+              async function refresh() {
+                const { pipeline } = session;
+                for (const [name, module] of Object.entries(moduleOf))
+                  form.elements[name].value = pipeline.find(module).parameters[name];
+                // Wait until there is something to draw.
+                if (statusOf(pipeline, engine.steps).get('chart') !== 'done') return;
+                const source = await drawChart(pipeline);
+                if (session.pipeline !== pipeline) return;
+                picture.src = source;
+                // Keep it with the version, for the gallery in the next step.
+                const isSettled = !session.isAdjusting && !session.isDraft;
+                if (isSettled && session.current.picture !== source) session.setPicture(session.current.id, source);
+              }
+
+              session.subscribe(refresh);
+              await refresh();
+              out.append(form, picture);
+            </script>
+          </figure>
+          <p>
+            Move the sliders. The chart follows, because every module here is quick. If you give a type
+            <code>isSlow: true</code>, the runner waits until someone asks.
+          </p>
+          <p>The color is different. It belongs to a view, so nothing has to run, and there is nothing to accept.</p>
+        </section>
+
+        <section id="panel">
+          <h2>7. The panel</h2>
+          <p>
+            After you moved a slider, the result is a preview, and nothing on the page lets you accept it yet. The
+            provenance panel does. It also has the version tree, a gallery, search, notes and the dataflow. You tell it
+            what your versions and modules are called.
+          </p>
+          <figure class="cell" data-app data-title="Show the versions">
+            <script type="text/plain">
+              import { ProvenancePanel } from '@vistrails/provenance-view';
+
+              const TITLES = { read: 'Read days', smooth: 'Smooth', warm: 'Count warm days', chart: 'Chart' };
+
+              const panel = new ProvenancePanel({
+                describe(version) {
+                  const settings = describeSettings(session.pipelineOf(version));
+                  return { detail: settings, action: `Counted the warm days: ${settings}` };
+                },
+                select: (id) => session.select(id),
+                settle: (isAccepted) => (isAccepted ? session.accept() : session.reject()),
+                run: () => runner.edit(session.pipeline, { isAsked: true }),
+                dataflow: {
+                  steps: engine.steps,
+                  title: (module) => TITLES[module],
+                  lines(module) {
+                    const { values, ...parameters } = session.pipeline.find(module).parameters;
+                    if (values) return [`${values.length} days`];
+                    return Object.entries(parameters).map(([name, value]) => `${name} ${value}`);
+                  },
+                  select: () => {},
+                },
+              });
+              panel.show(session);
+              panel.setOpen(true);
+              out.append(panel.element);
+            </script>
+          </figure>
+          <p class="try">
+            <strong>Try it.</strong> Move a slider in step 6, and accept the result here. Do it again. Then click the
+            first version, and accept a third change. Look at the tree, the gallery and the dataflow.
+          </p>
+          <p>An app of your own also needs the styles of the panel, in its CSS file:</p>
+          <pre><code>@import '@vistrails/provenance-view/theme.css';
+@import '@vistrails/provenance-view/style.css';</code></pre>
+        </section>
+
+        <section id="trace">
+          <h2>8. Where does it come from?</h2>
+          <p>
+            In step 1, <code>countWarmDays</code> returned a <em>relation</em>: which day was counted in which month.
+            With it, a number in the chart can be traced to the days behind it. Months count from 0, so 4 is May.
+          </p>
+          <figure class="cell" data-title="Which days made May warm?">
+            <script type="text/plain">
+              import { trace } from '@vistrails/dataflow';
+
+              const counted = { step: firstPipeline.signatures.get('warm'), output: 'months' };
+              const [origin] = await trace(engine, counted, 'months', [4]);
+              show(origin.elements);
+              show(origin.isSource);
+            </script>
+          </figure>
+          <p>
+            <code>isSource</code> is false: these are days of the smoothed temperatures, not of the ones that were read.
+            The trace stopped there because <code>smoothDays</code> does not say which days it used.
+          </p>
+          <p class="try">
+            <strong>Try it.</strong> Let <code>smoothDays</code> return a relation as well, with a pair for each day
+            that is part of a mean. Then run everything up to here. The trace should reach the source, with more days.
+          </p>
+        </section>
+
+        <section id="save">
+          <h2>9. Save and open</h2>
+          <p>
+            The history and the record of what ran are JSON data. The record says what each module did, but does not
+            contain the results. An engine that gets it runs nothing again, and computes a result only when you ask for
+            its value.
+          </p>
+          <figure class="cell" data-title="Close the app, and open it again">
+            <script type="text/plain">
+              const file = JSON.stringify({ history: session.document.history, steps: [...engine.steps.values()] });
+
+              const { history, steps } = JSON.parse(file);
+              const reopenedEngine = new Engine(types, { steps });
+              const reopened = new Session(types, { history });
+
+              const ranAgain = [];
+              await reopenedEngine.run(reopened.pipeline, { finished: ({ type }) => ranAgain.push(type) });
+              show(`Versions: ${history.versions.length}. Modules that ran: ${ranAgain.length}.`);
+            </script>
+          </figure>
+        </section>
+
+        <section id="whole">
+          <h2>10. The whole app</h2>
+          <p>
+            These are the cells that belong to the app, as one file. To use it in a page of your own, add
+            <code>const out = document.body;</code> after the imports. The <a href="https://vite.dev">Vite</a> setup is
+            in the README.
+          </p>
+          <figure class="cell" data-whole data-title="app.js"></figure>
+          <h2>Next</h2>
+          <ul>
+            <li>
+              If a module takes long, run the engine in a Web Worker, so that the page still responds. The guide
+              explains it in “Running in a worker”.
+            </li>
+            <li>
+              If several views share something, such as a color scale, see “Settings that views share” in the guide.
+            </li>
+            <li><code>examples/birds</code> is another small app. It joins two tables.</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

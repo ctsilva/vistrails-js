@@ -1,0 +1,155 @@
+@import '@vistrails/provenance-view/theme.css';
+@import '@vistrails/provenance-view/style.css';
+
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-padding-top: 16px;
+}
+body {
+  margin: 0;
+  background: #fbfdfe;
+  color: var(--text);
+  font:
+    16px/1.6 system-ui,
+    sans-serif;
+}
+a {
+  color: var(--text-accent);
+}
+.layout {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 760px);
+  gap: 48px;
+  justify-content: center;
+  padding: 40px 20px 120px;
+}
+nav {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  font-size: 14px;
+}
+nav ol {
+  margin: 0;
+  padding-left: 20px;
+}
+nav a {
+  display: block;
+  padding: 3px 0;
+  text-decoration: none;
+}
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  nav {
+    position: static;
+  }
+}
+h1 {
+  margin: 0 0 12px;
+  font-size: 34px;
+  line-height: 1.15;
+}
+h2 {
+  margin: 56px 0 12px;
+  font-size: 23px;
+}
+.lede {
+  color: var(--text-secondary);
+  font-size: 18px;
+}
+code,
+pre {
+  font:
+    13.5px/1.5 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--fill-inset);
+}
+.try {
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--selected-fill);
+}
+
+/* Cells */
+.cell {
+  margin: 22px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: white;
+}
+.cell figcaption {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--fill-inset);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cell .cm-editor {
+  max-height: 560px;
+  font-size: 13px;
+}
+.cell .bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+.cell .bar button {
+  padding: 4px 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 7px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cell .bar button.run {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: white;
+}
+.cell .state {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.cell .out:not(:empty) {
+  padding: 14px;
+  border-top: 1px solid var(--border);
+}
+.cell .out pre {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+}
+.cell .out pre.error {
+  color: var(--text-warning, #a24014);
+}
+.cell .out img {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+}
+.cell .out form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: 14px;
+}
+.cell .out label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
-const NAMES = ['birds'];
+const NAMES = ['birds', 'tutorial'];
 const TIMEOUT_MS = 10_000;
 
 const server = await createServer({ server: { port: 0 }, logLevel: 'error' });

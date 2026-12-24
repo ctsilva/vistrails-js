@@ -127,7 +127,7 @@ which modules are `done`, `outdated` or `incomplete`. To compute only some modul
 `targets`.
 
 This is [examples/temperatures.mjs](../examples/temperatures.mjs). [examples/birds](../examples/birds) is a
-small app: it joins two tables, counts them for a bar chart, and has the panel described below. Open `/birds/`
+small app: it joins two tables, counts them for a bar chart, and has the panel described below. Open `/examples/birds/`
 on the development server, or run `npm run example` to see which rows are behind each bar.
 
 ## Quick and slow modules
@@ -279,7 +279,7 @@ panel.show(session); // it follows the session from here on
 ```
 
 It has the version tree, the gallery, search, details, undo and redo, previews, and the pipeline with
-the state of each module. The page must link `@vistrails/provenance-view/style.css`, and either `theme.css`
+the state of each module. The page must load `@vistrails/provenance-view/style.css`, and either `theme.css`
 from the same package or its own values for these colors. `examples/birds` is a complete small example.
 
 ## Saving

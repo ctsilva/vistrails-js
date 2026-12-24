@@ -23,9 +23,11 @@ It needs Node 24 or later.
 ```sh
 npm install
 npm run example   # which sightings are behind each bar?
-npm run dev       # then open /birds/
+npm run dev       # then open /tutorial/first-app.html or /examples/birds/
 ```
 
+- **Tutorial**: `/tutorial/first-app.html` on the development server builds a small app, step by step, in cells that
+  you can change and run
 - [Guide](docs/GUIDE.md): the concepts, with an example that runs
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel
@@ -55,6 +57,7 @@ Either run `npm run build:libs` here after each change, or use the sources direc
 ## Compared with VisTrails
 
 - A pipeline is a specification, the engine always gets all of it, and results are found by signature, as there.
+- The dataflow is drawn as there, with ports and the same colors for modules that have to run or cannot.
 - A history has one version per accepted result, not one per action.
 - Users change a pipeline through the interface of an app. There is no editor yet.
 - It does not read or write `.vt` files.
