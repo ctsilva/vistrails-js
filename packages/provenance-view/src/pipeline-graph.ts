@@ -13,6 +13,7 @@ import type { Pipeline, Port, Status } from '@vistrails/dataflow';
 import { create } from './elements.ts';
 import { layoutPipeline, type PipelineLayout, type Point, type Size } from './pipeline-layout.ts';
 import { edgeKey, levelOf, portKey } from './pipeline-level.ts';
+import { zoomOf } from './zoom.ts';
 import { groupStatus, groupText, statusText, titleOf } from './words.ts';
 
 /** Sizes in pixels. The style sheet has the same port size, and limits the width of a box. */
@@ -121,7 +122,9 @@ export class PipelineGraph {
 
     this.container.scrollTop = scrollTop;
     // Start in the middle, because the ends of a wide diagram can be empty.
-    this.container.scrollLeft = wasShown ? scrollLeft : (layout.width - this.container.clientWidth) / 2;
+    this.container.scrollLeft = wasShown
+      ? scrollLeft
+      : (zoomOf(this.container) * layout.width - this.container.clientWidth) / 2;
     const next = pipeline.modules.find(({ name }) => boxes.has(name) && statuses.get(name) !== 'done')?.name;
     const shown = selected ?? next;
     const corner = layout.corners.get(shown ?? '');
@@ -132,8 +135,9 @@ export class PipelineGraph {
   /** Scroll as little as possible to show a module. Only this container scrolls, not the page. */
   private reveal({ x, y }: Point, width: number): void {
     const { container } = this;
+    const zoom = zoomOf(container);
     const scroll = (position: number, start: number, end: number, visible: number) =>
-      Math.min(start - SCROLL_MARGIN, Math.max(end + SCROLL_MARGIN - visible, position));
+      Math.min(zoom * start - SCROLL_MARGIN, Math.max(zoom * end + SCROLL_MARGIN - visible, position));
     container.scrollTop = scroll(container.scrollTop, y, y + MODULE_HEIGHT, container.clientHeight);
     container.scrollLeft = scroll(container.scrollLeft, x, x + width, container.clientWidth);
   }

@@ -10,6 +10,8 @@ export interface TreeOptions {
   /** Second line of a node. */
   detailOf(version: Version): string;
   select(id: number): void;
+  /** Without this, names cannot be changed on the tree now. */
+  rename?(id: number, label: string): void;
   /** Versions that a search found, or undefined if there is no search. */
   found?: ReadonlySet<number>;
   showsHidden: boolean;
@@ -68,7 +70,7 @@ export class VersionTree {
 function describeNode(
   { version, parent }: OutlineNode,
   { versions, current, preferred }: HistoryDescription,
-  { detailOf, select, found, isPreview }: TreeOptions,
+  { detailOf, select, rename, found, isPreview }: TreeOptions,
 ): DiagramNode {
   const { id, uuid, label, note, isHidden } = version;
   const isCurrent = id === current;
@@ -87,11 +89,12 @@ function describeNode(
     parent,
     title,
     subtitle,
-    tooltip: note || [title, subtitle].filter(Boolean).join(' · '),
+    tooltip: isCurrent && rename ? 'Click to change the name' : note || [title, subtitle].filter(Boolean).join(' · '),
     classes: Object.entries(looks).flatMap(([name, applies]) => (applies ? [name] : [])),
     isCurrent,
     isDimmed,
     recency: id / Math.max(1, versions.length - 1),
     onClick: () => select(id),
+    ...(rename && { editing: { name: label, rename: (name: string) => rename(id, name) } }),
   };
 }

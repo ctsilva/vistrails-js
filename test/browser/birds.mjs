@@ -34,8 +34,30 @@ export async function run(page) {
   assert.equal(await modules.count(), 6);
   await modules.filter({ hasText: 'Count' }).click();
   assert.match(await page.innerText('.pv-module'), /column count/);
+  await zoom(page, modules.filter({ hasText: 'Count' }));
   // The color belongs to a view, so nothing has to run or to be accepted.
   await page.fill('[name="chart.color"]', '#aa3311');
   await page.locator('#chart img[src*=aa3311]').waitFor();
   assert.ok(await page.isHidden('.pv-preview'));
+}
+
+/** The wheel with Ctrl zooms, and what is below the pointer stays there. */
+async function zoom(page, module) {
+  const button = (name) => page.locator('.pv-zoom').getByRole('button', { name });
+  await module.scrollIntoViewIfNeeded();
+  const before = await module.boundingBox();
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -100);
+  await page.keyboard.up('Control');
+  await page.waitForFunction(() => document.querySelector('.pv-view').style.getPropertyValue('--pv-zoom') > 1.15);
+  // The browser can make one event of several.
+  await page.waitForTimeout(200);
+  const level = await page.locator('.pv-view').evaluate((view) => Number(view.style.getPropertyValue('--pv-zoom')));
+  const after = await module.boundingBox();
+  assert.ok(Math.abs(after.width / before.width - level) < 0.05);
+  assert.ok(Math.abs(after.y + after.height / 2 - before.y - before.height / 2) < 3);
+  await button('Show everything').click();
+  const isAllThere = await page.locator('.pv-view').evaluate((view) => view.scrollHeight <= view.clientHeight + 1);
+  assert.ok(isAllThere);
 }

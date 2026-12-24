@@ -89,9 +89,10 @@ Empty the field, and click **Gallery**. It shows the pictures of all versions, w
 | --- | --- |
 | **Versions** | Opens and closes the panel. The number says how many versions there are, without a preview. |
 | **Undo**, **Redo** | Go to the version above, and down again to where you were last. They delete nothing. |
-| **Tree** | All versions, and which was made from which |
+| **Tree** | All versions, and which was made from which. Click the current one to change its name. |
 | **Gallery** | Their pictures, with the newest first |
 | **Dataflow** | How the result was computed, see below |
+| **−**, **+**, **Fit** | Make the tree or the dataflow smaller or larger, or show all of it. A pinch, or the wheel with Ctrl or Cmd, does the same around the pointer. |
 | **Accept**, **Reject** | Keep a preview as a version, or forget it |
 | **☆ Prefer** | Marks the best version with a star. Only one can have it. |
 | **Hide** | Hides a version and everything below it. Nothing is deleted. To see hidden versions, tick **Hidden** next to the search, and to bring one back, select it and click **Show again**. |

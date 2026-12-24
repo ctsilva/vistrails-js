@@ -3,13 +3,13 @@
  * Shows one version with its picture, name, action and note, and lets the user change them.
  */
 import type { Session, Version, Versioned } from '@vistrails/dataflow';
-import { create, fillField } from './elements.ts';
+import { create, fillField, MAX_NAME } from './elements.ts';
 import { dateText } from './search.ts';
 
 export class VersionDetails {
   readonly element: HTMLElement;
   private readonly picture = create('img', { alt: '' });
-  private readonly name = create('input', { type: 'text', maxLength: 64, ariaLabel: 'Version name' });
+  private readonly name = create('input', { type: 'text', maxLength: MAX_NAME, ariaLabel: 'Version name' });
   private readonly action = create('p');
   private readonly origin = create('small');
   private readonly missing = create('p', { className: 'pv-missing', role: 'status' });

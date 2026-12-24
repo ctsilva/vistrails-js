@@ -50,6 +50,18 @@ export async function run(page) {
   await panel.getByLabel('Note on this version').fill('The two Wood Thrushes of week 19 are missing');
   await node('Without spring').filter({ hasText: 'note' }).waitFor();
 
+  // The name can also be changed on the tree.
+  await node('Without spring').click();
+  await panel.getByLabel('Name on the tree').fill('Other');
+  await node('Other').waitFor();
+  await page.keyboard.press('Escape');
+  await node('Without spring').click();
+  await panel.getByLabel('Name on the tree').fill('No spring');
+  await page.keyboard.press('Enter');
+  await isCurrent('No spring');
+  assert.equal(await panel.locator('.pv-rename').count(), 0);
+  await panel.getByLabel('Version name').fill('Without spring');
+
   // Go back, and forward
   await button('Undo').click();
   await shows('grassland 11 woodland 10');

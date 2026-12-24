@@ -13,6 +13,7 @@ import { drawGallery } from './gallery.ts';
 import { findVersions } from './search.ts';
 import { VersionDetails } from './version-details.ts';
 import { VersionTree } from './version-tree.ts';
+import { Zoom } from './zoom.ts';
 import { describeChange } from './words.ts';
 
 /** How the app describes a version. */
@@ -78,6 +79,7 @@ export class ProvenancePanel {
   private readonly hiddenLabel = create('label', { className: 'pv-show-hidden' }, this.showHidden, 'Hidden');
   private readonly verify = textButton('Recompute', () => this.actions.verify?.());
   private readonly canvas = create('div', { className: 'pv-view' });
+  private readonly zoom = new Zoom(this.canvas);
   private readonly tree = new VersionTree(this.canvas);
   private readonly details = new VersionDetails();
   private readonly dataflow: DataflowView | undefined;
@@ -102,7 +104,7 @@ export class ProvenancePanel {
       'div',
       { className: 'pv-body', hidden: true },
       create('div', { className: 'pv-tools' }, ...Object.values(this.tabs), this.query, this.hiddenLabel, this.verify),
-      this.canvas,
+      this.zoom.element,
       this.details.element,
       ...(this.dataflow ? [this.dataflow.details] : []),
     );
@@ -219,7 +221,10 @@ export class ProvenancePanel {
     this.runDraft.hidden = !isDraft || this.isRunning || !this.actions.run;
     for (const button of [this.before, this.reject, this.accept, this.runDraft]) button.disabled = this.isLocked;
     if (!isPreview) this.before.ariaPressed = 'false';
-    if (this.isOpen) this.drawBody(session);
+    if (!this.isOpen) return;
+    this.zoom.enter(this.view === 'gallery' ? undefined : this.view);
+    this.drawBody(session);
+    this.zoom.keepHeight();
   }
 
   private drawBody(session: Session<Versioned>): void {
@@ -250,7 +255,10 @@ export class ProvenancePanel {
         if (!isLocked) this.select(id);
       },
     };
-    if (this.view === 'tree') this.tree.draw(history, { ...options, found, showsHidden, isPreview: session.isPreview });
+    // With a draft, a click on the current version goes back to it.
+    const rename = isLocked || session.isDraft ? undefined : (id: number, label: string) => session.rename(id, label);
+    if (this.view === 'tree')
+      this.tree.draw(history, { ...options, rename, found, showsHidden, isPreview: session.isPreview });
     else {
       const isHidden = (version: Version): boolean =>
         !!version.isHidden || (version.parent !== null && isHidden(history.versions[version.parent]));

@@ -16,6 +16,9 @@ export function create<Tag extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+/** The most letters in the name of a version. */
+export const MAX_NAME = 64;
+
 /** Set the text of a field, unless the user is typing in it. */
 export function fillField(field: HTMLInputElement | HTMLTextAreaElement, value: string): void {
   if (document.activeElement !== field) field.value = value;

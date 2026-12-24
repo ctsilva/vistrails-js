@@ -4,10 +4,11 @@
  *
  * Nodes are as wide as their text. The elements stay from one update to the next, so nodes glide
  * to their new places and keep the keyboard focus. A line can carry a small box that opens or
- * closes the part of the tree it stands for.
+ * closes the part of the tree it stands for. The name of the current node can be edited in its place.
  */
-import { create } from './elements.ts';
+import { create, MAX_NAME } from './elements.ts';
 import { treeLayout } from './layout.ts';
+import { zoomOf } from './zoom.ts';
 
 /** Sizes in pixels. The style sheet limits the width of a node. */
 const NODE_HEIGHT = 44;
@@ -35,6 +36,8 @@ export interface DiagramNode {
   /** From 0 for the oldest to 1 for the newest. */
   recency: number;
   onClick(): void;
+  /** Clicking the current node edits this name, and every letter counts at once. */
+  editing?: { name: string; rename(name: string): void };
   /** The box on the line to the parent. */
   box?: { isOpen: boolean; label: string; onClick(): void };
 }
@@ -52,6 +55,8 @@ class Item {
   readonly button = create('button', { type: 'button', className: 'pv-node' }, this.name, this.detail);
   readonly box = create('button', { type: 'button', className: 'pv-more' });
   readonly line = document.createElementNS(SVG_NAMESPACE, 'line');
+  /** Covers the button while the user changes the name. */
+  private field: HTMLInputElement | undefined;
   parent: Item | undefined;
   width = 0;
   /** Where the node is, where it came from and where it goes. */
@@ -59,14 +64,17 @@ class Item {
   from: Point = { x: 0, y: 0 };
   to: Point = { x: 0, y: 0 };
 
-  fill({ title, subtitle, tooltip, classes, isCurrent, recency, onClick, box }: DiagramNode): void {
+  fill({ title, subtitle, tooltip, classes, isCurrent, recency, onClick, editing, box }: DiagramNode): void {
     this.name.textContent = title;
     this.detail.textContent = subtitle;
     this.button.title = tooltip;
     this.button.className = ['pv-node', ...classes].join(' ');
     this.button.style.setProperty('--pv-recency', String(recency));
     this.button.setAttribute('aria-current', String(isCurrent));
-    this.button.onclick = onClick;
+    const canEdit = isCurrent && !!editing;
+    this.button.classList.toggle('pv-editable', canEdit);
+    this.button.onclick = canEdit ? () => this.edit(editing) : onClick;
+    if (!canEdit) this.field?.remove();
     if (!box) {
       this.box.remove();
       return;
@@ -78,11 +86,48 @@ class Item {
     this.box.onclick = box.onClick;
   }
 
+  /** Enter and leaving the field keep the name, and Escape brings back the old one. */
+  private edit({ name, rename }: NonNullable<DiagramNode['editing']>): void {
+    const field = create('input', {
+      type: 'text',
+      className: 'pv-rename',
+      value: name,
+      maxLength: MAX_NAME,
+      ariaLabel: 'Name on the tree',
+    });
+    this.field?.remove();
+    this.field = field;
+    // An empty name does not count, so the last one stays.
+    field.oninput = () => {
+      if (field.value.trim()) rename(field.value);
+    };
+    field.onkeydown = (event) => {
+      if (event.key !== 'Enter' && event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') rename(name);
+      this.button.focus({ preventScroll: true });
+    };
+    field.onblur = () => {
+      if (this.field === field) this.field = undefined;
+      field.remove();
+    };
+    this.button.after(field);
+    this.place();
+    field.focus({ preventScroll: true });
+    field.select();
+  }
+
   /** Move the elements to `at`. The parent has to be in its place. */
   place(): void {
     const { x, y } = this.at!;
     this.button.style.left = x - this.width / 2 + 'px';
     this.button.style.top = y + 'px';
+    if (this.field) {
+      this.field.style.left = x + 'px';
+      this.field.style.top = y + 'px';
+      this.field.style.width = this.width + 'px';
+    }
     if (!this.parent) return;
     const start = { x: this.parent.at!.x, y: this.parent.at!.y + NODE_HEIGHT };
     this.line.setAttribute('x1', String(start.x));
@@ -94,7 +139,7 @@ class Item {
   }
 
   remove(): void {
-    for (const element of [this.button, this.box, this.line]) element.remove();
+    for (const element of [this.button, this.box, this.line, this.field]) element?.remove();
   }
 }
 
@@ -209,13 +254,17 @@ export class Diagram {
     const current = nodes.find(({ isCurrent }) => isCurrent);
     const { container } = this;
     if (!current || !container.clientHeight) return;
-    const { width, to } = this.items.get(current.key)!;
+    const zoom = zoomOf(container);
+    const item = this.items.get(current.key)!;
+    const { to } = item;
+    const width = zoom * item.width;
+    const height = zoom * NODE_HEIGHT;
     const outer = container.getBoundingClientRect();
     const sheet = this.sheet.getBoundingClientRect();
-    const left = sheet.left - outer.left + to.x - width / 2;
-    const top = sheet.top - outer.top + to.y;
-    if (top < 0 || top + NODE_HEIGHT > container.clientHeight)
-      container.scrollTop += top - (container.clientHeight - NODE_HEIGHT) / 2;
+    const left = sheet.left - outer.left + zoom * to.x - width / 2;
+    const top = sheet.top - outer.top + zoom * to.y;
+    if (top < 0 || top + height > container.clientHeight)
+      container.scrollTop += top - (container.clientHeight - height) / 2;
     if (left < 0 || left + width > container.clientWidth)
       container.scrollLeft += left - (container.clientWidth - width) / 2;
   }

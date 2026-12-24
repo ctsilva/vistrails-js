@@ -119,9 +119,27 @@
   overflow: auto;
 }
 
+/* The buttons stay in the corner while the view scrolls. */
+.pv-stage {
+  position: relative;
+}
+.pv-zoom {
+  position: absolute;
+  z-index: 2;
+  right: 18px;
+  bottom: 8px;
+  display: flex;
+  gap: 3px;
+}
+.pv-panel .pv-zoom button {
+  min-width: 24px;
+  padding: 2px 6px;
+}
+
 /* Graphs */
 .pv-diagram,
 .pv-modules {
+  zoom: var(--pv-zoom, 1);
   position: relative;
   margin: auto;
 }
@@ -181,6 +199,25 @@
 }
 .pv-diagram .pv-node:not([aria-current='true']) {
   background: color-mix(in srgb, var(--accent) calc(var(--pv-recency) * 13%), white);
+}
+/* The name of the current version can be changed in its place. */
+.pv-diagram .pv-editable {
+  cursor: text;
+}
+.pv-diagram .pv-rename {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  min-width: 130px;
+  height: 44px;
+  padding: 3px 8px;
+  translate: -50%;
+  border: 1px solid var(--selected-outline);
+  border-radius: 7px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  font-weight: 550;
 }
 /* The box on a line that opens or closes a run of versions */
 .pv-panel .pv-more {
