@@ -50,7 +50,7 @@ export interface ModuleType<Inputs = any, Outputs = any, Parameters = any> {
   category?: string;
   /** More words to find it by, such as `plot`. */
   tags?: string;
-  /** Address of a small picture, which can be a data URL. */
+  /** A small picture: the `d` of an SVG path in a square of 24, which is drawn as lines. */
   icon?: string;
   /** Describes the parameters, so that a form can be made for them. `defineModule` fills in what the defaults say. */
   parameters?: Record<string, ParameterInfo>;

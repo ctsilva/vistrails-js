@@ -37,11 +37,15 @@ export function createField(
   return kind === 'file' ? create('div', {}, row, createFileButton(field)) : row;
 }
 
-function createInput(kind: ParameterInfo['kind'], { min, max, step }: ParameterInfo): HTMLInputElement {
+function createInput(
+  kind: ParameterInfo['kind'],
+  { min, max, step, default: standard }: ParameterInfo,
+): HTMLInputElement {
   if (kind === 'flag') return create('input', { type: 'checkbox' });
   if (kind === 'color') return create('input', { type: 'color' });
   if (kind !== 'number') return create('input', { type: 'text' });
-  const hasBoth = min !== undefined && max !== undefined;
+  // A slider always has a value, but without a default, it must be possible to have none.
+  const hasBoth = min !== undefined && max !== undefined && standard !== undefined;
   const input = create('input', { type: hasBoth ? 'range' : 'number', step: String(step ?? 'any') });
   if (min !== undefined) input.min = String(min);
   if (max !== undefined) input.max = String(max);

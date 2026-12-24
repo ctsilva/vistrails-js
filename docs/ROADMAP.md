@@ -11,7 +11,7 @@ nobody else has used them yet.
    The app of the tutorial went from 182 to 102 lines, and most of the rest is its own work.
 4. **A dataflow editor**, as an optional package. A first version is done: `@vistrails/editor`, with `examples/tables`.
 5. **More tutorials**, as pages with cells that can be edited and run, like those of Autark:
-   - your own modules, with the editor
+   - your own modules, with the editor. Done: `tutorial/modules.html`.
    - provenance, with the shapes example of the VisTrails SDK. Done: `tutorial/shapes.html`.
    - a complete app
    - maps with Autark

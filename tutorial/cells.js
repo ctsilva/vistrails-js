@@ -12,12 +12,14 @@ import { javascript } from '@codemirror/lang-javascript';
 import { basicSetup, EditorView } from 'codemirror';
 import * as app from '@vistrails/app';
 import * as dataflow from '@vistrails/dataflow';
+import * as editor from '@vistrails/editor';
 import * as provenanceView from '@vistrails/provenance-view';
 import * as runner from '@vistrails/runner';
 
 const PACKAGES = {
   '@vistrails/app': app,
   '@vistrails/dataflow': dataflow,
+  '@vistrails/editor': editor,
   '@vistrails/provenance-view': provenanceView,
   '@vistrails/runner': runner,
 };

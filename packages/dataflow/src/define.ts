@@ -18,19 +18,21 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 /**
  * Describe a kind of module. Without outputs, it is a view, which needs no `run`.
  *
- * Parameters are checked against `defaults`: others are refused. A module whose parameters depend on each other or on
- * the inputs can have its own `resolve` instead.
+ * The parameters are those with a default, and those that only `parameters` describes. Others are refused. A module can
+ * also have a `resolve`, to choose what has no default from the inputs, or to refuse values. It gets the parameters after
+ * the defaults are filled in.
  */
 export function defineModule({ inputs = {}, defaults = {}, ...definition }: ModuleDefinition): ModuleType {
-  const { name, outputs = {}, run } = definition;
+  const { name, outputs = {}, run, resolve = (parameters: object) => parameters } = definition;
+  const parameters = describeParameters(defaults, definition.parameters);
   if (!run && Object.keys(outputs).length) throw Error(`"${name}" has outputs, so it needs a "run" function`);
   return {
     version: 1,
-    resolve: (parameters) => withDefaults(name, parameters, defaults),
     run: () => ({ outputs: {} }),
     ...definition,
     outputs,
-    parameters: describeParameters(defaults, definition.parameters),
+    parameters,
+    resolve: (given, data) => resolve(withDefaults(name, given, defaults, parameters), data),
     inputs: Object.fromEntries(
       Object.entries(inputs).map(([port, input]) => [port, 'type' in input ? input : { type: input }]),
     ),
@@ -45,14 +47,15 @@ function describeParameters(defaults: Record<string, unknown>, infos: Record<str
     if (typeof value === 'object' && value) return 'data';
     return typeof value === 'string' && COLOR.test(value) ? 'color' : 'text';
   };
-  return Object.fromEntries(
+  const described: Record<string, ParameterInfo> = Object.fromEntries(
     Object.entries(defaults).map(([name, value]) => [name, { kind: kindOf(value), default: value, ...infos[name] }]),
   );
+  return { ...infos, ...described };
 }
 
-function withDefaults(module: string, parameters: object, defaults: Record<string, unknown>) {
+function withDefaults(module: string, parameters: object, defaults: Record<string, unknown>, known: object) {
   const given = Object.entries(parameters).filter(([, value]) => value !== undefined);
-  const unknown = given.find(([name]) => !Object.hasOwn(defaults, name));
+  const unknown = given.find(([name]) => !Object.hasOwn(known, name));
   if (unknown) throw Error(`"${module}" has no parameter "${unknown[0]}"`);
   return { ...defaults, ...Object.fromEntries(given) };
 }

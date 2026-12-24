@@ -5,8 +5,7 @@
   --module-waiting: #eedd82;
   --module-stuck: #fa8072;
   --module-selected: #dab23a;
-  display: grid;
-  grid-template-columns: 170px minmax(0, 1fr) 240px;
+  container-type: inline-size;
   height: 100%;
   min-height: 0;
   color: var(--text);
@@ -47,6 +46,12 @@
   display: none;
 }
 
+.vt-columns {
+  display: grid;
+  grid-template: minmax(0, 1fr) / 170px minmax(0, 1fr) 240px;
+  height: 100%;
+}
+
 /* The list of modules */
 .vt-list,
 .vt-inspector {
@@ -79,17 +84,14 @@
   line-height: 1.2;
   text-align: center;
 }
-.vt-items :is(img, i) {
-  width: 32px;
-  height: 32px;
-}
-.vt-items i {
-  box-sizing: border-box;
-  height: 20px;
-  margin: 6px 0;
-  border: 2px solid var(--module-ink);
-  border-radius: 4px;
-  background: var(--module-fill);
+.vt-items svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: var(--module-ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .vt-ghost {
   position: fixed;
@@ -295,4 +297,20 @@
   padding: 7px 10px;
   border-radius: 7px;
   background: color-mix(in srgb, var(--module-stuck) 30%, white);
+}
+
+/* With little space, the form goes below. */
+@container (max-width: 860px) {
+  .vt-columns {
+    grid-template: minmax(0, 1fr) auto / 104px minmax(0, 1fr);
+  }
+  .vt-items {
+    grid-template-columns: 1fr;
+  }
+  .vt-inspector {
+    grid-column: 1 / -1;
+    max-height: 210px;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
 }

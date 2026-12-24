@@ -1,5 +1,6 @@
 @import '@vistrails/provenance-view/theme.css';
 @import '@vistrails/provenance-view/style.css';
+@import '@vistrails/editor/style.css';
 
 * {
   box-sizing: border-box;
@@ -137,18 +138,18 @@ code {
 .cell .out pre.error {
   color: var(--text-warning, #a24014);
 }
-.cell .out img {
+.cell .out > img {
   display: block;
   width: 100%;
   max-width: 640px;
 }
-.cell .out form {
+.cell .out > form {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
   font-size: 14px;
 }
-.cell .out label {
+.cell .out > form label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -164,6 +165,15 @@ code {
   font-size: 14px;
   cursor: pointer;
 }
+.cell .out > canvas {
+  display: block;
+  width: 192px;
+  margin-bottom: 8px;
+}
+.cell .out > .vt-editor {
+  margin: -14px -14px 14px;
+  border-bottom: 1px solid var(--border);
+}
 .cell .out > svg {
   width: 100%;
   max-width: 640px;
@@ -173,12 +183,12 @@ code {
 .cell .out polygon {
   cursor: move;
 }
-main table {
+section > table {
   width: 100%;
   border-collapse: collapse;
   font-size: 15px;
 }
-main :is(th, td) {
+section > table :is(th, td) {
   padding: 8px 12px 8px 0;
   border-bottom: 1px solid var(--border);
   text-align: left;

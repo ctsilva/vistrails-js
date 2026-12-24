@@ -8,6 +8,9 @@ import { create, followPointer } from './elements.ts';
 /** How far the pointer moves before a click becomes a drag, in pixels. */
 const DRAG_DISTANCE = 5;
 const OTHER = 'Modules';
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+/** For types without a picture: a module with two ports. */
+const PLAIN_ICON = 'M3 7h18v10H3zM6 7v3M18 17v-3';
 
 export interface ModuleListActions {
   /** @param point - Where it was dropped on the screen. Undefined after a click. */
@@ -21,7 +24,7 @@ export class ModuleList {
   private readonly groups = create('div', { className: 'vt-groups' });
   private readonly query = create('input', {
     type: 'search',
-    placeholder: 'Find a module',
+    placeholder: 'Find',
     ariaLabel: 'Find a module',
   });
 
@@ -54,9 +57,8 @@ export class ModuleList {
   }
 
   private createItem(type: ModuleType): HTMLButtonElement {
-    const picture = type.icon ? create('img', { src: type.icon, alt: '', draggable: false }) : create('i');
     const title = type.title ?? type.name;
-    const item = create('button', { type: 'button', title: type.description ?? title }, picture, title);
+    const item = create('button', { type: 'button', title: type.description ?? title }, createIcon(type), title);
     let wasDragged = false;
     item.onpointerdown = (event) => {
       wasDragged = false;
@@ -82,4 +84,14 @@ export class ModuleList {
     };
     return item;
   }
+}
+
+function createIcon({ icon = PLAIN_ICON }: ModuleType): SVGSVGElement {
+  const picture = document.createElementNS(SVG_NAMESPACE, 'svg');
+  picture.setAttribute('viewBox', '0 0 24 24');
+  picture.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NAMESPACE, 'path');
+  path.setAttribute('d', icon);
+  picture.append(path);
+  return picture;
 }

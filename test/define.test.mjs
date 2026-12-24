@@ -29,6 +29,22 @@ test('a definition fills in the rest of a module type', () => {
   assert.equal(view.inputs.in.type, numbers);
 });
 
+test('a parameter without a default can depend on the inputs', () => {
+  const limit = defineModule({
+    name: 'limit',
+    inputs: { in: numbers },
+    outputs: { out: numbers },
+    defaults: { reach: 2 },
+    parameters: { level: { min: 0 } },
+    resolve: ({ reach, level }, inputs) => ({ reach, level: level ?? inputs.in[0] }),
+    run: (inputs) => ({ outputs: { out: inputs.in } }),
+  });
+  assert.deepEqual(Object.keys(limit.parameters).sort(), ['level', 'reach']);
+  assert.deepEqual(limit.resolve({}, { in: [7] }), { reach: 2, level: 7 });
+  assert.deepEqual(limit.resolve({ level: 0 }, { in: [7] }), { reach: 2, level: 0 });
+  assert.throws(() => limit.resolve({ levle: 1 }, { in: [7] }), /no parameter "levle"/);
+});
+
 test('an output is found by name, and its value once it ran', async () => {
   const engine = new Engine(types);
   await assert.rejects(loadInputs(engine, connected, 'v'), /not computed/);

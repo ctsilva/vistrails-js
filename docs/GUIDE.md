@@ -350,7 +350,9 @@ const sort = defineModule({
 ```
 
 `defineModule` finds out from the defaults which field a parameter needs. `parameters` adds what they cannot say, such as
-limits, or choices that depend on the inputs. If the engine is in a worker, the page needs these types as well.
+limits, or choices that depend on the inputs. A parameter that is only in `parameters` has no default: the module chooses
+it in its `resolve`, which gets the inputs, and the record has what was chosen. `icon` is a small picture for the list, as
+an SVG path in a square of 24. `/tutorial/modules.html` shows all of this. If the engine is in a worker, the page needs these types as well.
 
 The editor has its own undo for every single edit, also of views and positions. The versions only have what was accepted.
 `examples/tables` is a complete example.

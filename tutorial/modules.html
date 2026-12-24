@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Your own modules · vistrails-js</title>
+    <link rel="stylesheet" href="./tutorial.css" />
+    <script type="module" src="./cells.js"></script>
+  </head>
+  <body>
+    <div class="layout">
+      <nav aria-label="On this page">
+        <ol>
+          <li><a href="#data">A type of data</a></li>
+          <li><a href="#source">A source</a></li>
+          <li><a href="#filter">A filter</a></li>
+          <li><a href="#choose">Let the data choose</a></li>
+          <li><a href="#refuse">Two inputs, and errors</a></li>
+          <li><a href="#editor">The editor</a></li>
+          <li><a href="#yours">Your turn</a></li>
+          <li><a href="#versions">New versions</a></li>
+          <li><a href="#whole">The whole app</a></li>
+        </ol>
+      </nav>
+      <main>
+        <h1>Your own modules</h1>
+        <p class="lede">
+          We write a few modules for images, and put them in an editor, where people connect them as they like. At the
+          end you have a small workbench for image processing.
+        </p>
+        <p>
+          If you have not used this library before, start with <a href="./first-app.html">Your first app</a>. The code
+          on this page runs in the page. Change it, and press <strong>Run</strong>. Later cells use the names of earlier
+          ones, so run them in order.
+        </p>
+
+        <section id="data">
+          <h2>1. A type of data</h2>
+          <p>
+            In the first tutorial, only lists went from module to module, and <code>listOf</code> described them. An
+            image has a size and pixels, so we describe it ourselves. Ours are gray, with values from 0 to 1.
+          </p>
+          <figure class="cell" data-app data-title="What an image is, and how to paint it">
+            <script type="text/plain">
+              const image = {
+                name: 'image',
+                parts: ({ width, height, pixels }) => ({ width, height, pixels }),
+                elements: ({ pixels }) => ({ pixels: pixels.length }),
+              };
+
+              function paint({ width, height, pixels }) {
+                const canvas = Object.assign(document.createElement('canvas'), { width, height });
+                const context = canvas.getContext('2d');
+                const colors = context.createImageData(width, height);
+                pixels.forEach((value, i) => colors.data.set([255 * value, 255 * value, 255 * value, 255], 4 * i));
+                context.putImageData(colors, 0, 0);
+                return canvas;
+              }
+            </script>
+          </figure>
+          <ul>
+            <li><code>name</code> decides what can be connected. An image only fits into an input for images.</li>
+            <li>
+              <code>parts</code> is everything that makes an image different from others. The engine makes a hash of it,
+              to recognize equal results. Use typed arrays for large data, because those are quick to hash.
+            </li>
+            <li><code>elements</code> says what can be traced, here single pixels.</li>
+          </ul>
+        </section>
+
+        <section id="source">
+          <h2>2. A source</h2>
+          <p>A module without inputs is a source. This one makes an image to try things on.</p>
+          <figure class="cell" data-app data-title="Make a pattern">
+            <script type="text/plain">
+              import { defineModule } from '@vistrails/dataflow';
+
+              const pattern = defineModule({
+                name: 'image.pattern',
+                title: 'Pattern',
+                description: 'Makes rings or stripes, with some noise.',
+                category: 'Sources',
+                tags: 'test example random',
+                icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8',
+                outputs: { image },
+                defaults: { kind: 'rings', size: 24, noise: 0.5, width: 128, seed: 1 },
+                parameters: {
+                  kind: { options: ['rings', 'stripes'] },
+                  size: { min: 4, max: 64 },
+                  noise: { min: 0, max: 1, step: 0.05 },
+                  width: { min: 32, max: 256, step: 32 },
+                  seed: { min: 1, step: 1 },
+                },
+                run(_, { kind, size, noise, width, seed }) {
+                  let state = seed;
+                  const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
+                  const pixels = new Float32Array(width * width);
+                  for (let i = 0; i < pixels.length; i++) {
+                    const x = i % width;
+                    const y = Math.floor(i / width);
+                    const distance = kind === 'rings' ? Math.hypot(x - width / 2, y - width / 2) : x + y;
+                    const wave = 0.5 + 0.5 * Math.sin((distance * 2 * Math.PI) / size);
+                    pixels[i] = (1 - noise) * wave + noise * random();
+                  }
+                  return { outputs: { image: { width, height: width, pixels } } };
+                },
+              });
+            </script>
+          </figure>
+          <p>
+            <code>defaults</code> has the parameters, and <code>parameters</code> says more about them, so that a form
+            can be made. The rest is for the list of modules: the group, words to find it by, and a small picture, which
+            is an SVG path in a square of 24.
+          </p>
+          <p>
+            Equal parameters must give an equal image. <code>Math.random()</code> would break that, so the random
+            numbers start from a <code>seed</code>, which is a parameter as any other.
+          </p>
+          <p>A module is a function in the first place. You can try it without a pipeline, also in your tests:</p>
+          <figure class="cell" data-title="Call it">
+            <script type="text/plain">
+              const { outputs } = pattern.run({}, pattern.resolve({ kind: 'rings' }));
+              show(paint(outputs.image));
+            </script>
+          </figure>
+          <p>
+            <code>resolve</code> comes from <code>defineModule</code>. It checks the names, and fills in the defaults.
+          </p>
+        </section>
+
+        <section id="filter">
+          <h2>3. A filter</h2>
+          <p>This one takes an image, and gives another. Each new pixel is the mean of those around it.</p>
+          <figure class="cell" data-app data-title="Blur">
+            <script type="text/plain">
+              const blur = defineModule({
+                name: 'image.blur',
+                title: 'Blur',
+                description: 'Takes the mean of the pixels around each one.',
+                category: 'Filters',
+                tags: 'smooth mean noise',
+                icon: 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11',
+                inputs: { image },
+                outputs: { image },
+                defaults: { radius: 3 },
+                parameters: { radius: { min: 0, max: 10 } },
+                run({ image: { width, height, pixels } }, { radius }) {
+                  const blurred = pixels.map((_, i) => {
+                    const [x, y] = [i % width, Math.floor(i / width)];
+                    let sum = 0;
+                    let count = 0;
+                    for (let v = Math.max(0, y - radius); v <= Math.min(height - 1, y + radius); v++)
+                      for (let u = Math.max(0, x - radius); u <= Math.min(width - 1, x + radius); u++) {
+                        sum += pixels[v * width + u];
+                        count += 1;
+                      }
+                    return sum / count;
+                  });
+                  return { outputs: { image: { width, height, pixels: blurred } } };
+                },
+              });
+            </script>
+          </figure>
+          <p>
+            <code>map</code> makes a new array. That matters: a module must never change its inputs, because other
+            modules get the same ones.
+          </p>
+          <figure class="cell" data-title="Blur the pattern">
+            <script type="text/plain">
+              const smooth = blur.run({ image: outputs.image }, { radius: 3 }).outputs.image;
+              show(paint(smooth));
+            </script>
+          </figure>
+        </section>
+
+        <section id="choose">
+          <h2>4. Let the data choose</h2>
+          <p>
+            A threshold makes an image black and white. Which level is good depends on the image, so there is no fixed
+            default. Such a parameter is only in <code>parameters</code>, and <code>resolve</code> chooses it if nobody
+            else does.
+          </p>
+          <figure class="cell" data-app data-title="Threshold">
+            <script type="text/plain">
+              const threshold = defineModule({
+                name: 'image.threshold',
+                title: 'Threshold',
+                description: 'Makes every pixel black or white. Without a level, it uses the mean of the image.',
+                category: 'Filters',
+                tags: 'binary segment level',
+                icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 3v18M12 8h7M12 12h9M12 16h7',
+                inputs: { image },
+                outputs: { image },
+                parameters: { level: { kind: 'number', min: 0, max: 1, step: 0.01 } },
+                resolve({ level }, { image: { pixels } }) {
+                  const mean = pixels.reduce((sum, value) => sum + value, 0) / pixels.length;
+                  return { level: level ?? Math.round(100 * mean) / 100 };
+                },
+                run: ({ image }, { level }) => ({
+                  outputs: { image: { ...image, pixels: image.pixels.map((value) => (value < level ? 0 : 1)) } },
+                }),
+              });
+            </script>
+          </figure>
+          <p>
+            The pipeline leaves the level open, and the record of what ran has the one that was used. So if another
+            image comes in, there is a new level, and you can still find out which one it was.
+          </p>
+          <figure class="cell" data-title="Which level does it choose?">
+            <script type="text/plain">
+              const chosen = threshold.resolve({}, { image: smooth });
+              show(chosen);
+              show(paint(threshold.run({ image: smooth }, chosen).outputs.image));
+            </script>
+          </figure>
+        </section>
+
+        <section id="refuse">
+          <h2>5. Two inputs, and errors</h2>
+          <p>
+            Two images can only be compared if they have the same size. If something is wrong, throw an error that says
+            what to do. People see its text.
+          </p>
+          <figure class="cell" data-app data-title="Mix">
+            <script type="text/plain">
+              const MIXES = {
+                difference: (a, b) => Math.abs(a - b),
+                lighter: Math.max,
+                darker: Math.min,
+              };
+
+              const mix = defineModule({
+                name: 'image.mix',
+                title: 'Mix',
+                description: 'Makes one image from two of the same size.',
+                category: 'Filters',
+                tags: 'combine compare difference',
+                icon: 'M4 4h11v11H4zM9 9h11v11H9z',
+                inputs: { a: image, b: image },
+                outputs: { image },
+                defaults: { mode: 'difference' },
+                parameters: { mode: { options: Object.keys(MIXES) } },
+                run({ a, b }, { mode }) {
+                  if (a.width !== b.width || a.height !== b.height)
+                    throw Error(`The images need the same size, but are ${a.width} and ${b.width} wide`);
+                  return { outputs: { image: { ...a, pixels: a.pixels.map((value, i) => MIXES[mode](value, b.pixels[i])) } } };
+                },
+              });
+            </script>
+          </figure>
+          <p>
+            Every input must be connected before a module runs. If yours can do without one, write
+            <code>b: { type: image, isOptional: true }</code>.
+          </p>
+        </section>
+
+        <section id="editor">
+          <h2>6. The editor</h2>
+          <p>
+            To see an image, we need a view, which is a module without outputs. Then we start an app as before, with two
+            differences. <code>viewTypes</code> says how to draw every view of a type, because people can add more of
+            them. <code>isEditable</code> lets a module fail without undoing the change that caused it.
+          </p>
+          <figure class="cell" data-app data-title="A workbench for images">
+            <script type="text/plain">
+              import { startApp } from '@vistrails/app';
+              import { Pipeline } from '@vistrails/dataflow';
+              import { PipelineEditor } from '@vistrails/editor';
+
+              const picture = defineModule({
+                name: 'image.show',
+                title: 'Picture',
+                description: 'Shows an image.',
+                category: 'Views',
+                icon: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M15 9h.01',
+                inputs: { image },
+              });
+
+              const types = [pattern, blur, threshold, mix, picture];
+
+              const pipeline = new Pipeline(types)
+                .add('pattern', pattern)
+                .add('blur', blur)
+                .add('threshold', threshold)
+                .add('picture', picture)
+                .connect('pattern.image', 'blur.image')
+                .connect('blur.image', 'threshold.image')
+                .connect('threshold.image', 'picture.image');
+
+              function drawPicture(element, { image }) {
+                const canvas = paint(image);
+                canvas.style.cssText = 'display: block; height: 186px; margin: auto';
+                element.replaceChildren(canvas);
+              }
+
+              const app = await startApp({ pipeline, viewTypes: { 'image.show': drawPicture }, isEditable: true });
+              const editor = new PipelineEditor(app);
+              editor.element.style.height = '760px';
+              out.append(editor.element, app.panel.element);
+            </script>
+          </figure>
+          <p>
+            Click a module to see its form, and move a slider. The threshold shows the level that it chose. Set another
+            one, and empty the field to let it choose again.
+          </p>
+          <p class="try">
+            <strong>Try it.</strong> What does the blur take away? Click <strong>Mix</strong> in the list. Drag from the
+            output of the pattern, which is at the bottom right, onto it, and then from the output of the blur. Click
+            <strong>Picture</strong>, and drag from the mix onto it. Then add a second pattern with another width, and
+            connect it to the mix instead. What does the mix say?
+          </p>
+          <p>
+            Accept what you want to keep, as in the other tutorials. The Undo of the editor takes back single edits, and
+            the versions are the results that you accepted.
+          </p>
+        </section>
+
+        <section id="yours">
+          <h2>7. Your turn</h2>
+          <p>Here is the start of a module. It gives back the same image, so it does nothing yet.</p>
+          <figure class="cell" data-title="Invert">
+            <script type="text/plain">
+              const invert = defineModule({
+                name: 'image.invert',
+                title: 'Invert',
+                category: 'Filters',
+                inputs: { image },
+                outputs: { image },
+                run: ({ image }) => ({
+                  outputs: { image: { ...image, pixels: image.pixels.map((value) => value) } },
+                }),
+              });
+              show(paint(invert.run({ image: smooth }, {}).outputs.image));
+            </script>
+          </figure>
+          <p class="try">
+            <strong>Try it.</strong> Make black white, and white black. When the picture is right, add
+            <code>invert</code> to <code>types</code> in step 6, and run that cell again. Your module is now in the
+            list, with a plain picture because it has no <code>icon</code>. Then give it a parameter for how much it
+            inverts.
+          </p>
+        </section>
+
+        <section id="versions">
+          <h2>8. New versions of a module</h2>
+          <p>
+            Results are kept by the name and version of a module, its parameters, and what goes in. The engine cannot
+            see that you changed the code of <code>run</code>. So when it gives other results than before, increase
+            <code>version</code>:
+          </p>
+          <figure class="cell" data-title="The same work, with another blur">
+            <script type="text/plain">
+              import { typeId } from '@vistrails/dataflow';
+
+              const newBlur = { ...blur, version: 2 };
+              const single = (type) => new Pipeline([pattern, type]).add('p', pattern).add('b', type).connect('p.image', 'b.image');
+
+              show([typeId(blur), typeId(newBlur)]);
+              show(single(blur).signatures.get('b') === single(newBlur).signatures.get('b'));
+            </script>
+          </figure>
+          <p>
+            Saved files say which version they used. To open them, keep the old one in the types of the pipeline. If
+            people should not add it any more, give the editor its own list:
+            <code>new PipelineEditor(app, { types: [pattern, newBlur] })</code>.
+          </p>
+        </section>
+
+        <section id="whole">
+          <h2>9. The whole app</h2>
+          <p>
+            These are the cells that belong to the app, as one file. To use it in a page of your own, add
+            <code>const out = document.body;</code> after the imports, and these styles to its CSS file:
+          </p>
+          <pre><code>@import '@vistrails/provenance-view/theme.css';
+@import '@vistrails/provenance-view/style.css';
+@import '@vistrails/editor/style.css';</code></pre>
+          <figure class="cell" data-whole data-title="images.js"></figure>
+          <h2>Next</h2>
+          <ul>
+            <li>
+              If a module takes long, set <code>isSlow: true</code>. The app then waits until someone presses Run. To
+              keep the page responsive meanwhile, run the engine in a Web Worker. See “Running in a worker” in the
+              guide.
+            </li>
+            <li>
+              A module can say which elements became which, for tracing results back to their data. See
+              <a href="./first-app.html#trace">Where does it come from?</a>
+            </li>
+            <li><code>examples/tables</code> has modules for tables. The choices in their forms depend on the data.</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

@@ -49,7 +49,8 @@ export class PipelineEditor {
     this.inspector = new Inspector(app, edit);
     const list = new ModuleList(types, { add: (type, point) => this.add(type, point) });
     const stage = create('div', { className: 'vt-stage' }, this.canvas.element, this.createTools(), this.message);
-    this.element = create('div', { className: 'vt-editor' }, list.element, stage, this.inspector.element);
+    const columns = create('div', { className: 'vt-columns' }, list.element, stage, this.inspector.element);
+    this.element = create('div', { className: 'vt-editor' }, columns);
     this.element.addEventListener('keydown', (event) => this.handleKey(event));
     app.subscribe(() => this.schedule());
     this.showFirst();
