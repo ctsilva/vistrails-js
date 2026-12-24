@@ -2,8 +2,9 @@
  * @module DataflowPackage
  * Describes computations and records what they did, for data of any type.
  *
- * `Dataflow` says what to compute. `Provenance` says what was computed. Each works without
- * the other. A `Run` connects them.
+ * `Dataflow` says what to compute. `Provenance` says what was computed. `History` says how the
+ * user got there. Each works without the others. A `Run` connects a dataflow to its provenance,
+ * and each version of a history has one.
  */
 export { contentId, digest, type ContentId } from './content-id.ts';
 export { describe, type DataType, type Datum } from './data.ts';
@@ -15,6 +16,7 @@ export {
   type Run,
   type RunOptions,
 } from './dataflow.ts';
+export { History, type HistoryDescription, type Version } from './history.ts';
 export { operationId, type InputPort, type Operation, type OperationResult } from './operation.ts';
 export { IMPORT, Provenance, type DataRef, type RelationRecord, type Step } from './provenance.ts';
 export { NO_ELEMENT, type ElementMap, type Relation } from './relation.ts';

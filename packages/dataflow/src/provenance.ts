@@ -57,6 +57,29 @@ export class Provenance {
   /** Data and relation arrays. */
   private readonly values = new Map<ContentId, unknown>();
 
+  /**
+   * Open saved steps. The record does not contain the data. Supply it with `provide`, or
+   * compute it again with `restore`.
+   *
+   * @throws If a step does not follow from the ones before it.
+   */
+  static async open(steps: readonly Step[]): Promise<Provenance> {
+    const provenance = new Provenance();
+    for (const step of structuredClone(steps)) {
+      if (step.id !== provenance.records.length) throw Error('Steps are out of order');
+      const inputs = mapInputs(step.inputs, (ref: DataRef) => provenance.datum(ref).id);
+      const { operation, parameters } = step;
+      const request =
+        operation === IMPORT
+          ? { operation, data: step.outputs[IMPORTED]?.id, parameters }
+          : { operation, inputs, parameters };
+      if (step.computation !== (await contentId(request))) throw Error(`Step ${step.id} was changed`);
+      for (const relation of step.relations) provenance.assertEnds(relation, step.inputs, step.outputs);
+      provenance.records.push(step);
+    }
+    return provenance;
+  }
+
   get steps(): readonly Step[] {
     return this.records;
   }
@@ -110,6 +133,41 @@ export class Provenance {
     });
   }
 
+  /** Supply data that the record knows only by its ID. */
+  async provide<T>(type: DataType<T>, value: T): Promise<void> {
+    const { id } = await describe(type, value);
+    const isKnown = this.records.some(({ outputs }) => Object.values(outputs).some((datum) => datum.id === id));
+    if (!isKnown) throw Error(`The record does not contain this ${type.name}`);
+    this.values.set(id, value);
+  }
+
+  /** Whether the data and relations of a step are in memory. */
+  isAvailable(id: number): boolean {
+    const { outputs, relations } = this.records[id];
+    const arrays = relations.flatMap(({ map }) => ('id' in map ? [map.id] : []));
+    return [...Object.values(outputs).map((datum) => datum.id), ...arrays].every((each) => this.values.has(each));
+  }
+
+  /**
+   * Compute the data of a step again if it is not in memory, along with any inputs it needs.
+   *
+   * @throws If the operation is missing or random, or if the result is not the recorded one.
+   */
+  async restore(id: number, operations: readonly Operation[]): Promise<void> {
+    if (this.isAvailable(id)) return;
+    const step = this.records[id];
+    const operation = operations.find((candidate) => operationId(candidate) === step.operation);
+    if (!operation || operation.isDeterministic === false)
+      throw Error(`The data of ${step.operation} is not available and cannot be computed`);
+    for (const ref of Object.values(step.inputs).flat())
+      if (!this.values.has(this.datum(ref).id)) await this.restore(ref.step, operations);
+    const values = mapInputs(step.inputs, (ref: DataRef) => this.value(ref));
+    const { outputs } = await this.execute(operation, step.inputs, values, step.parameters);
+    for (const [port, { id: saved }] of Object.entries(step.outputs))
+      if (outputs[port]?.id !== saved && !this.values.has(saved))
+        throw Error(`${step.operation} gave another result than the recorded one`);
+  }
+
   /** What the record says about an output. */
   datum({ step, output }: DataRef): Datum {
     const datum = this.records[step]?.outputs[output];
@@ -130,7 +188,7 @@ export class Provenance {
   }
 
   private load(id: ContentId): unknown {
-    if (!this.values.has(id)) throw Error('The data is not available. Replay its step first.');
+    if (!this.values.has(id)) throw Error('The data is not available. Restore its step first.');
     return this.values.get(id);
   }
 
@@ -157,12 +215,22 @@ export class Provenance {
   }
 
   private assertRelation(relation: Relation, inputs: Step['inputs'], outputs: Step['outputs']): void {
+    const [inputCount, outputCount] = this.assertEnds(relation, inputs, outputs);
+    assertFits(relation.map, inputCount, outputCount);
+  }
+
+  /** Check that both ends of a relation exist, and count their elements. */
+  private assertEnds(
+    relation: Omit<Relation, 'map'>,
+    inputs: Step['inputs'],
+    outputs: Step['outputs'],
+  ): [number, number] {
     const ref = [inputs[relation.input]].flat()[relation.index ?? 0];
     const inputCount = ref && this.datum(ref).elements[relation.from];
     const outputCount = outputs[relation.output]?.elements[relation.to];
     if (inputCount === undefined || outputCount === undefined)
       throw Error(`Unknown elements in the relation ${relation.from} → ${relation.to}`);
-    assertFits(relation.map, inputCount, outputCount);
+    return [inputCount, outputCount];
   }
 
   private async storeMap(map: ElementMap): Promise<RelationRecord['map']> {

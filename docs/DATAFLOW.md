@@ -11,13 +11,13 @@ own records, described in [Workflows and provenance](WORKFLOWS.md).
 | --- | --- | --- |
 | Dataflow | What should be computed? | `Dataflow`: operations, parameters and connections |
 | Provenance | What was computed, and from what? | `Provenance`: the steps that ran, and content IDs of their data |
-| History | How did the user get here? | Not in this package. `@faceta/project` has the version tree. |
+| History | How did the user get here? | `History`: a tree of versions, each with a dataflow and its results |
 
 These are independent. A dataflow can exist without ever running, and one dataflow can run on
 many data sets. Provenance can record steps that were run one by one, with no dataflow.
 
 They also connect. Running a dataflow adds steps to a provenance record and returns a `Run`,
-which says which step each node became. A version in a history can keep a `Run`, and so point
+which says which step each node became. Each version in a `History` has a `Run`, and so points
 to both what was asked for and what came out.
 
 The two can hold different values for one parameter. If a default depends on the data, the
@@ -70,6 +70,13 @@ To compute only what is needed, such as what is on screen, name the nodes in `ta
 [examples/birds.mjs](../examples/birds.mjs) does the same for tables: it joins and filters bird
 sightings, counts them for a bar chart, and traces a bar back to its rows. It defines its own
 data types and operations. Run it with `npm run example`.
+
+## Saving
+
+`JSON.stringify` works on the steps of a provenance record, on a dataflow, on a run and on a
+history. None of them contains data. `Provenance.open` checks saved steps and starts without
+data. Supply what you saved with `provide`. `restore` computes the rest again, and accepts only
+the recorded result. A dataflow does this by itself when it needs earlier data.
 
 ## Randomness
 

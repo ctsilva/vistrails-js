@@ -109,16 +109,37 @@ export class Dataflow {
   ): Promise<Run> {
     this.assertSources(provenance, sources);
     const steps: Record<string, number> = {};
-    const find = (link: Link): DataRef =>
-      'source' in link ? sources[link.source] : { step: steps[link.node], output: link.output };
+    const find = linkResolver(sources, steps);
     for (const node of this.nodesFor(targets)) {
       const inputs = mapInputs(node.inputs, find);
-      const step =
-        previousStep(provenance, node, inputs, previous) ??
-        (await provenance.run(this.operationOf(node), inputs, node.parameters));
+      const step = previousStep(provenance, node, inputs, previous) ?? (await this.runNode(provenance, node, inputs));
       steps[node.name] = step.id;
     }
     return { dataflow: this.toJSON(), sources: structuredClone(sources), steps };
+  }
+
+  /**
+   * Check that a saved run belongs to this dataflow and record.
+   *
+   * @throws If a step did not do what its node says.
+   */
+  assertRun(provenance: Provenance, { sources, steps }: Run): void {
+    this.assertSources(provenance, sources);
+    const names = this.description.nodes.map(({ name }) => name);
+    if (!Object.keys(steps).every((name) => names.includes(name))) throw Error('A run has unknown nodes');
+    for (const node of this.description.nodes) {
+      if (!Object.hasOwn(steps, node.name)) continue;
+      const step = provenance.steps[steps[node.name]];
+      const inputs = mapInputs(node.inputs, linkResolver(sources, steps));
+      if (step?.operation !== node.operation || !isEqual(step.inputs, inputs))
+        throw Error(`Node "${node.name}" does not match its step`);
+    }
+  }
+
+  private async runNode(provenance: Provenance, node: DataflowNode, inputs: Step['inputs']): Promise<Step> {
+    // After a file is opened, only some of the data is in memory.
+    for (const { step } of Object.values(inputs).flat()) await provenance.restore(step, this.operations);
+    return provenance.run(this.operationOf(node), inputs, node.parameters);
   }
 
   /** The targets and everything that they depend on, or all nodes. */
@@ -173,6 +194,11 @@ export class Dataflow {
       if (type !== sources[name]) throw Error(`Source "${name}" takes ${sources[name]}, not ${type}`);
     }
   }
+}
+
+function linkResolver(sources: Record<string, DataRef>, steps: Record<string, number>) {
+  return (link: Link): DataRef =>
+    'source' in link ? sources[link.source] : { step: steps[link.node], output: link.output };
 }
 
 /** The step from an earlier run, if the node would now do exactly the same. */
