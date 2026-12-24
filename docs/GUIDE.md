@@ -496,6 +496,27 @@ Give an engine a `cache` to keep slow results between sessions, for example in a
 damaged entry is ignored and computed again. Results that depend on a random module are not kept there, because another
 engine would draw something else.
 
+### What a file keeps
+
+| What you want back | What is in the file |
+| --- | --- |
+| The versions | All that were accepted, as a tree, with notes, pictures and the current one. A draft or a preview is not there. |
+| The pipeline and its parameters | For every version, with the settings of its views and the definitions of its composites |
+| Defaults that depend on the data | In the record, for modules that ran |
+| Proof of what was computed | The record: the inputs of each step, and a hash and the number of elements of each output |
+| The results | Not there, except a `summary` if the data type has one. The engine makes them again when something needs them. |
+| The original data | Only if it is a parameter, such as the text of the tables in `examples/birds` |
+| Which row led to which result | Not there. Running the modules again gives the relations, see [Checking a record](#checking-a-record). |
+| The code | Not there. The file has the names and versions of the module types. |
+
+So before you send a file to someone:
+
+1. Tell them which packages it needs. `types` in the file has the list, with versions.
+2. Send the data as well, or say where it is, unless it is in the parameters.
+3. If a module is random, take its seed as a parameter, or give the module `restore`.
+4. Open the file in a new session, for example in another browser, and look at the result.
+5. Run `verify` there. The table [below](#checking-a-record) says what each verdict means.
+
 ### Files with unknown modules
 
 Someone can open a file without having all of its packages, or with newer versions of them. A `Session`, and so
@@ -521,13 +542,13 @@ which makes the module deterministic.
 
 `verify(engine, pipeline)` runs every module again without the cache and gives a verdict on each:
 
-| Verdict | Meaning |
-| --- | --- |
-| `verified` | The same output values again |
-| `close` | Other values, but within what the module allows for rounding |
-| `recorded` | Taken from the record, because the module is random |
-| `different` | Other values |
-| `unverified` | Could not be checked: it did not run, it failed, or a module before it was not reproduced |
+| Verdict | Meaning | What to do |
+| --- | --- | --- |
+| `verified` | The same output values again | Nothing |
+| `close` | Other values, but within what the module allows for rounding | Nothing |
+| `recorded` | Taken from the record, because the module is random | Trust it or not. A seed would make it possible to check. |
+| `different` | Other values | Find out what changed: the code without a new version, or data from outside. Everything after it is `unverified`. |
+| `unverified` | Could not be checked: it did not run, it failed, or a module before it was not reproduced | Look at the modules before it first, then whether it ran, and whether its type is there |
 
 JavaScript engines can round functions such as `Math.sin` differently. A module type whose results
 depend on that can define `isClose`. A solver, for example, can accept a

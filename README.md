@@ -6,6 +6,50 @@ An app built on it describes its work as a **pipeline** of modules. An engine ru
 each module did, and keeps the versions that the user accepted as a tree. So an app gets caching, undo, a history
 with notes, and an answer to "where does this come from?" without writing them.
 
+## A question to start with
+
+In the [Birds example](examples/birds), a bar says that 10 birds were seen in woodland. If the season starts in week 22, it
+says 8. Which observation disappeared? Can you go back, try other weeks, and keep both? And what would a colleague need to
+check your answer?
+
+<img src="public/pictures/birds-versions.jpg" width="480" alt="The Birds example with three versions: the start, and two seasons that were made from it">
+
+There are three kinds of answers, and an app gets all of them.
+
+**What was computed?** The pipeline says so. When the weeks change, only the last two computations run again.
+
+```text
+sightings ─┐
+           ├─ join ── choose weeks ── count ── chart
+species ───┘
+```
+
+**What did I try?** The versions say so. Both seasons were made from the start, and none replaced another.
+
+```text
+Up to week 30:  woodland 10, grassland 11
+├── Weeks 22–30:  woodland 8, grassland 7
+└── Weeks 23–30:  woodland 8
+```
+
+The woodland bar is the same in both, so a number alone does not say which version it is from. The Bobolinks of week 22 make
+the difference.
+
+**Which data is behind it?** A trace says so, from the bar back to the rows of the tables.
+
+```text
+woodland 10
+├── week 19  Wood Thrush     2
+├── week 23  Indigo Bunting  3
+└── week 24  Wood Thrush     5
+```
+
+So two Wood Thrushes of week 19 disappeared. The example has no buttons for this last question, but `npm run example` prints
+the answer. A colleague needs the saved file and the modules. The file has the tables, all versions, and a record that can be
+[checked](docs/GUIDE.md#checking-a-record).
+
+## Packages
+
 | Package | Does |
 | --- | --- |
 | `@vistrails/app` | The short way: `startApp` connects all the others, and `bind` connects a form |
@@ -61,6 +105,7 @@ Also:
 
 - [File format](docs/FILE-FORMAT.md): what `app.save()` writes
 - [Guide](docs/GUIDE.md): the concepts, with an example that runs
+- [Cookbook](docs/COOKBOOK.md): why didn't my module run, and other questions
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel
 - [examples/tables](examples/tables): the editor, with modules for tables

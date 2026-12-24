@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { Cancelled } from '@vistrails/runner';
 import { Engine, History, Pipeline, Session, trace } from '@vistrails/dataflow';
+import * as birds from '../examples/birds/birds.mjs';
 import { above, read as readDays, types } from './example-types.mjs';
 import { runGuide } from './guide-code.mjs';
 
@@ -84,4 +86,68 @@ test('the solution of the tutorial leads the trace to the source', async () => {
   };
   assert.deepEqual(await originOf(types), [[22, 129, 150, false]]);
   assert.deepEqual(await originOf(types.replace(old, () => solution)), [[28, 126, 153, true]]);
+});
+
+test('the code of the cookbook runs, and prints what it says', async (context) => {
+  const [setup, ...entries] = [...read('docs/COOKBOOK.md').matchAll(/```js\n(.*?)```/gs)].map(([, code]) => code);
+  const printed = [];
+  context.mock.method(console, 'log', (value) => printed.push(value));
+  let count = 0;
+  for (const code of entries) {
+    await runGuide(code, { ...birds, ...(await runGuide(setup, birds, 'engine')), Cancelled });
+    const promised = [...code.matchAll(/console\.log\(.*\/\/ (.*)$/gm)].map(([, text]) =>
+      JSON.parse(text.replaceAll("'", '"')),
+    );
+    assert.deepEqual(printed.splice(0), promised, code);
+    count += promised.length;
+  }
+  assert.equal(count, 13);
+});
+
+test('everything that the documentation links to is there', () => {
+  const files = [
+    'README.md',
+    'CHANGELOG.md',
+    ...['GUIDE', 'COOKBOOK', 'FILE-FORMAT', 'ROADMAP'].map((name) => `docs/${name}.md`),
+  ];
+  const textOf = (file) => read(file).replace(/```.*?```/gs, '');
+  const anchorOf = (heading) =>
+    heading
+      .toLowerCase()
+      .replace(/[^\w\- ]/g, '')
+      .replaceAll(' ', '-');
+  const anchorsIn = (file) =>
+    file.endsWith('.html')
+      ? [...read(file).matchAll(/id="([^"]+)"/g)].map(([, id]) => id)
+      : [...textOf(file).matchAll(/^#+ (.*)$/gm)].map(([, heading]) => anchorOf(heading));
+  let count = 0;
+  for (const file of files)
+    for (const [, link] of textOf(file).matchAll(/\]\(([^)]+)\)/g)) {
+      if (/^https?:/.test(link)) continue;
+      const [path, anchor] = link.split('#');
+      const target = path ? new URL(path, `file:///${file}`).pathname.slice(1) : file;
+      assert.ok(existsSync(new URL(`../${target}`, import.meta.url)), `${file}: ${link}`);
+      if (!anchor) continue;
+      assert.ok(anchorsIn(target).includes(anchor), `${file}: ${link}`);
+      count++;
+    }
+  assert.ok(count > 10);
+});
+
+test('the numbers about birds in the README are right', async () => {
+  const readme = read('README.md');
+  const engine = new Engine(birds.birdModules);
+  const runFrom = async (min) => {
+    const pipeline = birds.birdsPerHabitat.configure('season', { column: 'week', max: 30, min });
+    const ran = [];
+    await engine.run(pipeline, { finished: ({ type }) => ran.push(type) });
+    const bars = await engine.value(pipeline.output('count.bars'));
+    const text = bars.map(({ label, value }) => `${label} ${value}`);
+    return { text: text.sort().reverse().join(', '), ran };
+  };
+  assert.ok(readme.includes(`Up to week 30:  ${(await runFrom()).text}\n`));
+  const { text, ran } = await runFrom(22);
+  assert.ok(readme.includes(`Weeks 22–30:  ${text}\n`));
+  assert.equal(ran.length, 2);
+  assert.ok(readme.includes(`Weeks 23–30:  ${(await runFrom(23)).text}\n`));
 });
