@@ -37,6 +37,29 @@
           }
         ]
       }
+    },
+    {
+      "files": ["app/**/*.ts"],
+      "rules": {
+        "no-nested-ternary": "error",
+        "one-var": ["error", "never"],
+        "max-lines": [
+          "error",
+          {
+            "max": 600,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ],
+        "max-lines-per-function": [
+          "error",
+          {
+            "max": 80,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ]
+      }
     }
   ]
 }
