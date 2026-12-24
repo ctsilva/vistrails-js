@@ -39,7 +39,7 @@ Faceta has four types: `cloud` (points), `mesh` (vertices and faces), `poses` (s
 ## Example
 
 ```js
-import { Dataflow, Provenance, trace } from '@faceta/dataflow';
+import { Dataflow, follow, Provenance, trace } from '@faceta/dataflow';
 import { mesh, simplifyMesh, smoothMesh } from '@faceta/operations';
 
 // What to compute
@@ -54,7 +54,11 @@ const surface = await provenance.import(mesh, bunny, 'bunny.off');
 const run = await flow.run(provenance, { surface });
 
 // Which vertices of bunny.off became vertex 100?
-trace(provenance, { step: run.steps.small, output: 'mesh' }, 'vertices', [100]);
+const small = { step: run.steps.small, output: 'mesh' };
+trace(provenance, small, 'vertices', [100]);
+
+// Which vertices of the result came from vertices 5 and 6?
+follow(provenance, { from: surface, set: 'vertices', elements: [5, 6] }, { to: small, set: 'vertices' });
 
 // Change a setting. Smoothing does not run again.
 const smaller = flow.change('small', { ratio: 0.01 });

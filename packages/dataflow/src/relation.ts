@@ -76,3 +76,21 @@ export function originsOf(map: ElementMap, inputCount: number, outputs: Readonly
     .filter((i) => i >= 0 && i < inputCount)
     .sort((a, b) => a - b);
 }
+
+/** The output elements that any of the given input elements became, in ascending order. */
+export function resultsOf(map: ElementMap, inputs: ReadonlySet<number>): number[] {
+  const results = new Set<number>();
+  switch (map.kind) {
+    case 'same':
+    case 'offset':
+      for (const input of inputs) results.add(input + (map.kind === 'offset' ? map.offset : 0));
+      break;
+    case 'table':
+      for (const input of inputs) results.add(map.targets[input]);
+      results.delete(NO_ELEMENT);
+      break;
+    case 'pairs':
+      for (let i = 0; i < map.pairs.length; i += 2) if (inputs.has(map.pairs[i])) results.add(map.pairs[i + 1]);
+  }
+  return [...results].sort((a, b) => a - b);
+}

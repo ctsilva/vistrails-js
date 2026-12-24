@@ -1,9 +1,9 @@
 /**
  * @module Trace
- * Answers where a result came from: which steps, and which elements of the original data.
+ * Answers where a result came from and what became of its sources, by step and by element.
  */
 import { IMPORT, type DataRef, type Provenance, type Step } from './provenance.ts';
-import { originsOf } from './relation.ts';
+import { originsOf, resultsOf } from './relation.ts';
 
 /** Elements that a result can be traced to. */
 export interface Origin {
@@ -35,12 +35,7 @@ export function lineage(steps: readonly Step[], id: number): Step[] {
  * @returns Where the trace ends, from the earliest step to the latest.
  */
 export function trace(provenance: Provenance, ref: DataRef, set: string, elements: Iterable<number>): Origin[] {
-  const found = new Set(elements);
-  const count = provenance.datum(ref).elements[set];
-  if (count === undefined) throw Error(`The data has no ${set}`);
-  for (const element of found)
-    if (!Number.isInteger(element) || element < 0 || element >= count) throw RangeError(`No such element in ${set}`);
-
+  const found = checkedElements(provenance, ref, set, elements);
   const pending = new Map<string, { ref: DataRef; set: string; elements: Set<number> }>();
   const visit = (ref: DataRef, set: string, elements: Iterable<number>) => {
     const key = JSON.stringify([ref.step, ref.output, set]);
@@ -71,4 +66,68 @@ export function trace(provenance: Provenance, ref: DataRef, set: string, element
     }
   }
   return origins.reverse();
+}
+
+/** Elements of a result that came from certain source elements. */
+export interface Descendants {
+  /** In ascending order. */
+  elements: number[];
+  /** False if a step in between used the source elements without saying what became of them.
+   * More elements of the result can then depend on them. */
+  isComplete: boolean;
+}
+
+/**
+ * Follow elements forward to a later result. This is what linked views need: select points in
+ * one, and highlight what they became in the other.
+ *
+ * @param from - The data that has the elements.
+ * @param set - Their element set.
+ * @param to - A result that was computed from this data.
+ * @param resultSet - The element set to look for in the result.
+ */
+export function follow(
+  provenance: Provenance,
+  { from, set, elements }: { from: DataRef; set: string; elements: Iterable<number> },
+  { to, set: resultSet }: { to: DataRef; set: string },
+): Descendants {
+  const keyOf = (ref: DataRef, set: string) => JSON.stringify([ref.step, ref.output, set]);
+  const reached = new Map([[keyOf(from, set), checkedElements(provenance, from, set, elements)]]);
+  checkedElements(provenance, to, resultSet, []);
+  let isComplete = true;
+  for (const step of lineage(provenance.steps, to.step)) {
+    if (step.id <= from.step) continue;
+    for (const { port, index, ref } of inputsOf(step))
+      for (const inputSet of Object.keys(provenance.datum(ref).elements)) {
+        const found = reached.get(keyOf(ref, inputSet));
+        if (!found?.size) continue;
+        const relations = step.relations.filter(
+          (relation) => relation.input === port && (relation.index ?? 0) === index && relation.from === inputSet,
+        );
+        if (!relations.length) isComplete = false;
+        for (const relation of relations) {
+          const key = keyOf({ step: step.id, output: relation.output }, relation.to);
+          const results = reached.get(key) ?? new Set();
+          for (const element of resultsOf(provenance.elementMap(relation), found)) results.add(element);
+          reached.set(key, results);
+        }
+      }
+  }
+  const found = reached.get(keyOf(to, resultSet)) ?? new Set();
+  return { elements: [...found].sort((a, b) => a - b), isComplete };
+}
+
+function inputsOf(step: Step): { port: string; index: number; ref: DataRef }[] {
+  return Object.entries(step.inputs).flatMap(([port, given]) =>
+    [given].flat().map((ref, index) => ({ port, index, ref })),
+  );
+}
+
+function checkedElements(provenance: Provenance, ref: DataRef, set: string, elements: Iterable<number>): Set<number> {
+  const count = provenance.datum(ref).elements[set];
+  if (count === undefined) throw Error(`The data has no ${set}`);
+  const found = new Set(elements);
+  for (const element of found)
+    if (!Number.isInteger(element) || element < 0 || element >= count) throw RangeError(`No such element in ${set}`);
+  return found;
 }

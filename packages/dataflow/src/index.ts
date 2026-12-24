@@ -19,4 +19,4 @@ export { operationId, type InputPort, type Operation, type OperationResult } fro
 export { IMPORT, Provenance, type DataRef, type RelationRecord, type Step } from './provenance.ts';
 export { NO_ELEMENT, type ElementMap, type Relation } from './relation.ts';
 export { replay, type ReplayOptions, type Verdict } from './replay.ts';
-export { lineage, trace, type Origin } from './trace.ts';
+export { follow, lineage, trace, type Descendants, type Origin } from './trace.ts';
