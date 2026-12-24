@@ -5,7 +5,8 @@ export default defineConfig({
   base: './',
   // Use the sources of the packages, so that nothing has to be built first.
   resolve: { conditions: ['vistrails-source', 'browser', 'module', 'development|production'] },
-  server: { host: '127.0.0.1', open: false },
+  // Not the usual port, where the server of another project can be. Vite takes the next one if this is in use.
+  server: { host: 'localhost', port: 5190, open: false },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
