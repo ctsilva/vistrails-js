@@ -1,0 +1,299 @@
+/* Looks of the version panel and the step graph. The page defines the colors as variables:
+ * --text, --text-muted, --text-secondary, --text-accent, --text-preferred, --accent,
+ * --accent-hover, --border, --border-strong, --border-control, --fill-hover, --fill-inset,
+ * --selected-outline, --selected-fill, --edge, --edge-strong, --glass-rgb and --shadow-rgb. */
+.pv-panel {
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: 100%;
+  border: 1px solid rgb(var(--glass-rgb) / 85%);
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgb(var(--glass-rgb) / 34%);
+  box-shadow: 0 3px 15px rgb(var(--shadow-rgb) / 8%);
+  color: var(--text);
+  font-size: 12px;
+}
+.pv-panel button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.pv-panel [hidden] {
+  display: none !important;
+}
+
+.pv-bar,
+.pv-tools,
+.pv-preview {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  background: rgb(var(--glass-rgb) / 90%);
+}
+.pv-bar {
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+}
+.pv-bar:active {
+  cursor: grabbing;
+}
+.pv-bar::before {
+  content: '⠿';
+  margin: 0 -3px 0 3px;
+  font-size: 17px;
+  color: var(--edge);
+}
+.pv-bar button,
+.pv-marks button {
+  border: 0;
+  background: transparent;
+}
+.pv-bar button:hover,
+.pv-marks button:hover {
+  background: white;
+}
+.pv-panel .pv-toggle {
+  color: var(--text-accent);
+}
+.pv-toggle::before {
+  content: '▸ ';
+}
+.pv-toggle[aria-expanded='true']::before {
+  content: '▾ ';
+}
+.pv-current {
+  max-width: 130px;
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.pv-body {
+  min-height: 0;
+  overflow: auto;
+  width: 420px;
+  max-width: 100%;
+  border-top: 1px solid var(--border-strong);
+}
+.pv-tools [aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.pv-tools input[type='search'] {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+}
+.pv-show-hidden {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 4px;
+}
+.pv-view {
+  max-height: min(42vh, 380px);
+  overflow: auto;
+}
+
+/* Graphs */
+.pv-diagram,
+.pv-steps {
+  position: relative;
+  margin: auto;
+}
+.pv-diagram svg,
+.pv-steps svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--edge-strong);
+  stroke-width: 1.7;
+}
+.pv-diagram svg {
+  filter: drop-shadow(0 0 2px white);
+}
+.pv-diagram button,
+.pv-steps button {
+  position: absolute;
+  padding: 3px 8px;
+  text-align: left;
+  line-height: 1.35;
+  box-shadow: 0 1px 5px rgb(var(--shadow-rgb) / 15%);
+}
+.pv-diagram :is(b, small),
+.pv-steps :is(b, small),
+.pv-gallery :is(b, small) {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pv-diagram small,
+.pv-steps small,
+.pv-gallery small {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.pv-diagram button:hover,
+.pv-steps button:hover {
+  border-color: var(--selected-outline);
+}
+.pv-diagram [aria-current='true'],
+.pv-steps [aria-current='true'],
+.pv-gallery [aria-current='true'] {
+  background: var(--selected-fill);
+  box-shadow: 0 0 0 2px var(--selected-outline);
+}
+.pv-panel .pv-more {
+  transform: translate(-50%, -50%);
+  padding: 1px 8px;
+  font-size: 11px;
+  border-radius: 9px;
+  color: var(--text-accent);
+}
+.pv-preferred b {
+  color: var(--text-preferred);
+}
+.pv-diagram .pv-proposed {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+.pv-diagram .pv-hidden {
+  border-style: dotted;
+  opacity: 0.6;
+}
+.pv-diagram .pv-dimmed,
+.pv-locked button:not([aria-current='true']) {
+  opacity: 0.45;
+}
+.pv-locked button {
+  cursor: default;
+}
+.pv-steps button {
+  font-size: 12px;
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.pv-steps .pv-import {
+  background: var(--fill-inset);
+}
+
+.pv-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 9px;
+  padding: 10px;
+}
+.pv-gallery button {
+  min-width: 0;
+  padding: 0 0 5px;
+  overflow: hidden;
+  text-align: left;
+}
+.pv-gallery :is(img, .pv-no-picture) {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 4px;
+  object-fit: cover;
+  background: var(--fill-inset);
+}
+.pv-gallery :is(b, small) {
+  padding: 0 8px;
+}
+
+/* One version */
+.pv-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  padding: 9px 10px 5px;
+  border-top: 1px solid var(--border-strong);
+  background: rgb(var(--glass-rgb) / 92%);
+}
+.pv-details img {
+  width: 92px;
+  height: 69px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.pv-details img[hidden] + div {
+  grid-column: 1 / -1;
+}
+.pv-details input {
+  width: 100%;
+  padding: 2px 5px;
+  margin-left: -5px;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 550;
+  font-size: 13px;
+}
+.pv-details input:is(:hover, :focus) {
+  border-color: var(--border-control);
+  background: white;
+}
+.pv-details p {
+  margin: 1px 0;
+  overflow-wrap: anywhere;
+}
+.pv-details small {
+  color: var(--text-muted);
+}
+.pv-details textarea {
+  grid-column: 1 / -1;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.pv-marks {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  margin: 0 -4px;
+}
+.pv-panel .pv-prefer[aria-pressed='true'] {
+  color: var(--text-preferred);
+}
+
+.pv-preview {
+  gap: 6px;
+  padding: 7px 8px 7px 11px;
+  border-top: 1px solid var(--border-strong);
+}
+.pv-preview span {
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--text-accent);
+}
+.pv-panel .pv-preview button {
+  font-size: 13px;
+  padding: 5px 12px;
+}
+.pv-preview .pv-before[aria-pressed='true'] {
+  background: var(--selected-fill);
+  border-color: var(--selected-outline);
+}
+.pv-panel .pv-accept {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.pv-panel .pv-accept:hover {
+  background: var(--accent-hover);
+}

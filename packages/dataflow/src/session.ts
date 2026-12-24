@@ -52,7 +52,8 @@ export class Session<Document extends Versioned> {
 
   /** The version that redo goes to, or null. */
   get redoTarget(): number | null {
-    return this.isPreview ? null : (this.nextVersions.get(this.current.id) ?? null);
+    const next = this.isPreview ? undefined : this.nextVersions.get(this.current.id);
+    return next === undefined || this.document.history.versions[next].isHidden ? null : next;
   }
 
   /** Call a function after every change.
@@ -120,6 +121,21 @@ export class Session<Document extends Versioned> {
   /** Write a note on a version. An empty one removes it. */
   annotate(id: number, note: string): void {
     this.editVersion(id, (history) => history.annotate(id, note));
+  }
+
+  setPicture(id: number, picture: string): void {
+    this.editVersion(id, (history) => history.setPicture(id, picture));
+  }
+
+  /** Hide a version and everything made from it. This can change the selected version.
+   * @throws During a preview. */
+  hide(id: number): void {
+    if (this.isPreview) throw Error('Accept or reject the preview first');
+    this.editVersion(id, (history) => history.hide(id));
+  }
+
+  reveal(id: number): void {
+    this.editVersion(id, (history) => history.reveal(id));
   }
 
   /** Mark a version as the best one, or remove the mark if it has it. */

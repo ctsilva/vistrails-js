@@ -39,6 +39,17 @@ test('a history branches and never changes', async () => {
   assert.deepEqual(save(noted.annotate(1, ' ').prefer(undefined)), save(history));
   assert.deepEqual(save(new History(save(noted))), save(noted));
   assert.throws(() => history.annotate(3, 'x'), /no such version/);
+  assert.equal(new Set(history.versions.map(({ uuid }) => uuid)).size, 3);
+  const acted = history.add(history.current.run, 'Moved', { parent: 1, action: { type: 'move', x: 1 } });
+  assert.deepEqual(save(acted).versions[3].action, { type: 'move', x: 1 });
+  const hidden = acted.hide(1);
+  assert.equal(hidden.current.id, 0);
+  assert.deepEqual(
+    [0, 1, 2, 3].map((id) => hidden.isHidden(id)),
+    [false, true, false, true],
+  );
+  assert.deepEqual(save(hidden.reveal(1).select(3)), save(acted));
+  assert.throws(() => history.hide(0), /first/);
   const saved = save(history);
   for (const change of [
     (h) => (h.versions[1].parent = 2),
@@ -48,6 +59,9 @@ test('a history branches and never changes', async () => {
     (h) => (h.current = 9),
     (h) => (h.preferred = 9),
     (h) => (h.versions[1].note = 5),
+    (h) => (h.versions[1].uuid = h.versions[0].uuid),
+    (h) => (h.versions[1].picture = 'https://example.com/a.png'),
+    (h) => (h.versions[1].action = 'move'),
   ]) {
     const damaged = save(saved);
     change(damaged);

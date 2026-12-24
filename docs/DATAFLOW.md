@@ -2,8 +2,7 @@
 
 `@faceta/dataflow` is a small library without dependencies. It knows nothing about scans or
 meshes, so other projects can use it for their own data. `@faceta/operations` supplies
-Faceta's geometry. `@faceta/project` and the scan-set workspace are built on both. The two-scan
-workspace still has its own records, described in [Workflows and provenance](WORKFLOWS.md).
+Faceta's geometry, and `@faceta/project` builds scan projects on both.
 
 ## Three questions
 
@@ -69,7 +68,8 @@ To compute only what is needed, such as what is on screen, name the nodes in `ta
 
 [examples/birds.mjs](../examples/birds.mjs) does the same for tables: it joins and filters bird
 sightings, counts them for a bar chart, and traces a bar back to its rows. It defines its own
-data types and operations. Run it with `npm run example`.
+data types and operations. Run it with `npm run example`, or open `/birds/` on the development
+server to see it with the panels described below.
 
 ## Working with a history
 
@@ -92,7 +92,41 @@ There is one version per accepted result. Settings that were only tried are not 
 compute a preview, run the dataflow on `provenance.fork()`. If it is rejected, drop the fork, and
 the record never had those steps.
 
-A version can have a note, and one version can be marked as preferred.
+Besides its run, a version can have:
+
+- an `action`, which is what the user asked for, as JSON data of your own design
+- a note, a name, and a `picture` of the result as a data URL
+- `isHidden`, which hides it along with everything made from it. Nothing is ever deleted.
+
+One version can be marked as preferred. Each has a `uuid` that no other version has, in this history
+or any other, so that histories could be merged later.
+
+## Showing a history
+
+`@faceta/provenance-view` has two views for any app:
+
+```js
+import { ProvenancePanel, StepGraph } from '@faceta/provenance-view';
+
+const panel = new ProvenancePanel({
+  describe: (version) => ({ detail: 'radius 5', action: 'Smoothed with radius 5' }),
+  select: (id) => session.select(id),
+  settle: (isAccepted) => (isAccepted ? session.accept() : session.reject()),
+});
+document.body.append(panel.element);
+panel.show(session); // it follows the session from here on
+
+const graph = new StepGraph(container, { title, lines, select });
+graph.draw(provenance.steps, Object.values(session.current.run.steps));
+```
+
+The panel has the tree, the gallery, search, details, undo and redo, and previews. The page must link
+`@faceta/provenance-view/style.css` and define the color variables listed there. `app/birds/` is a
+complete small example.
+
+Actions, collapsing trees, galleries, search and hiding follow the
+[VisTrails](https://www.vistrails.org/) SDK, which added provenance to existing desktop programs.
+Unlike VisTrails, a history here has one version per accepted result, not one per change.
 
 ## Saving
 

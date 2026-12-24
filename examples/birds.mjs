@@ -6,10 +6,9 @@
  *                ├─ join ─ filter ─ count ─ bars
  *     species ───┘
  *
- * Run it with `npm run example`. The sightings are invented.
+ * `npm run example` prints the result, and the page `app/birds` shows it. The sightings are invented.
  */
-import { fileURLToPath } from 'node:url';
-import { Dataflow, NO_ELEMENT, Provenance, trace } from '@faceta/dataflow';
+import { Dataflow, NO_ELEMENT } from '@faceta/dataflow';
 
 /** A list of rows. Each row is an object with one value per column. */
 export const table = {
@@ -132,27 +131,3 @@ export const birdsPerHabitat = new Dataflow([join, filter, sum])
   .add('joined', join, { left: { source: 'sightings' }, right: { source: 'species' } }, { column: 'species' })
   .add('season', filter, { table: { node: 'joined', output: 'table' } }, { column: 'week', max: 30 })
   .add('chart', sum, { table: { node: 'season', output: 'table' } }, { group: 'habitat', column: 'count' });
-
-async function main() {
-  const provenance = new Provenance();
-  const sources = {
-    sightings: await provenance.import(table, sightings, 'sightings'),
-    species: await provenance.import(table, species, 'species'),
-  };
-  const run = await birdsPerHabitat.run(provenance, sources);
-  const chart = { step: run.steps.chart, output: 'bars' };
-  for (const [bar, { label, value }] of provenance.value(chart).entries()) {
-    console.log(`\n${label}: ${value} birds, from`);
-    for (const { ref, elements } of trace(provenance, chart, 'bars', [bar]))
-      for (const row of elements) console.log('  ', provenance.value(ref)[row]);
-  }
-
-  const stepsBefore = provenance.steps.length;
-  const summer = birdsPerHabitat.change('season', { column: 'week', min: 22, max: 30 });
-  const changed = await summer.run(provenance, sources, { previous: run });
-  console.log('\nFrom week 22:', provenance.value({ step: changed.steps.chart, output: 'bars' }));
-  console.log(`Changing the weeks ran ${provenance.steps.length - stepsBefore} of 3 operations again.`);
-}
-
-// Tests import this file without running it.
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

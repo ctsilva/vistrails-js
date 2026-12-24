@@ -18,7 +18,7 @@ export {
   type Run,
   type RunOptions,
 } from './dataflow.ts';
-export { History, type HistoryDescription, type Version } from './history.ts';
+export { History, type Action, type HistoryDescription, type Version } from './history.ts';
 export { operationId, type InputPort, type Operation, type OperationResult } from './operation.ts';
 export { IMPORT, Provenance, type DataRef, type RelationRecord, type Step } from './provenance.ts';
 export { NO_ELEMENT, type ElementMap, type Relation } from './relation.ts';

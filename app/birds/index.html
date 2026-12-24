@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Birds · Provenance views without scans</title>
+    <link rel="stylesheet" href="./birds.css" />
+  </head>
+  <body>
+    <h1>Sightings per habitat</h1>
+    <p>The same version panel and step graph as in Faceta, on invented tables.</p>
+    <form id="weeks">
+      <label>From week <input id="from" type="number" value="1" min="1" max="52" required /></label>
+      <label>to <input id="to" type="number" value="30" min="1" max="52" required /></label>
+      <button>Count</button>
+    </form>
+    <div id="chart"></div>
+    <h2>Versions</h2>
+    <div id="versions"></div>
+    <h2>Steps</h2>
+    <div id="steps"></div>
+    <p id="result" role="status"></p>
+    <script type="module" src="./birds.js"></script>
+  </body>
+</html>

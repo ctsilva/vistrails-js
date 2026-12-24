@@ -1,0 +1,35 @@
+@import '../theme.css';
+@import '@faceta/provenance-view/style.css';
+
+* {
+  box-sizing: border-box;
+}
+body {
+  max-width: 900px;
+  margin: 30px auto;
+  padding: 0 20px;
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+  color: var(--text);
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  padding: 6px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 7px;
+  background: white;
+}
+button {
+  cursor: pointer;
+}
+#chart {
+  margin: 16px 0;
+}
+#steps {
+  overflow: auto;
+  background: var(--fill-inset);
+  border-radius: 9px;
+}

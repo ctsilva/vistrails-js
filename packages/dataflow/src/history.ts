@@ -7,9 +7,19 @@
  */
 import type { Run } from './dataflow.ts';
 
+// Available in Node, browsers and workers. Keep the library free of DOM types.
+declare const crypto: { randomUUID(): string };
+
+/** What the user asked for, as JSON data. The app defines the types and what goes with them. */
+export interface Action {
+  type: string;
+}
+
 export interface Version {
   /** Position in the list of versions. */
   id: number;
+  /** Tells this version apart from those of every other history. */
+  uuid: string;
   /** The version that this one was made from. Null only for the first. */
   parent: number | null;
   label: string;
@@ -17,9 +27,18 @@ export interface Version {
   created: string;
   /** What this version asked for, and the steps that computed it. */
   run: Run;
+  /** The action that made this version from its parent. */
+  action?: Action;
   /** What the user wrote about this version, such as why they made it. */
   note?: string;
+  /** A small image of the result, as a data URL. */
+  picture?: string;
+  /** Hidden from the user, along with everything made from it. */
+  isHidden?: boolean;
 }
+
+/** What can change after a version was added. */
+type Remark = Partial<Pick<Version, 'label' | 'note' | 'picture' | 'isHidden'>>;
 
 /** A history as JSON data. */
 export interface HistoryDescription {
@@ -39,13 +58,13 @@ export class History {
   /** Open a saved history.
    * @throws If the versions do not form one tree. */
   constructor({ versions, current, preferred }: HistoryDescription) {
-    versions.forEach(({ id, parent, label, created, note }, i) => {
+    versions.forEach((version, i) => {
+      const { id, parent } = version;
       const isRooted = i === 0 ? parent === null : Number.isInteger(parent) && parent! >= 0 && parent! < i;
       if (id !== i || !isRooted) throw Error('Invalid version tree');
-      if (typeof label !== 'string' || !label.trim()) throw Error('A version needs a name');
-      if (typeof created !== 'string' || !Number.isFinite(Date.parse(created))) throw Error('Invalid version date');
-      if (note !== undefined && typeof note !== 'string') throw Error('A note must be text');
+      assertVersion(version);
     });
+    if (new Set(versions.map(({ uuid }) => uuid)).size !== versions.length) throw Error('Repeated version');
     for (const id of [current, preferred ?? 0])
       if (!Number.isInteger(id) || !versions[id]) throw Error('There is no such version');
     this.versions = versions;
@@ -56,16 +75,25 @@ export class History {
   /** A history with one version, such as the imported data. */
   static start(run: Run, label: string, created = new Date()): History {
     return new History({
-      versions: [{ id: 0, parent: null, label, created: created.toISOString(), run }],
+      versions: [{ id: 0, uuid: crypto.randomUUID(), parent: null, label, created: created.toISOString(), run }],
       current: 0,
     });
   }
 
   /** Add a version and select it.
    * @param parent - The version it was made from. By default, the selected one. */
-  add(run: Run, label: string, { parent = this.current.id, created = new Date() } = {}): History {
+  add(
+    run: Run,
+    label: string,
+    {
+      parent = this.current.id,
+      created = new Date(),
+      action,
+    }: { parent?: number; created?: Date; action?: Action } = {},
+  ): History {
     const id = this.versions.length;
-    const version = { id, parent, label, created: created.toISOString(), run };
+    const version: Version = { id, uuid: crypto.randomUUID(), parent, label, created: created.toISOString(), run };
+    if (action) version.action = action;
     return this.with({ versions: [...this.versions, version], current: id });
   }
 
@@ -82,6 +110,31 @@ export class History {
     return this.changeVersion(id, { note: note.trim() || undefined });
   }
 
+  setPicture(id: number, picture: string): History {
+    return this.changeVersion(id, { picture });
+  }
+
+  /** Hide a version and everything made from it. If the selected version is among them, the
+   * parent is selected. Nothing is deleted. */
+  hide(id: number): History {
+    const { parent } = this.version(id);
+    if (parent === null) throw Error('The first version cannot be hidden');
+    const hidden = this.changeVersion(id, { isHidden: true });
+    return this.isWithin(this.current.id, id) ? hidden.select(parent) : hidden;
+  }
+
+  /** Undo `hide`. */
+  reveal(id: number): History {
+    return this.changeVersion(id, { isHidden: undefined });
+  }
+
+  /** Whether a version, or one that it was made from, is hidden. */
+  isHidden(id: number): boolean {
+    for (let at: number | null = id; at !== null; at = this.versions[at].parent)
+      if (this.versions[at].isHidden) return true;
+    return false;
+  }
+
   /** Mark one version as the best, or none. */
   prefer(id: number | undefined): History {
     return this.with({ preferred: id });
@@ -93,8 +146,21 @@ export class History {
     return { versions: [...versions], current: current.id, ...(preferred === undefined ? {} : { preferred }) };
   }
 
-  private changeVersion(id: number, change: Partial<Pick<Version, 'label' | 'note'>>): History {
-    if (!this.versions[id]) throw Error('There is no such version');
+  /** Whether a version is another one, or was made from it. */
+  private isWithin(id: number, root: number): boolean {
+    let at: number | null = id;
+    while (at !== null && at !== root) at = this.versions[at].parent;
+    return at === root;
+  }
+
+  private version(id: number): Version {
+    const version = this.versions[id];
+    if (!version) throw Error('There is no such version');
+    return version;
+  }
+
+  private changeVersion(id: number, change: Remark): History {
+    this.version(id);
     const versions = this.versions.map((version) => (version.id === id ? { ...version, ...change } : version));
     return this.with({ versions });
   }
@@ -102,4 +168,13 @@ export class History {
   private with(change: Partial<HistoryDescription>): History {
     return new History({ ...this.toJSON(), ...change });
   }
+}
+
+function assertVersion({ uuid, label, created, note, action, picture }: Version): void {
+  if (typeof uuid !== 'string' || !uuid) throw Error('A version needs a UUID');
+  if (typeof label !== 'string' || !label.trim()) throw Error('A version needs a name');
+  if (typeof created !== 'string' || !Number.isFinite(Date.parse(created))) throw Error('Invalid version date');
+  if (note !== undefined && typeof note !== 'string') throw Error('A note must be text');
+  if (action !== undefined && typeof action?.type !== 'string') throw Error('Invalid action');
+  if (picture !== undefined && !picture.startsWith('data:image/')) throw Error('A picture must be a data URL');
 }
