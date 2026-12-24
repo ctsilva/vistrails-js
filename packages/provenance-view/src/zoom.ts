@@ -20,7 +20,7 @@ const MAX_WHEEL = 20;
 export const zoomOf = (container: HTMLElement) => Number(container.style.getPropertyValue(PROPERTY) || 1);
 
 export class Zoom {
-  /** The container with the buttons over its corner. */
+  /** The container, with the buttons below it. */
   readonly element: HTMLElement;
   private readonly container: HTMLElement;
   private readonly buttons: HTMLElement;

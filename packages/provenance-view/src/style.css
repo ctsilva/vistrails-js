@@ -115,21 +115,23 @@
   margin: 0 4px;
 }
 .pv-view {
-  max-height: min(42vh, 380px);
+  min-height: 0;
   overflow: auto;
 }
 
-/* The buttons stay in the corner while the view scrolls. */
+/* The buttons have a row of their own, so that they never cover a version or a module. The limit
+ * includes it, because the panel can float over the work. */
 .pv-stage {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: min(42vh, 380px);
 }
 .pv-zoom {
-  position: absolute;
-  z-index: 2;
-  right: 18px;
-  bottom: 8px;
   display: flex;
+  flex: none;
+  justify-content: flex-end;
   gap: 3px;
+  padding: 0 8px 6px;
 }
 .pv-panel .pv-zoom button {
   min-width: 24px;

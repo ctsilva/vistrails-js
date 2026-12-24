@@ -57,6 +57,8 @@ async function zoom(page, module) {
   const after = await module.boundingBox();
   assert.ok(Math.abs(after.width / before.width - level) < 0.05);
   assert.ok(Math.abs(after.y + after.height / 2 - before.y - before.height / 2) < 3);
+  const view = await page.locator('.pv-view').boundingBox();
+  assert.ok((await page.locator('.pv-zoom').boundingBox()).y >= view.y + view.height, 'the buttons cover nothing');
   await button('Show everything').click();
   const isAllThere = await page.locator('.pv-view').evaluate((view) => view.scrollHeight <= view.clientHeight + 1);
   assert.ok(isAllThere);
