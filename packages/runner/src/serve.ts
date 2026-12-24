@@ -2,7 +2,7 @@
  * @module Serve
  * The worker's side: answers the requests of a page with an engine.
  */
-import { Pipeline, verify, type Engine, type RunOptions, type Step } from '@vistrails/dataflow';
+import { Pipeline, RunError, verify, type Engine, type RunOptions, type Step } from '@vistrails/dataflow';
 import type {
   AppRequests,
   EngineRequests,
@@ -77,7 +77,8 @@ export function serve<App extends AppRequests>(handlers: Handlers<App>, scope = 
     try {
       scope.postMessage({ id, reply: await answer(data) });
     } catch (error) {
-      scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+      const failures = error instanceof RunError ? error.failures : undefined;
+      scope.postMessage({ id, error: error instanceof Error ? error.message : String(error), failures });
     }
   };
 }

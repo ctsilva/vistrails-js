@@ -16,7 +16,7 @@ export { defineModule, listOf, type ModuleDefinition } from './define.ts';
 export { Engine, type EngineOptions, type RunOptions } from './engine.ts';
 export { History, type HistoryDescription, type Version } from './history.ts';
 export { loadInputs, type Results } from './inputs.ts';
-export { isView, typeId, type InputPort, type ModuleType, type Result } from './module-type.ts';
+export { isView, typeId, type InputPort, type ModuleType, type ParameterInfo, type Result } from './module-type.ts';
 export {
   Pipeline,
   type Connection,
@@ -24,9 +24,11 @@ export {
   type PipelineChange,
   type PipelineDescription,
   type Port,
+  type Position,
 } from './pipeline.ts';
 export { lineage, statusOf, stepOf, type DataRef, type Status, type Step, type Steps } from './provenance.ts';
 export { NO_ELEMENT, type ElementMap, type Relation } from './relation.ts';
+export { RunError, type Failure } from './run-error.ts';
 export { Session, type Versioned } from './session.ts';
 export { createSettings } from './settings.ts';
 export { follow, trace, type Descendants, type Origin } from './trace.ts';

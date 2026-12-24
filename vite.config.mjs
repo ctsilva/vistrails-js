@@ -10,6 +10,12 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     target: 'esnext',
-    rolldownOptions: { input: [resolve('tutorial/first-app.html'), resolve('examples/birds/index.html')] },
+    rolldownOptions: {
+      input: [
+        resolve('tutorial/first-app.html'),
+        resolve('examples/birds/index.html'),
+        resolve('examples/tables/index.html'),
+      ],
+    },
   },
 });

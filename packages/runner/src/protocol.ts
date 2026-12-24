@@ -5,7 +5,7 @@
  * Every app needs to run pipelines, get values and check results. It defines `open`, and can add requests of its own,
  * as an interface with one function per request.
  */
-import type { DataRef, PipelineDescription, Step, Verdict } from '@vistrails/dataflow';
+import type { DataRef, Failure, PipelineDescription, Step, Verdict } from '@vistrails/dataflow';
 
 /** What an app has to define. */
 export interface AppRequests {
@@ -40,5 +40,8 @@ export interface RequestMessage {
 
 /** News about a request, or its end. */
 export type ReplyMessage = { id: number } & (
-  { progress: { module: string; value: unknown } } | { step: Step } | { error: string } | { reply: unknown }
+  | { progress: { module: string; value: unknown } }
+  | { step: Step }
+  | { error: string; failures?: readonly Failure[] }
+  | { reply: unknown }
 );

@@ -4,4 +4,4 @@
  * All of them stay available, for what the app does differently.
  */
 export { App, startApp, type AppEngine, type AppOptions } from './app.ts';
-export { type DrawView } from './view-drawer.ts';
+export { type DrawElement, type DrawView } from './view-drawer.ts';

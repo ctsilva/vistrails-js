@@ -1,0 +1,298 @@
+/* The editor. Its colors are the variables of theme.css in @vistrails/provenance-view. */
+.vt-editor {
+  --module-ink: #333;
+  --module-fill: #f5f5f5;
+  --module-waiting: #eedd82;
+  --module-stuck: #fa8072;
+  --module-selected: #dab23a;
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) 240px;
+  height: 100%;
+  min-height: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.vt-editor :is(button, input:not([type='range'], [type='checkbox']), select, textarea) {
+  box-sizing: border-box;
+  border: 1px solid var(--border-control);
+  border-radius: 7px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+.vt-editor button {
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.vt-editor button:hover:enabled {
+  background: var(--fill-hover);
+}
+.vt-editor button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.vt-editor :is(h2, h3, p) {
+  margin: 0 0 8px;
+}
+.vt-editor h2 {
+  font-size: 16px;
+}
+.vt-editor h3 {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.vt-editor [hidden] {
+  display: none;
+}
+
+/* The list of modules */
+.vt-list,
+.vt-inspector {
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  background: white;
+}
+.vt-list {
+  border-right: 1px solid var(--border);
+}
+.vt-list input {
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 5px 9px;
+}
+.vt-items {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.vt-editor .vt-items button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+}
+.vt-items :is(img, i) {
+  width: 32px;
+  height: 32px;
+}
+.vt-items i {
+  box-sizing: border-box;
+  height: 20px;
+  margin: 6px 0;
+  border: 2px solid var(--module-ink);
+  border-radius: 4px;
+  background: var(--module-fill);
+}
+.vt-ghost {
+  position: fixed;
+  z-index: 10;
+  top: 0;
+  left: 0;
+  padding: 6px 14px;
+  border: 2px solid var(--module-selected);
+  border-radius: 5px;
+  background: var(--module-fill);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* The canvas */
+.vt-stage {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--fill-inset);
+}
+.vt-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.vt-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.vt-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 5px;
+}
+.vt-message {
+  position: absolute;
+  top: 52px;
+  right: 10px;
+  max-width: 320px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: var(--module-ink);
+  color: white;
+}
+.vt-node {
+  position: absolute;
+  width: max-content;
+  outline: none;
+}
+.vt-box {
+  position: relative;
+  display: grid;
+  align-content: center;
+  box-sizing: border-box;
+  max-width: 230px;
+  min-height: 62px;
+  padding: 13px 20px 11px;
+  border: 2px solid var(--module-ink);
+  border-radius: 5px;
+  background: var(--module-fill);
+  color: var(--module-ink);
+  text-align: center;
+  cursor: move;
+}
+.vt-box :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vt-outdated > .vt-box {
+  background: var(--module-waiting);
+}
+:is(.vt-incomplete, .vt-failed) > .vt-box {
+  background: var(--module-stuck);
+}
+.vt-node[data-selected] > .vt-box {
+  border-color: var(--module-selected);
+  box-shadow: 0 0 0 1px var(--module-selected);
+}
+.vt-node:focus-visible > .vt-box {
+  box-shadow: 0 0 0 3px var(--module-selected);
+}
+.vt-view {
+  box-sizing: border-box;
+  width: 270px;
+  height: 190px;
+  overflow: auto;
+  border: 2px solid var(--module-ink);
+  border-top: 0;
+  border-radius: 0 0 5px 5px;
+  background: white;
+  cursor: auto;
+}
+.vt-node:has(.vt-view) > .vt-box {
+  max-width: 270px;
+  border-radius: 5px 5px 0 0;
+}
+.vt-port {
+  position: absolute;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--module-ink);
+  background: white;
+  cursor: crosshair;
+}
+/* A larger place to hit */
+.vt-port::before {
+  position: absolute;
+  inset: -4px -2px;
+  content: '';
+}
+.vt-input {
+  top: 5px;
+}
+.vt-output {
+  bottom: 5px;
+}
+.vt-connected {
+  background: #666;
+}
+.vt-target {
+  background: var(--module-selected);
+  scale: 1.4;
+}
+.vt-lines {
+  position: absolute;
+  z-index: 1;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  fill: none;
+  pointer-events: none;
+}
+.vt-line,
+.vt-loose {
+  stroke: black;
+  stroke-width: 2;
+}
+.vt-loose,
+.vt-selected {
+  stroke: var(--module-selected);
+  stroke-width: 3;
+}
+.vt-settings {
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.vt-handle {
+  stroke: transparent;
+  stroke-width: 10;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+/* The selected module */
+.vt-inspector {
+  border-left: 1px solid var(--border);
+}
+.vt-inspector form {
+  margin-bottom: 16px;
+}
+.vt-inspector label {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.vt-inspector label :is(input:not([type='checkbox'], [type='color']), select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 7px;
+}
+.vt-inspector input[type='checkbox'] {
+  justify-self: start;
+}
+.vt-inspector .vt-file {
+  grid-template-columns: 1fr;
+}
+.vt-inspector textarea {
+  width: 100%;
+  padding: 6px 8px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  white-space: pre;
+}
+.vt-inspector .vt-remove {
+  margin-top: 12px;
+}
+.vt-problem {
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--module-stuck) 30%, white);
+}

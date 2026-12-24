@@ -5,7 +5,7 @@
  * The page keeps the record of every step, which is enough to show versions and the state of a pipeline. The data
  * stays in the worker until the page asks for it.
  */
-import type { ContentId, DataRef, Pipeline, Step, Verdict } from '@vistrails/dataflow';
+import { RunError, type ContentId, type DataRef, type Pipeline, type Step, type Verdict } from '@vistrails/dataflow';
 import type { AppRequests, OwnRequest, Reply, ReplyMessage, Request, RequestMessage } from './protocol.ts';
 
 /** The page stopped the request. This is not a failure. */
@@ -145,7 +145,7 @@ export class EngineClient<App extends AppRequests> {
     }
     const request = this.pending.get(message.id);
     this.pending.delete(message.id);
-    if ('error' in message) request?.reject(Error(message.error));
+    if ('error' in message) request?.reject(message.failures ? new RunError(message.failures) : Error(message.error));
     else request?.resolve(message.reply);
   }
 

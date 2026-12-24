@@ -85,6 +85,19 @@ const CASES = {
     again.stop();
     return [drawn, opened.session.current.label, redrawn];
   },
+  async 'keeps a failure that the user can repair'() {
+    const { EngineClient } = window.packages;
+    const engine = new EngineClient(() => new Worker(new URL('./worker.js', location.href), { type: 'module' }));
+    await engine.open({});
+    const { app, drawn } = await window.start({ engine, isEditable: true });
+    await app.change('scale', { by: -1 });
+    const failure = app.failureOf('scale');
+    const { by } = app.pipeline.find('scale').parameters;
+    await app.change('scale', { by: 4 });
+    await window.wait(50);
+    engine.stop();
+    return [!!failure, by, app.failureOf('scale') ?? 'fine', app.session.isPreview, drawn.at(-1)];
+  },
   async 'connects all kinds of fields'() {
     const { app } = await window.start();
     const form = document.createElement('form');
@@ -120,6 +133,7 @@ const EXPECTED = {
     ['3,6m', '2,4m'],
   ],
   'runs in a worker': [['2,4m', '3,6m'], 'Scale: by 3', ['3,6m']],
+  'keeps a failure that the user can repair': [true, -1, 'fine', true, '4,8m'],
   'connects all kinds of fields': [
     ['2', false, true, false],
     { by: 7, isRounded: true, mode: 'b', unit: 'km' },

@@ -9,6 +9,22 @@
 import type { DataType } from './data.ts';
 import type { Relation } from './relation.ts';
 
+/** How to edit a parameter. Only a person needs this. `resolve` is what checks the values. */
+export interface ParameterInfo {
+  /** By default, its name. */
+  label?: string;
+  /** `file` is text that can come from a file. `data` can only be looked at. */
+  kind?: 'number' | 'text' | 'flag' | 'color' | 'file' | 'data';
+  /** Without one, the module chooses it. */
+  default?: unknown;
+  /** For numbers. With both limits, there is a slider. */
+  min?: number;
+  max?: number;
+  step?: number;
+  /** The values to choose from. They can depend on the inputs, such as the columns of a table. */
+  options?: readonly string[] | ((inputs: any) => readonly string[]);
+}
+
 export interface InputPort<T = any> {
   type: DataType<T>;
   /** The module can run without it. */
@@ -28,6 +44,16 @@ export interface ModuleType<Inputs = any, Outputs = any, Parameters = any> {
   name: string;
   /** What people call it, such as `Smooth`. */
   title?: string;
+  /** What it does, in a sentence. */
+  description?: string;
+  /** Groups the types in a list. */
+  category?: string;
+  /** More words to find it by, such as `plot`. */
+  tags?: string;
+  /** Address of a small picture, which can be a data URL. */
+  icon?: string;
+  /** Describes the parameters, so that a form can be made for them. `defineModule` fills in what the defaults say. */
+  parameters?: Record<string, ParameterInfo>;
   /** Increase this whenever the same inputs could give a different result. */
   version: number;
   inputs: { [Port in keyof Inputs]: InputPort };

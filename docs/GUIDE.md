@@ -307,6 +307,48 @@ It has the version tree, the gallery, search, details, undo and redo, previews, 
 the state of each module. The page must load `@vistrails/provenance-view/style.css`, and either `theme.css`
 from the same package or its own values for these colors. `examples/birds` is a complete small example.
 
+## Letting people build the pipeline
+
+`@vistrails/editor` has a list of modules on the side, a canvas to connect them, and a form for the selected one:
+
+```js
+import { PipelineEditor } from '@vistrails/editor';
+
+const app = await startApp({
+  pipeline,
+  viewTypes: { 'bars.chart': (element, { bars }, { color }) => drawBars(element, bars, color) },
+  isEditable: true,
+});
+document.body.append(new PipelineEditor(app).element);
+```
+
+People can add views, so `viewTypes` says how to draw each type of view, in an element that it gets. With `isEditable`,
+a module that fails stays as it is and says why, and everything that does not depend on it still runs. The page must
+load `@vistrails/editor/style.css`, and the element needs a height.
+
+The list and the form come from the module types:
+
+```js
+const sort = defineModule({
+  name: 'table.sort',
+  title: 'Sort',
+  description: 'Orders the rows by a column.',
+  category: 'Rows',
+  tags: 'order',
+  inputs: { table },
+  outputs: { table },
+  defaults: { column: '', isDescending: false },
+  parameters: { column: { options: ({ table }) => Object.keys(table[0] ?? {}) } },
+  run: sortRows,
+});
+```
+
+`defineModule` finds out from the defaults which field a parameter needs. `parameters` adds what they cannot say, such as
+limits, or choices that depend on the inputs. If the engine is in a worker, the page needs these types as well.
+
+The editor has its own undo for every single edit, also of views and positions. The versions only have what was accepted.
+`examples/tables` is a complete example.
+
 ## Saving
 
 `JSON.stringify` works on a pipeline, a history and `[...engine.steps.values()]`. None of them

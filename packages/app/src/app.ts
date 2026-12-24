@@ -8,6 +8,7 @@
 import {
   Engine,
   History,
+  RunError,
   Session,
   type HistoryDescription,
   type Pipeline,
@@ -17,7 +18,7 @@ import {
 import { describeChange, ProvenancePanel } from '@vistrails/provenance-view';
 import { Cancelled, Runner, type Executor } from '@vistrails/runner';
 import { bindForm } from './form.ts';
-import { ViewDrawer, type DrawView } from './view-drawer.ts';
+import { ViewDrawer, type DrawElement, type DrawView } from './view-drawer.ts';
 
 /** An `Engine` in the page, or an `EngineClient` for one in a worker. */
 export type AppEngine = Executor & Results;
@@ -27,6 +28,11 @@ export interface AppOptions {
   pipeline: Pipeline;
   /** How to draw each view, by the name of its module. The first one that returns a picture gives the versions theirs. */
   views?: Record<string, DrawView>;
+  /** How to draw all views of a type, by its name. Each view gets an element, which `elementOf` returns. Use this if
+   * people can add views. */
+  viewTypes?: Record<string, DrawElement>;
+  /** People build the pipeline themselves. A module that fails then stays as it is, and `failureOf` says why. */
+  isEditable?: boolean;
   /** A few words about a pipeline, for the versions, such as its main setting. */
   describe?(pipeline: Pipeline): string;
   /** What `save` returned, to continue from there. */
@@ -58,20 +64,26 @@ export class App {
   private readonly drawer: ViewDrawer;
   private readonly listeners = new Set<() => void>();
   private readonly fail: (error: unknown) => void;
+  private readonly isEditable: boolean;
+  /** Why modules failed, by signature. */
+  private readonly failures = new Map<string, string>();
 
   /** Use `startApp`, which also runs the pipeline. */
-  constructor({ pipeline, views = {}, describe = () => '', saved, engine, failed = console.error }: AppOptions) {
+  constructor(options: AppOptions) {
+    const { pipeline, views = {}, viewTypes = {}, describe = () => '', saved, isEditable = false } = options;
     const { types } = pipeline;
     const { history, steps }: Saved = saved
       ? JSON.parse(saved)
       : { history: History.start(pipeline.toJSON(), 'Start').toJSON(), steps: [] };
-    this.fail = failed;
-    this.engine = engine ?? new Engine(types, { steps });
+    this.fail = options.failed ?? console.error;
+    this.isEditable = isEditable;
+    this.engine = options.engine ?? new Engine(types, { steps });
     this.session = new Session(types, { history });
-    this.drawer = new ViewDrawer(this.engine, views);
+    this.drawer = new ViewDrawer(this.engine, views, viewTypes);
     this.runner = new Runner(this.engine, {
       nameVersion: (after, before) => describeChange(after, before) || 'Change',
       failed: (error) => this.report(error),
+      keepsFailures: isEditable,
       changed: () => this.showWork(),
       adjusted: () => this.notify(),
     });
@@ -118,9 +130,20 @@ export class App {
   }
 
   /** Let a form show and change parameters. Each field is named after a module and a parameter, such as
-   * `smooth.reach`. */
-  bind(form: HTMLFormElement): void {
-    bindForm(this, form);
+   * `smooth.reach`.
+   * @returns A function that disconnects the form. */
+  bind(form: HTMLFormElement): () => void {
+    return bindForm(this, form);
+  }
+
+  /** What a view of one of the `viewTypes` is drawn in. */
+  elementOf(module: string): HTMLElement | undefined {
+    return this.drawer.elementOf(module, this.pipeline);
+  }
+
+  /** Why a module failed with its current inputs and parameters, if it did. */
+  failureOf(module: string): string | undefined {
+    return this.failures.get(this.pipeline.signatures.get(module) ?? '');
   }
 
   /** Call a function after every change, and when its results are there.
@@ -139,7 +162,13 @@ export class App {
 
   /** Run what the current pipeline needs, and draw the views. */
   async refresh(): Promise<void> {
-    if (await this.engine.run(this.pipeline)) await this.draw();
+    try {
+      if (!(await this.engine.run(this.pipeline))) return;
+    } catch (error) {
+      if (!this.isEditable || !(error instanceof RunError)) throw error;
+      this.report(error);
+    }
+    await this.draw();
   }
 
   private configured(module: string, parameters: object): Pipeline {
@@ -167,6 +196,9 @@ export class App {
   }
 
   private report(error: unknown): void {
-    if (!(error instanceof Cancelled)) this.fail(error);
+    if (error instanceof Cancelled) return;
+    if (!this.isEditable || !(error instanceof RunError)) return this.fail(error);
+    for (const { signature, message } of error.failures) this.failures.set(signature, message);
+    this.notify();
   }
 }

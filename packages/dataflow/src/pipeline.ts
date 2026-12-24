@@ -18,6 +18,14 @@ export interface Module {
   /** Only what was asked for. Defaults can depend on the data, so they are filled in when the
    * module runs. */
   parameters: object;
+  /** Where an editor shows it. This changes nothing about the results. */
+  position?: Position;
+}
+
+/** The top left corner, in pixels. */
+export interface Position {
+  x: number;
+  y: number;
 }
 
 export interface Port {
@@ -44,6 +52,8 @@ export interface PipelineChange {
   /** Other parameters or another type. */
   changed: string[];
   removed: string[];
+  /** Only shown at another place. */
+  moved: string[];
 }
 
 /** A pipeline never changes. Its methods return a new one, so a version can keep it. */
@@ -116,6 +126,19 @@ export class Pipeline {
     const target = parsePort(to);
     const others = this.connections.filter((connection) => !isSamePort(connection.to, target));
     return this.with({ connections: [...others, { from: parsePort(from), to: target }] });
+  }
+
+  /** Remove the connection to an input. */
+  disconnect(to: string): Pipeline {
+    const target = parsePort(to);
+    return this.with({ connections: this.connections.filter((connection) => !isSamePort(connection.to, target)) });
+  }
+
+  /** Say where an editor shows these modules. */
+  place(positions: ReadonlyMap<string, Position>): Pipeline {
+    return this.with({
+      modules: this.modules.map((module) => ({ ...module, position: positions.get(module.name) ?? module.position })),
+    });
   }
 
   /** Remove a module and its connections. */
@@ -193,6 +216,12 @@ export class Pipeline {
         })
         .map(({ name }) => name),
       removed: before.modules.filter(({ name }) => !this.find(name)).map(({ name }) => name),
+      moved: this.modules
+        .filter(({ name, position }) => {
+          const old = before.find(name);
+          return old && (position?.x !== old.position?.x || position?.y !== old.position?.y);
+        })
+        .map(({ name }) => name),
     };
   }
 
@@ -237,8 +266,10 @@ function parsePort(text: string): Port {
 type ConnectedModule = [Module, inputs: Record<string, Port>];
 
 /** Equal text is quick to find, and most modules do not change. Otherwise the order of the keys can differ. */
-const isSameModule = (a: ConnectedModule, b: ConnectedModule) =>
-  JSON.stringify(a) === JSON.stringify(b) || contentId(a) === contentId(b);
+const isSameModule = (a: ConnectedModule, b: ConnectedModule) => {
+  const [one, other] = [a, b].map(([{ type, parameters }, inputs]) => ({ type, parameters, inputs }));
+  return JSON.stringify(one) === JSON.stringify(other) || contentId(one) === contentId(other);
+};
 
 const isSamePort = (a: Port, b: Port) => a.module === b.module && a.port === b.port;
 

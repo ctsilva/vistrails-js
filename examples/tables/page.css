@@ -1,0 +1,52 @@
+@import '@vistrails/provenance-view/theme.css';
+@import '@vistrails/provenance-view/style.css';
+@import '@vistrails/editor/style.css';
+
+body {
+  margin: 0;
+  color: var(--text);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+#editor {
+  height: 100vh;
+}
+#versions {
+  position: fixed;
+  bottom: 14px;
+  left: 184px;
+  max-width: 420px;
+}
+
+/* The views */
+.vt-view table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.vt-view :is(th, td) {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.vt-view th {
+  position: sticky;
+  top: 0;
+  background: var(--fill-inset);
+}
+.vt-view p {
+  margin: 6px 8px;
+  color: var(--text-muted);
+}
+.bars {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+}
+.bars i {
+  display: block;
+  height: 18px;
+  border-radius: 3px;
+}

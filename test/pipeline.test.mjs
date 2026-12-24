@@ -78,7 +78,7 @@ test('signatures change downstream of a change, and nowhere else', () => {
   const summer = birdsPerHabitat.configure('season', { column: 'week', min: 22 });
   const isSame = (name) => summer.signatures.get(name) === birdsPerHabitat.signatures.get(name);
   assert.deepEqual(names(summer).filter(isSame), ['sightings', 'species', 'join']);
-  assert.deepEqual(summer.changesFrom(birdsPerHabitat), { added: [], changed: ['season'], removed: [] });
+  assert.deepEqual(summer.changesFrom(birdsPerHabitat), { added: [], changed: ['season'], removed: [], moved: [] });
   assert.deepEqual(birdsPerHabitat.remove('chart').changesFrom(birdsPerHabitat).removed, ['chart']);
   const renamed = birdsPerHabitat.remove('count').add('total', sum, { group: 'habitat', column: 'count' });
   assert.equal(
@@ -120,7 +120,7 @@ test('views share settings, and their own ones win', () => {
   assert.deepEqual(twoMaps.find('map1').parameters, {});
   const moved = twoMaps.configure('window', { x: 3, y: 4 });
   assert.deepEqual(moved.parametersOf('map1'), { x: 3, y: 4, name: 'heat' });
-  assert.deepEqual(moved.changesFrom(twoMaps), { added: [], changed: ['window'], removed: [] });
+  assert.deepEqual(moved.changesFrom(twoMaps), { added: [], changed: ['window'], removed: [], moved: [] });
   assert.ok(moved.computesLike(twoMaps));
 });
 

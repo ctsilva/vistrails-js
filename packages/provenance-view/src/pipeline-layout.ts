@@ -50,19 +50,23 @@ export function layoutPipeline(pipeline: Pipeline, sizes: ReadonlyMap<string, Si
   const rows = rowsOf(pipeline);
   const lines = itemsOf(pipeline, rows, sizes);
   const left = placeItems(lines);
-  const height = Math.max(0, ...[...sizes.values()].map((size) => size.height));
+  // Modules of a row have the same top, and the row is as high as its highest module.
+  const tops = [MARGIN];
+  for (const [row, line] of lines.entries()) {
+    const heights = line.map(({ key }) => sizes.get(key)?.height ?? 0);
+    tops.push(tops[row] + Math.max(0, ...heights) + GAP_Y);
+  }
   const start = Math.min(...left.values());
   const right = Math.max(...lines.flat().map(({ key, width }) => left.get(key)! + width));
   const x = (key: string) => MARGIN + left.get(key)! - start;
-  const y = (row: number) => MARGIN + row * (height + GAP_Y);
   return {
     width: 2 * MARGIN + right - start,
-    height: 2 * MARGIN + lines.length * (height + GAP_Y) - GAP_Y,
-    corners: new Map([...rows].map(([name, row]) => [name, { x: x(name), y: y(row) }])),
+    height: tops[lines.length] - GAP_Y + MARGIN,
+    corners: new Map([...rows].map(([name, row]) => [name, { x: x(name), y: tops[row] }])),
     lanes(source, output, target) {
       const between = range(rows.get(source)! + 1, rows.get(target)!);
       const key = outputKey(source, output);
-      return between.map((row) => ({ x: x(laneKey(key, row)) + LANE_WIDTH / 2, y: y(row) }));
+      return between.map((row) => ({ x: x(laneKey(key, row)) + LANE_WIDTH / 2, y: tops[row] }));
     },
   };
 }

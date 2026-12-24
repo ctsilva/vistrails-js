@@ -22,6 +22,8 @@ export interface RunnerActions {
   /** Name the version that turns one pipeline into another. */
   nameVersion(after: Pipeline, before: Pipeline, id: number): string;
   failed(error: unknown): void;
+  /** Leave a change that fails, so that the user can go on with it. Otherwise, a quick one is taken back. */
+  keepsFailures?: boolean;
   /** A run of an edit started or ended. */
   changed?(): void;
   /** The results of the adjustment that the user sees have arrived. */
@@ -121,7 +123,7 @@ export class Runner<Document extends Versioned> {
     } catch (error) {
       // The user has moved on, and a later change can be fine.
       if (!isShown() || error instanceof Cancelled) return;
-      session.revert();
+      if (!this.actions.keepsFailures) session.revert();
       this.actions.failed(error);
     }
   }
@@ -139,6 +141,12 @@ export class Runner<Document extends Versioned> {
         if (hasRun && this.session === session && session.settled === pipeline) this.propose(session, pipeline);
       } catch (error) {
         if (this.session !== session) return;
+        if (this.actions.keepsFailures && !(error instanceof Cancelled)) {
+          this.actions.failed(error);
+          this.isDecided = false;
+          if (session.settled === pipeline) break;
+          continue;
+        }
         problem = error;
         this.isDecided = false;
         // The user can adjust what they asked for. A quick change is just taken back.

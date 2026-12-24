@@ -3,7 +3,7 @@
  * Shorter ways to describe modules and data. Both make ordinary types, which can also be written out.
  */
 import type { DataType } from './data.ts';
-import type { InputPort, ModuleType } from './module-type.ts';
+import type { InputPort, ModuleType, ParameterInfo } from './module-type.ts';
 
 export interface ModuleDefinition extends Partial<Omit<ModuleType, 'name' | 'inputs'>> {
   name: string;
@@ -12,6 +12,8 @@ export interface ModuleDefinition extends Partial<Omit<ModuleType, 'name' | 'inp
   /** All parameters, with the values that they have unless someone changes them. */
   defaults?: Record<string, unknown>;
 }
+
+const COLOR = /^#[0-9a-f]{6}$/i;
 
 /**
  * Describe a kind of module. Without outputs, it is a view, which needs no `run`.
@@ -28,10 +30,24 @@ export function defineModule({ inputs = {}, defaults = {}, ...definition }: Modu
     run: () => ({ outputs: {} }),
     ...definition,
     outputs,
+    parameters: describeParameters(defaults, definition.parameters),
     inputs: Object.fromEntries(
       Object.entries(inputs).map(([port, input]) => [port, 'type' in input ? input : { type: input }]),
     ),
   };
+}
+
+/** Find out how to edit each parameter from its default. */
+function describeParameters(defaults: Record<string, unknown>, infos: Record<string, ParameterInfo> = {}) {
+  const kindOf = (value: unknown): ParameterInfo['kind'] => {
+    if (typeof value === 'number') return 'number';
+    if (typeof value === 'boolean') return 'flag';
+    if (typeof value === 'object' && value) return 'data';
+    return typeof value === 'string' && COLOR.test(value) ? 'color' : 'text';
+  };
+  return Object.fromEntries(
+    Object.entries(defaults).map(([name, value]) => [name, { kind: kindOf(value), default: value, ...infos[name] }]),
+  );
 }
 
 function withDefaults(module: string, parameters: object, defaults: Record<string, unknown>) {

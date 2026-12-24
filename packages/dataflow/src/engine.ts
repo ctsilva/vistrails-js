@@ -17,6 +17,7 @@ import type { Module, Pipeline } from './pipeline.ts';
 import type { DataRef, Step } from './provenance.ts';
 import { assertFits, type Relation } from './relation.ts';
 import { ResultStore } from './result-store.ts';
+import { RunError, type Failure } from './run-error.ts';
 
 export interface EngineOptions {
   /** Keeps results of slow modules beyond the life of the engine. */
@@ -65,17 +66,33 @@ export class Engine {
 
   /** Run what has not run yet. Modules without all their inputs are left out.
    * @returns True, because nothing takes its place. An engine in a worker can also skip a run.
-   * @throws If a module fails. What ran before it is kept. */
+   * @throws {RunError} If modules fail. Everything that does not depend on them still runs. */
   async run(pipeline: Pipeline, { targets, progress, finished }: RunOptions = {}): Promise<boolean> {
     const needed = targets && new Set(targets.flatMap((name) => pipeline.upstream(name)));
+    const failures: Failure[] = [];
+    let cause: unknown;
     for (const module of pipeline.modules) {
       const signature = pipeline.signatures.get(module.name);
       const isWanted = !needed || needed.has(module);
       if (!signature || !isWanted || this.record.has(signature) || isView(pipeline.typeOf(module.name))) continue;
+      const sources = Object.values(pipeline.sourcesOf(module.name));
+      if (sources.some((source) => !this.record.has(pipeline.signatures.get(source.module)!))) continue;
       const report = progress && ((value: unknown) => progress(module.name, value));
-      const step = await this.runModule(pipeline, module, signature, report);
+      let step: Step;
+      try {
+        step = await this.runModule(pipeline, module, signature, report);
+      } catch (error) {
+        cause ??= error;
+        failures.push({
+          module: module.name,
+          signature,
+          message: error instanceof Error ? error.message : String(error),
+        });
+        continue;
+      }
       finished?.(step);
     }
+    if (failures.length) throw new RunError(failures, cause);
     return true;
   }
 

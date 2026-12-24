@@ -10,20 +10,24 @@ import type { App } from './app.ts';
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
-export function bindForm(app: App, form: HTMLFormElement): void {
+/** @returns A function that ends this. */
+export function bindForm(app: App, form: HTMLFormElement): () => void {
   form.addEventListener('submit', (event) => event.preventDefault());
   form.addEventListener('input', ({ target }) => {
     const field = target as Field;
     const place = placeOf(field);
     if (!place || !field.validity.valid) return;
     const value = read(field);
-    // An empty number field has no number.
-    if (!Number.isNaN(value)) app.adjust(place.module, { [place.parameter]: value });
+    const isEmpty = Number.isNaN(value) || value === '';
+    // Undefined lets the module choose. Without `data-optional`, an empty number field means that someone is typing.
+    if (isEmpty && 'optional' in field.dataset) app.adjust(place.module, { [place.parameter]: undefined });
+    else if (!Number.isNaN(value)) app.adjust(place.module, { [place.parameter]: value });
   });
   form.addEventListener('change', () => void app.commit());
   const show = () => showParameters(app, form);
-  app.subscribe(show);
+  const stop = app.subscribe(show);
   show();
+  return stop;
 }
 
 function placeOf({ name }: Field): { module: string; parameter: string } | undefined {
@@ -37,10 +41,12 @@ function read(field: Field): string | number | boolean {
   return field.type === 'number' || field.type === 'range' ? field.valueAsNumber : field.value;
 }
 
-function showParameters({ pipeline, engine }: App, form: HTMLFormElement): void {
+function showParameters({ pipeline, engine, session }: App, form: HTMLFormElement): void {
   for (const field of form.elements as Iterable<Element> as Iterable<Field>) {
     const place = field.name ? placeOf(field) : undefined;
-    if (!place) continue;
+    // Someone types in it.
+    const isBusy = session.isAdjusting && field === document.activeElement;
+    if (!place || isBusy || !pipeline.find(place.module)) continue;
     // The record has the defaults too.
     const recorded = stepOf(pipeline, engine.steps, place.module)?.parameters;
     const parameters: Record<string, any> = { ...recorded, ...pipeline.parametersOf(place.module) };

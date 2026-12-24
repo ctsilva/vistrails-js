@@ -12,6 +12,7 @@ with notes, and an answer to "where does this come from?" without writing them.
 | `@vistrails/dataflow` | Pipelines, the engine, the record of what ran, tracing, versions and sessions. No dependencies. Works in browsers, workers and Node. |
 | `@vistrails/runner` | Runs pipelines in a Web Worker, and decides when: quick changes at once, slow ones when asked |
 | `@vistrails/provenance-view` | A panel with the version tree, gallery, search, notes, previews and the dataflow |
+| `@vistrails/editor` | Optional: lets people build the pipeline themselves, from a list of modules |
 
 They work on any kind of data, and in plain JavaScript or TypeScript. No framework is needed.
 
@@ -32,6 +33,7 @@ npm run dev       # then open /tutorial/first-app.html or /examples/birds/
 - [Guide](docs/GUIDE.md): the concepts, with an example that runs
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel
+- [examples/tables](examples/tables): the editor, with modules for tables
 - [Roadmap](docs/ROADMAP.md)
 
 ## Use it in an app
@@ -61,7 +63,7 @@ Either run `npm run build:libs` here after each change, or use the sources direc
 - A pipeline is a specification, the engine always gets all of it, and results are found by signature, as there.
 - The dataflow is drawn as there, with ports and the same colors for modules that have to run or cannot.
 - A history has one version per accepted result, not one per action.
-- Users change a pipeline through the interface of an app. There is no editor yet.
+- Users change a pipeline through the interface of an app. The editor is optional.
 - It does not read or write `.vt` files.
 
 ## Development
