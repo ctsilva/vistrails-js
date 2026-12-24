@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Dataflow, History, Provenance, replay, trace } from '@faceta/dataflow';
+import { Dataflow, History, Provenance, replay, Session, trace } from '@faceta/dataflow';
 import { birdsPerHabitat, filter, join, sightings, species, sum, table } from '../examples/birds.mjs';
 
 const operations = [join, filter, sum];
@@ -33,6 +33,12 @@ test('a history branches and never changes', async () => {
   assert.deepEqual(save(new History(save(history))), save(history));
   assert.throws(() => history.select(3), /no such version/);
   assert.throws(() => history.rename(0, ' '), /name/);
+  const noted = history.annotate(1, ' Too few birds ').prefer(1);
+  assert.equal(noted.versions[1].note, 'Too few birds');
+  assert.deepEqual([noted.preferred, noted.select(0).preferred, noted.prefer(undefined).preferred], [1, 1, undefined]);
+  assert.deepEqual(save(noted.annotate(1, ' ').prefer(undefined)), save(history));
+  assert.deepEqual(save(new History(save(noted))), save(noted));
+  assert.throws(() => history.annotate(3, 'x'), /no such version/);
   const saved = save(history);
   for (const change of [
     (h) => (h.versions[1].parent = 2),
@@ -40,11 +46,68 @@ test('a history branches and never changes', async () => {
     (h) => (h.versions[0].parent = 0),
     (h) => (h.versions[2].created = 'now'),
     (h) => (h.current = 9),
+    (h) => (h.preferred = 9),
+    (h) => (h.versions[1].note = 5),
   ]) {
     const damaged = save(saved);
     change(damaged);
     assert.throws(() => new History(damaged));
   }
+});
+
+test('a session remembers where redo goes', async () => {
+  const { history } = await example();
+  const session = new Session({ history: save(history) });
+  let changes = 0;
+  const stop = session.subscribe(() => changes++);
+  session.undo();
+  assert.deepEqual([session.current.id, session.undoTarget, session.redoTarget], [0, null, 2]);
+  session.undo();
+  session.select(1);
+  session.undo();
+  assert.equal(session.redoTarget, 1);
+  session.redo();
+  assert.equal(session.current.label, 'Summer');
+  assert.equal(changes, 4);
+  stop();
+  session.togglePreferred(1);
+  assert.equal(session.document.history.preferred, 1);
+  session.togglePreferred(1);
+  assert.equal(session.document.history.preferred, undefined);
+  assert.equal(changes, 4);
+});
+
+test('a preview becomes a version only when it is accepted', async () => {
+  const { history } = await example();
+  const start = { history: save(history.select(1)), names: [] };
+  const session = new Session(start);
+  const next = () => {
+    const { document } = session;
+    const grown = new History(document.history).add(history.current.run, 'Try');
+    return { ...document, history: grown.toJSON() };
+  };
+  session.propose(next());
+  assert.deepEqual([session.isPreview, session.current.label, session.undoTarget], [true, 'Try', null]);
+  assert.throws(() => session.select(0), /preview/);
+  assert.throws(() => session.propose(next()), /preview/);
+  session.annotate(3, 'Not good');
+  session.annotate(0, 'Kept');
+  session.edit((document) => ({ ...document, names: ['A'] }));
+  session.reject();
+  assert.deepEqual([session.isPreview, session.current.id], [false, 1]);
+  // Only what belonged to the preview is gone.
+  assert.deepEqual(session.document, { history: save(history.select(1).annotate(0, 'Kept')), names: ['A'] });
+
+  session.propose(next());
+  session.annotate(3, 'Good');
+  session.accept();
+  assert.deepEqual([session.isPreview, session.current.note, session.current.parent], [false, 'Good', 1]);
+  session.undo();
+  assert.equal(session.redoTarget, 3);
+  // Without a new version there is nothing to decide.
+  session.propose({ ...session.document, history: new History(session.document.history).select(0).toJSON() });
+  assert.deepEqual([session.isPreview, session.current.id], [false, 0]);
+  assert.throws(() => session.propose(start), /one version/);
 });
 
 test('a saved record is reopened, and missing data is computed when needed', async () => {

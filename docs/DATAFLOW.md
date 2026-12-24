@@ -2,8 +2,8 @@
 
 `@faceta/dataflow` is a small library without dependencies. It knows nothing about scans or
 meshes, so other projects can use it for their own data. `@faceta/operations` supplies
-Faceta's geometry. The app and `@faceta/project` do not use this model yet. They have their
-own records, described in [Workflows and provenance](WORKFLOWS.md).
+Faceta's geometry. `@faceta/project` and the scan-set workspace are built on both. The two-scan
+workspace still has its own records, described in [Workflows and provenance](WORKFLOWS.md).
 
 ## Three questions
 
@@ -70,6 +70,29 @@ To compute only what is needed, such as what is on screen, name the nodes in `ta
 [examples/birds.mjs](../examples/birds.mjs) does the same for tables: it joins and filters bird
 sightings, counts them for a bar chart, and traces a bar back to its rows. It defines its own
 data types and operations. Run it with `npm run example`.
+
+## Working with a history
+
+A `Session` is what an app holds while someone works. It has the document that will be saved,
+of which the history is a part, and calls your listeners after every change.
+
+```js
+const session = new Session({ history: history.toJSON(), names: {} });
+session.subscribe(() => draw(session.document, session.current));
+
+session.propose(computed); // a document with one more version, shown as a preview
+session.annotate(session.current.id, 'Fewer gaps with the larger radius');
+session.accept(); // or session.reject()
+
+session.undo(); // to the parent
+session.redo(); // back to the child that the user came from
+```
+
+There is one version per accepted result. Settings that were only tried are not recorded. To
+compute a preview, run the dataflow on `provenance.fork()`. If it is rejected, drop the fork, and
+the record never had those steps.
+
+A version can have a note, and one version can be marked as preferred.
 
 ## Saving
 

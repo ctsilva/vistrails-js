@@ -4,7 +4,8 @@
  *
  * `Dataflow` says what to compute. `Provenance` says what was computed. `History` says how the
  * user got there. Each works without the others. A `Run` connects a dataflow to its provenance,
- * and each version of a history has one.
+ * and each version of a history has one. `Session` is what an app holds while someone works: the
+ * version they are looking at, undo and redo, and a preview to accept or reject.
  */
 export type { CachedResult, ResultCache } from './cache.ts';
 export { contentId, digest, type ContentId } from './content-id.ts';
@@ -22,4 +23,5 @@ export { operationId, type InputPort, type Operation, type OperationResult } fro
 export { IMPORT, Provenance, type DataRef, type RelationRecord, type Step } from './provenance.ts';
 export { NO_ELEMENT, type ElementMap, type Relation } from './relation.ts';
 export { replay, type ReplayOptions, type Verdict } from './replay.ts';
+export { Session, type Versioned } from './session.ts';
 export { follow, lineage, trace, type Descendants, type Origin } from './trace.ts';

@@ -93,6 +93,15 @@ export class Provenance {
     return provenance;
   }
 
+  /** A record that starts with the same steps and data. What is added to one does not appear in
+   * the other, so a computation can be tried and forgotten. */
+  fork(): Provenance {
+    const copy = new Provenance(this.cache);
+    copy.records.push(...this.records);
+    for (const [id, value] of this.values) copy.values.set(id, value);
+    return copy;
+  }
+
   get steps(): readonly Step[] {
     return this.records;
   }
