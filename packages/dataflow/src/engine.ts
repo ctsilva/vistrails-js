@@ -12,7 +12,7 @@
 import type { CachedStep, ResultCache } from './cache.ts';
 import type { ContentId } from './content-id.ts';
 import { describe, sizeOf, type DataType } from './data.ts';
-import { isView, typeId, type ModuleType, type Result } from './module-type.ts';
+import { indexTypes, isView, type ModuleType, type Result } from './module-type.ts';
 import type { Module, Pipeline } from './pipeline.ts';
 import type { DataRef, Step } from './provenance.ts';
 import { assertFits, type Relation } from './relation.ts';
@@ -45,6 +45,7 @@ export class Engine {
   readonly types: readonly ModuleType[];
   /** Memory for results. */
   readonly maxBytes: number;
+  private readonly typesById: ReadonlyMap<string, ModuleType>;
   private readonly cache?: ResultCache;
   private readonly record = new Map<ContentId, Step>();
   private readonly results: ResultStore;
@@ -53,6 +54,7 @@ export class Engine {
 
   constructor(types: readonly ModuleType[], { cache, steps = [], maxBytes = Infinity }: EngineOptions = {}) {
     this.types = types;
+    this.typesById = indexTypes(types);
     this.cache = cache;
     this.maxBytes = maxBytes;
     this.results = new ResultStore(maxBytes);
@@ -147,7 +149,7 @@ export class Engine {
   }
 
   typeOf({ type }: Pick<Step, 'type'>): ModuleType {
-    const found = this.types.find((candidate) => typeId(candidate) === type);
+    const found = this.typesById.get(type);
     if (!found) throw Error(`Unknown module type ${type}`);
     return found;
   }

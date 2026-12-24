@@ -61,6 +61,20 @@ test('connecting an input again replaces the connection', () => {
   assert.equal(swapped.connections.length, birdsPerHabitat.connections.length);
 });
 
+test('two module types cannot have the same name and version', () => {
+  const other = { ...join };
+  const clash = /Two module types are called table.join\/1/;
+  assert.throws(() => new Pipeline([join, other]), clash);
+  assert.throws(() => new Engine([join, other]), clash);
+  assert.throws(() => new Pipeline([join]).add('join', other), clash);
+  // The same type twice, and another version, are fine.
+  const next = { ...join, version: join.version + 1 };
+  const p = new Pipeline([join, join, next]).add('old', join).add('new', next);
+  assert.equal(p.typeOf('old'), join);
+  assert.equal(p.typeOf('new'), next);
+  assert.equal(new Engine([join, join, next]).typeOf({ type: 'table.join/2' }), next);
+});
+
 test('wrong connections and names are refused', () => {
   const p = birdsPerHabitat;
   assert.throws(() => p.add('join', join), /same name/);

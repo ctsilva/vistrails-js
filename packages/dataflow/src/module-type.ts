@@ -88,6 +88,18 @@ export function typeId({ name, version }: Pick<ModuleType, 'name' | 'version'>):
   return `${name}/${version}`;
 }
 
+/** Module types by name and version. The same one can be there twice.
+ * @throws If two different ones have the same name and version, because then the wrong code could run. */
+export function indexTypes(types: readonly ModuleType[]): Map<string, ModuleType> {
+  const index = new Map<string, ModuleType>();
+  for (const type of types) {
+    const id = typeId(type);
+    if ((index.get(id) ?? type) !== type) throw Error(`Two module types are called ${id}`);
+    index.set(id, type);
+  }
+  return index;
+}
+
 /** Whether a module only matters for how things look: it has no outputs, or it has settings for others. An engine never
  * runs it, and changing it makes no new version. */
 export const isView = ({ outputs, isSettings = false }: ModuleType) => isSettings || !Object.keys(outputs).length;

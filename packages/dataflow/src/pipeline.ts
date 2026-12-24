@@ -6,7 +6,7 @@
  * what can run. Both parts can change without the other, as in VisTrails.
  */
 import { contentId, type ContentId } from './content-id.ts';
-import { isView, typeId, type ModuleType } from './module-type.ts';
+import { indexTypes, isView, typeId, type ModuleType } from './module-type.ts';
 import type { DataRef } from './provenance.ts';
 
 /** One use of a module type. */
@@ -72,7 +72,7 @@ export class Pipeline {
   /**
    * @param types - Every module type that the pipeline can use.
    * @param description - A saved pipeline. Without it, start with an empty one.
-   * @throws If names repeat, types or ports are unknown, or connections do not fit.
+   * @throws If names of modules or types repeat, types or ports are unknown, or connections do not fit.
    */
   constructor(types: readonly ModuleType[], description: PipelineDescription = { modules: [], connections: [] }) {
     this.types = types;
@@ -80,7 +80,7 @@ export class Pipeline {
     const { modules, connections }: PipelineDescription = JSON.parse(JSON.stringify(description));
     this.byName = new Map(modules.map((module) => [module.name, module]));
     if (this.byName.size !== modules.length) throw Error('Two modules have the same name');
-    this.typesById = new Map(types.map((type) => [typeId(type), type]));
+    this.typesById = indexTypes(types);
     this.connections = connections;
     for (const connection of connections) this.addConnection(connection);
     this.modules = sortModules(modules, connections);
@@ -108,7 +108,9 @@ export class Pipeline {
     return Object.assign({}, ...shared, this.find(name)!.parameters);
   }
 
+  /** @throws If the name is taken, or the pipeline has another type with the name and version of this one. */
   add(name: string, type: ModuleType, parameters: object = {}): Pipeline {
+    indexTypes([...this.types, type]);
     return this.with({ modules: [...this.modules, { name, type: typeId(type), parameters }] });
   }
 

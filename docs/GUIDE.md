@@ -35,6 +35,10 @@ one per change. What the user did is the difference between the pipelines of a v
 - **A relation** says which input elements became which output elements. It is optional. Without it, a
   result can still be traced to modules, but not to elements.
 
+Names of modules are unique in a pipeline, and one type can be there many times under different names. Two module types
+cannot have the same name and version. An app can use modules from several packages, so start the names of your types
+with the name of your package, as in `table.sort` and `image.sort`. The `title`, which people see, can be the same.
+
 A pipeline and the record can have different values for one parameter. If a default depends on the
 data, the pipeline leaves it open, and the step has the value that was used.
 
