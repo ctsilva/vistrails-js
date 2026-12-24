@@ -3,7 +3,8 @@
  * Draws a pipeline from top to bottom.
  *
  * Each card is a module. Data flows down along the lines. A card shows the main settings of its
- * module, or that the module still has to run.
+ * module, or that the module still has to run. Settings that views share are right above the first of these views,
+ * with dashed lines.
  */
 import type { Pipeline, Status } from '@faceta/dataflow';
 import { create } from './elements.ts';
@@ -57,7 +58,11 @@ export class PipelineGraph {
     lines.setAttribute('aria-hidden', 'true');
     sheet.append(lines);
     for (const { name } of pipeline.modules) {
-      for (const source of directSources(pipeline, name)) lines.append(connect(cells.get(source)!, cells.get(name)!));
+      for (const source of directSources(pipeline, name)) {
+        const line = connect(cells.get(source)!, cells.get(name)!);
+        if (pipeline.typeOf(source).isSettings) line.setAttribute('class', 'pv-settings');
+        lines.append(line);
+      }
       sheet.append(this.createCard(name, cells.get(name)!, statuses.get(name) ?? 'incomplete', name === selected));
     }
     const { scrollTop } = this.container;
@@ -95,12 +100,23 @@ export class PipelineGraph {
 function arrange(pipeline: Pipeline): Map<string, Cell> {
   const cells = new Map<string, Cell>();
   const widths: number[] = [];
-  for (const { name } of pipeline.modules) {
-    const above = sourcesOf(pipeline, name).map((source) => cells.get(source)!.row);
-    const row = 1 + Math.max(-1, ...above);
+  const place = (name: string, row: number) => {
     const column = widths[row] ?? 0;
     widths[row] = column + 1;
     cells.set(name, { column, row });
+  };
+  const isSettings = (name: string) => !!pipeline.typeOf(name).isSettings;
+  const users = new Map<string, string[]>();
+  for (const { name } of pipeline.modules) {
+    if (isSettings(name)) continue;
+    const sources = sourcesOf(pipeline, name);
+    for (const source of sources.filter(isSettings)) users.set(source, [...(users.get(source) ?? []), name]);
+    // Below every source. There is always a row for settings above their views.
+    place(name, 1 + Math.max(-1, ...sources.map((source) => cells.get(source)?.row ?? 0)));
+  }
+  for (const { name } of pipeline.modules.filter(({ name }) => isSettings(name))) {
+    const rows = (users.get(name) ?? []).map((user) => cells.get(user)!.row);
+    place(name, rows.length ? Math.min(...rows) - 1 : 0);
   }
   const widest = Math.max(...widths);
   for (const cell of cells.values()) cell.column += (widest - widths[cell.row]) / 2;

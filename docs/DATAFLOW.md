@@ -101,6 +101,36 @@ could run the same pipelines in small steps and show partial results, as
 [ProgressiVis](https://github.com/progressivis/progressivis) does. Its modules would have to be able
 to compute partial results.
 
+## Settings that views share
+
+Several maps can show the same area, and a legend the colors of its map. Put what they share in a settings
+module, and connect it to each of them:
+
+```js
+const area = createSettings('area');
+const map = {
+  name: 'map',
+  version: 1,
+  inputs: { grid: { type: grid }, area: { type: area.outputs.settings } },
+  outputs: {},
+  resolve: (parameters) => parameters,
+  run: () => ({ outputs: {} }),
+};
+
+const maps = pipeline
+  .add('area', area, { x: 0, y: 0, zoom: 1 })
+  .add('left', map)
+  .add('right', map, { title: 'After' })
+  .connect('area.settings', 'left.area')
+  .connect('area.settings', 'right.area');
+
+maps.parametersOf('right'); // { x: 0, y: 0, zoom: 1, title: 'After' }
+```
+
+`parametersOf` joins the shared settings with the module's own parameters, and its own ones win. Settings
+count as a view: they never run, changing them makes no new version, and only views can be connected to them.
+The pipeline has them at once, without asking the engine.
+
 ## Limiting memory
 
 An engine keeps every result unless it has a limit:

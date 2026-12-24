@@ -52,6 +52,11 @@ export class Pipeline {
   readonly modules: readonly Module[];
   readonly connections: readonly Connection[];
   private known: ReadonlyMap<string, ContentId> | undefined;
+  /** Pipelines can have hundreds of modules, so nothing should search for them. */
+  private readonly byName: ReadonlyMap<string, Module>;
+  private readonly typesById: ReadonlyMap<string, ModuleType>;
+  /** The inputs of each module, by port. */
+  private readonly sources = new Map<string, Record<string, Port>>();
 
   /**
    * @param types - Every module type that the pipeline can use.
@@ -62,24 +67,34 @@ export class Pipeline {
     this.types = types;
     // This also drops parameters that are undefined.
     const { modules, connections }: PipelineDescription = JSON.parse(JSON.stringify(description));
-    if (new Set(modules.map(({ name }) => name)).size !== modules.length) throw Error('Two modules have the same name');
-    this.modules = modules;
+    this.byName = new Map(modules.map((module) => [module.name, module]));
+    if (this.byName.size !== modules.length) throw Error('Two modules have the same name');
+    this.typesById = new Map(types.map((type) => [typeId(type), type]));
     this.connections = connections;
-    connections.forEach((connection, i) => this.assertConnection(connection, connections.slice(0, i)));
+    for (const connection of connections) this.addConnection(connection);
     this.modules = sortModules(modules, connections);
   }
 
   find(name: string): Module | undefined {
-    return this.modules.find((module) => module.name === name);
+    return this.byName.get(name);
   }
 
   /** The type of a module. */
   typeOf(name: string): ModuleType {
     const module = this.find(name);
     if (!module) throw Error(`There is no module "${name}"`);
-    const type = this.types.find((candidate) => typeId(candidate) === module.type);
+    const type = this.typesById.get(module.type);
     if (!type) throw Error(`Unknown module type ${module.type}`);
     return type;
+  }
+
+  /** The parameters of a module, together with the settings that it shares with others. Its own ones win. */
+  parametersOf(name: string): object {
+    this.typeOf(name);
+    const shared = Object.values(this.sourcesOf(name))
+      .filter(({ module }) => this.typeOf(module).isSettings)
+      .map(({ module }) => this.find(module)!.parameters);
+    return Object.assign({}, ...shared, this.find(name)!.parameters);
   }
 
   add(name: string, type: ModuleType, parameters: object = {}): Pipeline {
@@ -113,13 +128,12 @@ export class Pipeline {
 
   /** Where an input comes from. */
   sourceOf(module: string, port: string): Port | undefined {
-    return this.connections.find(({ to }) => isSamePort(to, { module, port }))?.from;
+    return this.sources.get(module)?.[port];
   }
 
   /** The inputs of a module, by port. Those without a connection are left out. */
   sourcesOf(module: string): Record<string, Port> {
-    const incoming = this.connections.filter(({ to }) => to.module === module);
-    return Object.fromEntries(incoming.map(({ from, to }) => [to.port, from]));
+    return { ...this.sources.get(module) };
   }
 
   /** A module and everything that it depends on, in the order in which they run. */
@@ -159,14 +173,12 @@ export class Pipeline {
 
   /** What changed since another pipeline. Connections count as a part of the module they enter. */
   changesFrom(before: Pipeline): PipelineChange {
-    const describe = (pipeline: Pipeline, { name, type, parameters }: Module) =>
-      contentId({ type, parameters, inputs: pipeline.sourcesOf(name) });
     return {
       added: this.modules.filter(({ name }) => !before.find(name)).map(({ name }) => name),
       changed: this.modules
         .filter((module) => {
           const old = before.find(module.name);
-          return old && describe(this, module) !== describe(before, old);
+          return old && !isSameModule([module, this.sourcesOf(module.name)], [old, before.sourcesOf(old.name)]);
         })
         .map(({ name }) => name),
       removed: before.modules.filter(({ name }) => !this.find(name)).map(({ name }) => name),
@@ -189,14 +201,20 @@ export class Pipeline {
     return new Pipeline(this.types, { ...this.toJSON(), ...change });
   }
 
-  private assertConnection({ from, to }: Connection, earlier: readonly Connection[]): void {
-    const output = this.typeOf(from.module).outputs[from.port];
-    const input = this.typeOf(to.module).inputs[to.port];
+  private addConnection({ from, to }: Connection): void {
+    const source = this.typeOf(from.module);
+    const target = this.typeOf(to.module);
+    const output = source.outputs[from.port];
+    const input = target.inputs[to.port];
     if (!output) throw Error(`"${from.module}" has no output "${from.port}"`);
     if (!input) throw Error(`"${to.module}" has no input "${to.port}"`);
     if (output.name !== input.type.name)
       throw Error(`"${to.module}.${to.port}" takes ${input.type.name}, not ${output.name}`);
-    if (earlier.some((other) => isSamePort(other.to, to))) throw Error(`"${to.module}.${to.port}" has two connections`);
+    if (source.isSettings && !isView(target)) throw Error(`"${from.module}" has settings, which only views can use`);
+    const sources = this.sources.get(to.module) ?? {};
+    if (Object.hasOwn(sources, to.port)) throw Error(`"${to.module}.${to.port}" has two connections`);
+    sources[to.port] = from;
+    this.sources.set(to.module, sources);
   }
 }
 
@@ -205,10 +223,19 @@ function parsePort(text: string): Port {
   return { module: text.slice(0, dot), port: text.slice(dot + 1) };
 }
 
+type ConnectedModule = [Module, inputs: Record<string, Port>];
+
+/** Equal text is quick to find, and most modules do not change. Otherwise the order of the keys can differ. */
+const isSameModule = (a: ConnectedModule, b: ConnectedModule) =>
+  JSON.stringify(a) === JSON.stringify(b) || contentId(a) === contentId(b);
+
 const isSamePort = (a: Port, b: Port) => a.module === b.module && a.port === b.port;
 
 /** Put producers first, and otherwise keep the order. */
 function sortModules(modules: readonly Module[], connections: readonly Connection[]): Module[] {
+  const places = new Map(modules.map(({ name }, i) => [name, i]));
+  // Every change starts from a sorted pipeline, so there is rarely something to do.
+  if (connections.every(({ from, to }) => places.get(from.module)! < places.get(to.module)!)) return [...modules];
   const sorted: Module[] = [];
   const pending = [...modules];
   while (pending.length) {

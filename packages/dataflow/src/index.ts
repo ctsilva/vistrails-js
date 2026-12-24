@@ -26,5 +26,6 @@ export {
 export { lineage, statusOf, stepOf, type DataRef, type Status, type Step, type Steps } from './provenance.ts';
 export { NO_ELEMENT, type ElementMap, type Relation } from './relation.ts';
 export { Session, type Versioned } from './session.ts';
+export { createSettings } from './settings.ts';
 export { follow, trace, type Descendants, type Origin } from './trace.ts';
 export { verify, type Verdict } from './verify.ts';

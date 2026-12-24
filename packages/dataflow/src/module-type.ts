@@ -31,6 +31,8 @@ export interface ModuleType<Inputs = any, Outputs = any, Parameters = any> {
   inputs: { [Port in keyof Inputs]: InputPort };
   /** A module without outputs is a view. The app draws its inputs, and an engine ignores it. */
   outputs: { [Port in keyof Outputs]: DataType<Outputs[Port]> };
+  /** It only passes its parameters on, for views to share. Use `createSettings` to make one. */
+  isSettings?: boolean;
   /** Set this if people should decide when it runs. Its results are also worth caching. */
   isSlow?: boolean;
   /** Set to false if equal inputs and parameters can give different outputs. */
@@ -58,4 +60,6 @@ export function typeId({ name, version }: Pick<ModuleType, 'name' | 'version'>):
   return `${name}/${version}`;
 }
 
-export const isView = ({ outputs }: ModuleType) => !Object.keys(outputs).length;
+/** Whether a module only matters for how things look: it has no outputs, or it has settings for others. An engine never
+ * runs it, and changing it makes no new version. */
+export const isView = ({ outputs, isSettings = false }: ModuleType) => isSettings || !Object.keys(outputs).length;

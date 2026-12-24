@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { contentId, describe, Pipeline } from '@faceta/dataflow';
+import { contentId, createSettings, describe, Engine, Pipeline, statusOf } from '@faceta/dataflow';
 import { sha256 } from '../packages/dataflow/src/sha256.ts';
 import { birdModules, birdsPerHabitat, chart, filter, join, readTable, sum } from '../examples/birds.mjs';
 
@@ -92,4 +92,52 @@ test('a view changes nothing that is computed', () => {
   assert.ok(red.computesLike(birdsPerHabitat));
   assert.ok(red.add('other', chart).computesLike(red));
   assert.ok(!red.configure('season', { column: 'week' }).computesLike(red));
+});
+
+const window = createSettings('window');
+const colors = createSettings('colors');
+const map = {
+  ...chart,
+  name: 'map',
+  inputs: { ...chart.inputs, area: { type: window.outputs.settings }, colors: { type: colors.outputs.settings } },
+};
+const mapModules = [...birdModules, window, colors, map];
+const twoMaps = new Pipeline(mapModules, birdsPerHabitat.toJSON())
+  .add('window', window, { x: 1, y: 2 })
+  .add('colors', colors, { name: 'heat' })
+  .add('map1', map)
+  .add('map2', map, { y: 5, title: 'B' })
+  .connect('count.bars', 'map1.bars')
+  .connect('count.bars', 'map2.bars')
+  .connect('window.settings', 'map1.area')
+  .connect('window.settings', 'map2.area')
+  .connect('colors.settings', 'map1.colors')
+  .connect('colors.settings', 'map2.colors');
+
+test('views share settings, and their own ones win', () => {
+  assert.deepEqual(twoMaps.parametersOf('map1'), { x: 1, y: 2, name: 'heat' });
+  assert.deepEqual(twoMaps.parametersOf('map2'), { x: 1, y: 5, name: 'heat', title: 'B' });
+  assert.deepEqual(twoMaps.find('map1').parameters, {});
+  const moved = twoMaps.configure('window', { x: 3, y: 4 });
+  assert.deepEqual(moved.parametersOf('map1'), { x: 3, y: 4, name: 'heat' });
+  assert.deepEqual(moved.changesFrom(twoMaps), { added: [], changed: ['window'], removed: [] });
+  assert.ok(moved.computesLike(twoMaps));
+});
+
+test('settings never run, and only views can use them', async () => {
+  const engine = new Engine(mapModules);
+  assert.equal(statusOf(twoMaps, engine.steps).get('window'), 'done');
+  assert.equal(statusOf(twoMaps, engine.steps).get('map1'), 'outdated');
+  await engine.run(twoMaps);
+  assert.ok([...statusOf(twoMaps, engine.steps).values()].every((status) => status === 'done'));
+  assert.ok([...engine.steps.values()].every(({ type }) => type.startsWith('table.')));
+  assert.throws(() => twoMaps.connect('colors.settings', 'map1.area'), /takes window, not colors/);
+  const wrong = { ...sum, name: 'wrong', inputs: { area: { type: window.outputs.settings } } };
+  const pipeline = new Pipeline([window, wrong]).add('window', window).add('wrong', wrong);
+  assert.throws(() => pipeline.connect('window.settings', 'wrong.area'), /only views/);
+});
+
+test('the order of parameters does not matter', () => {
+  const other = twoMaps.configure('window', { y: 2, x: 1 });
+  assert.deepEqual(other.changesFrom(twoMaps).changed, []);
 });

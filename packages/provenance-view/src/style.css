@@ -116,6 +116,10 @@
   stroke: var(--edge-strong);
   stroke-width: 1.7;
 }
+.pv-modules .pv-settings {
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
 .pv-diagram svg {
   filter: drop-shadow(0 0 2px white);
 }
