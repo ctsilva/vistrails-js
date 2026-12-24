@@ -106,6 +106,7 @@ Also:
 
 - [File format](docs/FILE-FORMAT.md): what `app.save()` writes
 - [Guide](docs/GUIDE.md): the concepts, with an example that runs
+- [User's guide](docs/USERS-GUIDE.md): for people who use an app, without programming
 - [Cookbook](docs/COOKBOOK.md): why didn't my module run, and other questions
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel

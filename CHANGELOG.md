@@ -29,5 +29,6 @@ The packages have no releases yet, so everything is in one list, with the newest
   to 102 lines.
 - **Tutorials** with cells that can be edited and run: the first app, an app that exists, shapes, modules, maps, and
   the JavaScript that they use.
+- **A user's guide** for people who use an app: [docs/USERS-GUIDE.md](docs/USERS-GUIDE.md).
 - **Projects to copy**: `starter`, and `projects` with an app before and after it got provenance.
 - **A repository of its own.** The code started in Faceta.

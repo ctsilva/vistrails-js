@@ -115,7 +115,7 @@ test('everything that the documentation links to is there', () => {
   const files = [
     'README.md',
     'CHANGELOG.md',
-    ...['GUIDE', 'COOKBOOK', 'FILE-FORMAT', 'ROADMAP'].map((name) => `docs/${name}.md`),
+    ...['GUIDE', 'USERS-GUIDE', 'COOKBOOK', 'FILE-FORMAT', 'ROADMAP'].map((name) => `docs/${name}.md`),
   ];
   const textOf = (file) => read(file).replace(/```.*?```/gs, '');
   const anchorOf = (heading) =>
@@ -129,7 +129,7 @@ test('everything that the documentation links to is there', () => {
       : [...textOf(file).matchAll(/^#+ (.*)$/gm)].map(([, heading]) => anchorOf(heading));
   let count = 0;
   for (const file of files)
-    for (const [, link] of textOf(file).matchAll(/\]\(([^)]+)\)/g)) {
+    for (const [, link] of textOf(file).matchAll(/(?:\]\(|<img src=")([^)"]+)[)"]/g)) {
       if (/^https?:/.test(link)) continue;
       const [path, anchor] = link.split('#');
       const target = path ? new URL(path, `file:///${file}`).pathname.slice(1) : file;

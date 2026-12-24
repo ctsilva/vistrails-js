@@ -4,6 +4,8 @@
 and it works on any kind of data. `@vistrails/runner` runs it in a Web Worker, and `@vistrails/provenance-view`
 shows it.
 
+This is for people who make apps or modules. For those who use an app, there is a [user's guide](USERS-GUIDE.md).
+
 ## Four parts
 
 | Question | Here |

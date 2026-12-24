@@ -9,7 +9,6 @@ What is done is in the [changelog](../CHANGELOG.md).
 
 1. **Running a module once for each item of a list.**
 2. **Comparing two versions**, and exploring parameters in a grid of results.
-3. **A user's guide**, for people who use an app, build one, or write packages.
 
 Faceta and birdvis-js still have file formats of their own, and could use the common one.
 

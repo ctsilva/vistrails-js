@@ -7,6 +7,7 @@ const NAMES =
     ? process.argv.slice(2)
     : [
         'birds',
+        'users-guide',
         'tutorial',
         'existing-app',
         'app',
@@ -19,6 +20,8 @@ const NAMES =
         'javascript',
       ];
 const TIMEOUT_MS = 10_000;
+/** Pictures for the documentation are sharper. */
+const deviceScaleFactor = process.env.PICTURES ? 2 : 1;
 
 const server = await createServer({ server: { port: 0 }, logLevel: 'error' });
 await server.listen();
@@ -27,7 +30,7 @@ const [address] = server.resolvedUrls.local;
 const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-angle=swiftshader'] });
 
 async function runTest(name) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 }, deviceScaleFactor });
   page.setDefaultTimeout(TIMEOUT_MS);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
