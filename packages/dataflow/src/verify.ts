@@ -20,7 +20,7 @@ export type Verdict = 'verified' | 'close' | 'recorded' | 'different' | 'unverif
 
 /** Repeat every module of a pipeline without a cache, and compare the results with the record. */
 export async function verify(engine: Engine, pipeline: Pipeline): Promise<Map<string, Verdict>> {
-  const fresh = new Engine(engine.types);
+  const fresh = new Engine(engine.types, { maxBytes: engine.maxBytes });
   const verdicts = new Map<string, Verdict>();
   for (const { name } of pipeline.modules) {
     if (isView(pipeline.typeOf(name))) continue;

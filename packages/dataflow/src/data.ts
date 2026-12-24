@@ -20,6 +20,9 @@ export interface DataType<T> {
   /** The part of a value that is small and worth keeping in the record, as JSON data. An app can
    * show it without the value. */
   summary?(value: T): unknown;
+  /** About how much memory a value takes. Without this, only the typed arrays in its parts count. Define it if a
+   * value holds more than its parts say. */
+  bytes?(value: T): number;
 }
 
 /** What a record keeps about a value. The value itself is stored elsewhere, if at all. */
@@ -42,6 +45,13 @@ export async function describe<T>(type: DataType<T>, value: T): Promise<Datum> {
   const content = Object.fromEntries(await Promise.all(parts));
   const datum = { type: type.name, id: contentId({ type: type.name, content }), elements: type.elements(value) };
   return type.summary ? { ...datum, summary: type.summary(value) } : datum;
+}
+
+/** About how much memory a value takes, in bytes. */
+export function sizeOf<T>(type: DataType<T>, value: T): number {
+  if (type.bytes) return type.bytes(value);
+  const arrays = Object.values(type.parts(value)).filter(isTypedArray);
+  return arrays.reduce((sum, { byteLength }) => sum + byteLength, 0);
 }
 
 function digestOnce(array: ArrayBufferView): Promise<string> {

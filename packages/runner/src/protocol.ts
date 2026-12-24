@@ -1,0 +1,44 @@
+/**
+ * @module Protocol
+ * What a page can ask its worker.
+ *
+ * Every app needs to run pipelines, get values and check results. It defines `open`, and can add requests of its own,
+ * as an interface with one function per request.
+ */
+import type { DataRef, PipelineDescription, Step, Verdict } from '@faceta/dataflow';
+
+/** What an app has to define. */
+export interface AppRequests {
+  /** Start over, for example with other files. */
+  open(request: any): unknown;
+}
+
+/** What `serve` answers by itself. The client has a method for each. */
+export interface EngineRequests {
+  /** Run what has not run yet. Each step is sent as soon as it is done. */
+  run(request: { pipeline: PipelineDescription }): void;
+  /** What a step made. It is computed again if necessary. */
+  value(request: { ref: DataRef }): unknown;
+  /** Compute a pipeline again without the cache, and compare it with the record. */
+  verify(request: { pipeline: PipelineDescription }): [module: string, verdict: Verdict][];
+}
+
+type Call<App, Type extends keyof App> = Extract<App[Type], (request: any) => unknown>;
+export type Request<App, Type extends keyof App> = Parameters<Call<App, Type>>[0];
+export type Reply<App, Type extends keyof App> = Awaited<ReturnType<Call<App, Type>>>;
+
+/** The requests that an app adds. */
+export type OwnRequest<App> = Exclude<keyof App, 'open' | keyof EngineRequests>;
+
+export interface RequestMessage {
+  id: number;
+  type: string;
+  request: unknown;
+  /** Only with `open`. */
+  steps?: Step[];
+}
+
+/** News about a request, or its end. */
+export type ReplyMessage = { id: number } & (
+  { progress: { module: string; value: unknown } } | { step: Step } | { error: string } | { reply: unknown }
+);

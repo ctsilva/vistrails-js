@@ -7,6 +7,9 @@
  * makes it a draft. Once the app has run the draft, it calls `propose`, which shows it as a
  * preview: a version that the user can still accept or reject.
  *
+ * Something that follows the pointer, such as a slider, changes the pipeline many times before the
+ * user lets go. `adjust` shows each of these changes, and only `commit` makes an edit of the last.
+ *
  * The session holds a whole document, such as the contents of a project file, and only knows that
  * a history is part of it. The design follows the session of the VisTrails SDK.
  */
@@ -25,6 +28,8 @@ export class Session<Document extends Versioned> {
   /** The accepted document with one more version, or null when there is no preview. */
   private proposal: Document | null = null;
   private draft: Pipeline | null = null;
+  /** What the user is trying out, for example during a drag. */
+  private trial: Pipeline | null = null;
   /** The child that the user last came from, at each version. Undo always goes to the parent,
    * but redo has to choose. */
   private readonly nextVersions = new Map<number, number>();
@@ -49,9 +54,19 @@ export class Session<Document extends Versioned> {
     return versions[current];
   }
 
-  /** What the user is working on. */
+  /** What the user is working on, including an adjustment. This is the one to show. */
   get pipeline(): Pipeline {
+    return this.trial ?? this.settled;
+  }
+
+  /** The pipeline without the adjustment that is going on. */
+  get settled(): Pipeline {
     return this.draft ?? this.pipelineOf(this.current);
+  }
+
+  /** Whether the user is trying out a change, which `commit` keeps and `revert` drops. */
+  get isAdjusting(): boolean {
+    return this.trial !== null;
   }
 
   /** Whether the pipeline was changed and has not run yet. */
@@ -66,13 +81,17 @@ export class Session<Document extends Versioned> {
 
   /** The version that undo goes to, or null. */
   get undoTarget(): number | null {
-    return this.isPreview || this.isDraft ? null : this.current.parent;
+    return this.isUnfinished ? null : this.current.parent;
   }
 
   /** The version that redo goes to, or null. */
   get redoTarget(): number | null {
-    const next = this.isPreview || this.isDraft ? undefined : this.nextVersions.get(this.current.id);
+    const next = this.isUnfinished ? undefined : this.nextVersions.get(this.current.id);
     return next === undefined || this.document.history.versions[next].isHidden ? null : next;
+  }
+
+  private get isUnfinished(): boolean {
+    return this.isPreview || this.isDraft || this.isAdjusting;
   }
 
   pipelineOf({ pipeline: description }: Version): Pipeline {
@@ -93,6 +112,7 @@ export class Session<Document extends Versioned> {
   select(id: number): void {
     if (this.isPreview) throw Error('Accept or reject the preview first');
     this.draft = null;
+    this.trial = null;
     this.accepted = withHistory(this.accepted, (history) => history.select(id));
     this.rememberPath();
     this.notify();
@@ -106,12 +126,32 @@ export class Session<Document extends Versioned> {
     if (this.redoTarget !== null) this.select(this.redoTarget);
   }
 
-  /** Change the pipeline. If only views change, the version is shown another way, and there is
+  /** Show a change without keeping it yet. Another one takes its place. */
+  adjust(pipeline: Pipeline): void {
+    this.trial = pipeline;
+    this.notify();
+  }
+
+  /** Keep the adjustment, as an edit. */
+  commit(): void {
+    if (this.trial) this.edit(this.trial);
+  }
+
+  /** Drop the adjustment. */
+  revert(): void {
+    if (!this.trial) return;
+    this.trial = null;
+    this.notify();
+  }
+
+  /** Change the pipeline, in place of any adjustment. If only views change, the version is shown another way, and there is
    * nothing to run or accept. */
   edit(pipeline: Pipeline): void {
     const { id } = this.current;
-    if (!this.draft && !Object.values(pipeline.changesFrom(this.pipeline)).flat().length) return;
-    if (!this.draft && pipeline.computesLike(this.pipeline)) {
+    const { settled } = this;
+    if (!this.draft && !Object.values(pipeline.changesFrom(settled)).flat().length) return this.revert();
+    this.trial = null;
+    if (!this.draft && pipeline.computesLike(settled)) {
       const change = (document: Document) => withHistory(document, (history) => history.arrange(id, pipeline.toJSON()));
       if (this.proposal) this.proposal = change(this.proposal);
       else this.accepted = change(this.accepted);
@@ -142,7 +182,8 @@ export class Session<Document extends Versioned> {
 
   /** Forget the draft or the preview, and return to the selected version. */
   reject(): void {
-    if (!this.proposal && !this.draft) return;
+    if (!this.proposal && !this.draft) return this.revert();
+    this.trial = null;
     this.proposal = null;
     this.draft = null;
     this.notify();
@@ -166,6 +207,7 @@ export class Session<Document extends Versioned> {
   hide(id: number): void {
     if (this.isPreview) throw Error('Accept or reject the preview first');
     this.draft = null;
+    this.trial = null;
     this.changeVersion(id, (history) => history.hide(id));
   }
 

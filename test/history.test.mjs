@@ -141,3 +141,45 @@ test('a session remembers where redo goes', () => {
   session.redo();
   assert.equal(session.current.id, 0);
 });
+
+test('an adjustment is shown, and then kept or dropped', () => {
+  const session = newSession();
+  const min = () => session.pipeline.find('season').parameters.min;
+  const { document } = session;
+  let changes = 0;
+  session.subscribe(() => changes++);
+  session.adjust(weeks(25));
+  session.adjust(weeks(26));
+  assert.deepEqual([min(), changes], [26, 2]);
+  assert.deepEqual([session.isAdjusting, session.isDraft, session.undoTarget], [true, false, null]);
+  assert.equal(session.settled.find('season').parameters.min, undefined);
+  assert.equal(session.document, document);
+  session.revert();
+  assert.deepEqual([session.isAdjusting, min()], [false, undefined]);
+
+  session.adjust(weeks(27));
+  // Notes and pictures can arrive meanwhile.
+  session.annotate(0, 'Why');
+  assert.equal(min(), 27);
+  session.commit();
+  assert.deepEqual([session.isAdjusting, session.isDraft, min()], [false, true, 27]);
+  session.commit();
+  session.adjust(weeks(28));
+  session.propose('Summer');
+  assert.deepEqual([session.isPreview, session.isAdjusting, min()], [true, true, 28]);
+  session.reject();
+  assert.deepEqual([session.isPreview, session.isAdjusting, min()], [false, false, undefined]);
+});
+
+test('an adjustment that ends where it started changes nothing', () => {
+  const session = newSession();
+  const { document } = session;
+  session.adjust(weeks(25));
+  session.adjust(birdsPerHabitat);
+  session.commit();
+  assert.deepEqual([session.isAdjusting, session.isDraft], [false, false]);
+  assert.equal(session.document, document);
+  session.adjust(weeks(25));
+  session.select(1);
+  assert.equal(session.pipeline.find('season').parameters.min, 22);
+});

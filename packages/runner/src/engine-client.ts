@@ -1,0 +1,157 @@
+/**
+ * @module EngineClient
+ * The page's side: the engine in the worker, as promises.
+ *
+ * The page keeps the record of every step, which is enough to show versions and the state of a pipeline. The data
+ * stays in the worker until the page asks for it.
+ */
+import type { ContentId, DataRef, Pipeline, Step, Verdict } from '@faceta/dataflow';
+import type { AppRequests, OwnRequest, Reply, ReplyMessage, Request, RequestMessage } from './protocol.ts';
+
+/** The page stopped the request. This is not a failure. */
+export class Cancelled extends Error {
+  constructor() {
+    super('Cancelled');
+  }
+}
+
+export interface ClientOptions {
+  /** A module ran. Its step is already in the record. */
+  finished?(step: Step): void;
+  /** Receives what a running module reports. */
+  progress?(module: string, value: unknown): void;
+  /** How many values to keep on the page. */
+  maxValues?: number;
+}
+
+interface Pending {
+  resolve(reply: any): void;
+  reject(error: Error): void;
+}
+
+const MAX_VALUES = 1000;
+
+export class EngineClient<App extends AppRequests> {
+  private readonly record = new Map<ContentId, Step>();
+  private readonly startWorker: () => Worker;
+  private readonly options: ClientOptions;
+  private worker: Worker | undefined;
+  private readonly pending = new Map<number, Pending>();
+  private count = 0;
+  /** Values that were asked for. The one that was used last is at the end. */
+  private readonly values = new Map<string, Promise<unknown>>();
+  private running: Promise<unknown> | undefined;
+  /** Identifies the last call of `run`, because only that one matters. */
+  private latest: object | undefined;
+
+  /** @param startWorker - Creates the worker. Bundlers need to see `new Worker(new URL(…))` in the app. */
+  constructor(startWorker: () => Worker, options: ClientOptions = {}) {
+    this.startWorker = startWorker;
+    this.options = options;
+  }
+
+  /** Everything that ran, by signature. It is always the same map. */
+  get steps(): ReadonlyMap<ContentId, Step> {
+    return this.record;
+  }
+
+  /** Start over.
+   * @param steps - What already ran. This becomes the whole record. */
+  open(request: Request<App, 'open'>, steps: Iterable<Step> = []): Promise<Reply<App, 'open'>> {
+    const known = [...steps];
+    this.record.clear();
+    for (const step of known) this.record.set(step.signature, step);
+    return this.send('open', request, known);
+  }
+
+  /** Send one of the app's own requests.
+   * @throws {Cancelled} If the worker is stopped first. */
+  ask<Type extends OwnRequest<App>>(type: Type, request: Request<App, Type>): Promise<Reply<App, Type>> {
+    return this.send(String(type), request);
+  }
+
+  /**
+   * Run a pipeline after the one that is running. If others are asked for meanwhile, only the last one runs, so this
+   * can be called for every movement of the pointer.
+   *
+   * @returns Whether it ran. If not, a later call took its place.
+   */
+  async run(pipeline: Pipeline): Promise<boolean> {
+    const turn = {};
+    this.latest = turn;
+    while (this.running) {
+      const { worker } = this;
+      // Whoever asked for that one hears about its problems.
+      await this.running.catch(() => {});
+      if (worker !== this.worker) throw new Cancelled();
+      if (this.latest !== turn) return false;
+    }
+    const running = this.send('run', { pipeline: pipeline.toJSON() });
+    this.running = running;
+    try {
+      await running;
+      return true;
+    } finally {
+      if (this.running === running) this.running = undefined;
+    }
+  }
+
+  /** What a step made. */
+  value(ref: DataRef): Promise<unknown> {
+    const key = `${ref.step} ${ref.output}`;
+    const value = this.values.get(key) ?? this.send('value', { ref });
+    this.values.delete(key);
+    this.values.set(key, value);
+    value.catch(() => {
+      if (this.values.get(key) === value) this.values.delete(key);
+    });
+    const { maxValues = MAX_VALUES } = this.options;
+    if (this.values.size > maxValues) this.values.delete(this.values.keys().next().value!);
+    return value;
+  }
+
+  /** Compute a pipeline again, and compare it with the record. */
+  async verify(pipeline: Pipeline): Promise<Map<string, Verdict>> {
+    return new Map(await this.send('verify', { pipeline: pipeline.toJSON() }));
+  }
+
+  /** Stop everything. The next request starts a new worker, which has to be opened first. The record stays. */
+  stop(): void {
+    this.worker?.terminate();
+    this.worker = undefined;
+    this.running = undefined;
+    this.failAll(new Cancelled());
+  }
+
+  private send(type: string, request: unknown, steps?: Step[]): Promise<any> {
+    this.worker ??= this.start();
+    const message: RequestMessage = { id: ++this.count, type, request, steps };
+    this.worker.postMessage(message);
+    return new Promise((resolve, reject) => this.pending.set(message.id, { resolve, reject }));
+  }
+
+  private start(): Worker {
+    const worker = this.startWorker();
+    worker.onerror = (event) => this.failAll(Error(event.message || 'The worker could not start'));
+    worker.onmessage = ({ data }: MessageEvent<ReplyMessage>) => this.receive(data);
+    return worker;
+  }
+
+  private receive(message: ReplyMessage): void {
+    if ('progress' in message) return this.options.progress?.(message.progress.module, message.progress.value);
+    if ('step' in message) {
+      this.record.set(message.step.signature, message.step);
+      return this.options.finished?.(message.step);
+    }
+    const request = this.pending.get(message.id);
+    this.pending.delete(message.id);
+    if ('error' in message) request?.reject(Error(message.error));
+    else request?.resolve(message.reply);
+  }
+
+  private failAll(error: Error): void {
+    const requests = [...this.pending.values()];
+    this.pending.clear();
+    for (const { reject } of requests) reject(error);
+  }
+}

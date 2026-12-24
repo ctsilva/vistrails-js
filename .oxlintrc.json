@@ -17,7 +17,7 @@
   "overrides": [
     {
       "files": [
-        "packages/{core,math,spatial,io,geometry,registration,reconstruction,project,dataflow,modules,provenance-view}/src/**/*.ts"
+        "packages/{core,math,spatial,io,geometry,registration,reconstruction,project,dataflow,modules,runner,provenance-view}/src/**/*.ts"
       ],
       "rules": {
         "no-nested-ternary": "error",

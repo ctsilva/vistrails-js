@@ -5,20 +5,27 @@
  * It always gets a whole pipeline, and runs only the modules whose signature it has not seen. So
  * a change repeats what follows it, and going back to an earlier version repeats nothing. This is
  * how the cached engine of VisTrails works.
+ *
+ * The record of what ran stays complete. The results themselves can be large, so with `maxBytes` the engine forgets
+ * some, and makes them again when something needs them.
  */
 import type { CachedStep, ResultCache } from './cache.ts';
 import type { ContentId } from './content-id.ts';
-import { describe, type DataType } from './data.ts';
+import { describe, sizeOf, type DataType } from './data.ts';
 import { isView, typeId, type ModuleType, type Result } from './module-type.ts';
 import type { Module, Pipeline } from './pipeline.ts';
 import type { DataRef, Step } from './provenance.ts';
 import { assertFits, type Relation } from './relation.ts';
+import { ResultStore } from './result-store.ts';
 
 export interface EngineOptions {
   /** Keeps results of slow modules beyond the life of the engine. */
   cache?: ResultCache;
   /** A saved record. Its data is made again when something needs it. */
   steps?: Iterable<Step>;
+  /** Memory for results. Without it, the engine keeps them all. A single larger result still fits, and arrays that
+   * several results share count in each of them. */
+  maxBytes?: number;
 }
 
 export interface RunOptions {
@@ -35,13 +42,19 @@ type Outputs = Record<string, unknown>;
 
 export class Engine {
   readonly types: readonly ModuleType[];
+  /** Memory for results. */
+  readonly maxBytes: number;
   private readonly cache?: ResultCache;
   private readonly record = new Map<ContentId, Step>();
-  private readonly results = new Map<ContentId, Result>();
+  private readonly results: ResultStore;
+  /** Results that are being made again, so that nothing makes them twice at once. */
+  private readonly loading = new Map<ContentId, Promise<Result>>();
 
-  constructor(types: readonly ModuleType[], { cache, steps = [] }: EngineOptions = {}) {
+  constructor(types: readonly ModuleType[], { cache, steps = [], maxBytes = Infinity }: EngineOptions = {}) {
     this.types = types;
     this.cache = cache;
+    this.maxBytes = maxBytes;
+    this.results = new ResultStore(maxBytes);
     for (const step of steps) this.record.set(step.signature, step);
   }
 
@@ -72,13 +85,20 @@ export class Engine {
   }
 
   /**
-   * The result of a step. A saved record has no data, so this can mean restoring or computing it.
+   * The result of a step. A saved record has no data, and results can be forgotten, so this can mean restoring or
+   * computing it.
    *
    * @throws If the result is not the recorded one.
    */
   async load(signature: ContentId): Promise<Result> {
     const kept = this.results.get(signature);
     if (kept) return kept;
+    const loading = this.loading.get(signature) ?? this.loadAgain(signature);
+    this.loading.set(signature, loading);
+    return loading.finally(() => this.loading.delete(signature));
+  }
+
+  private async loadAgain(signature: ContentId): Promise<Result> {
     const step = this.record.get(signature);
     if (!step) throw Error('This was not computed');
     const type = this.typeOf(step);
@@ -88,14 +108,23 @@ export class Engine {
       (await this.findCached(type, signature, inputs))?.result ??
       (await type.run(inputs, step.parameters));
     await assertRecorded(type, step, result);
-    this.results.set(signature, result);
+    this.store(step, result);
     return result;
   }
 
-  /** Put a result in the record, in place of any other with its signature. */
+  /** Put a result in the record, in place of any other with its signature. It is never forgotten, because running the
+   * module might not give the same. */
   adopt(step: Step, result: Result): void {
     this.record.set(step.signature, step);
-    this.results.set(step.signature, result);
+    this.store(step, result, true);
+  }
+
+  private store(step: Step, result: Result, isAdopted = false): void {
+    const type = this.typeOf(step);
+    const { isSlow } = type;
+    const isPinned = isAdopted || (type.isDeterministic === false && !type.restore);
+    const bytes = this.maxBytes === Infinity ? 0 : bytesOf(type, result);
+    this.results.set(step.signature, { result, bytes, isSlow, isPinned });
   }
 
   typeOf({ type }: Pick<Step, 'type'>): ModuleType {
@@ -117,7 +146,8 @@ export class Engine {
     const values = await this.loadInputs(inputs);
     const cached = await this.findCached(type, signature, values);
     if (cached) {
-      this.adopt(cached.step, cached.result);
+      this.record.set(signature, cached.step);
+      this.store(cached.step, cached.result);
       return cached.step;
     }
     const parameters: object = type.resolve(module.parameters, values);
@@ -125,7 +155,8 @@ export class Engine {
     const outputs = await describeOutputs(type, result.outputs);
     for (const relation of result.relations ?? []) this.assertRelation(relation, inputs, outputs);
     const step: Step = { signature, type: module.type, parameters, inputs, outputs };
-    this.adopt(step, result);
+    this.record.set(signature, step);
+    this.store(step, result);
     await this.keep(type, step, result);
     return step;
   }
@@ -179,6 +210,14 @@ function restored(type: ModuleType, { outputs, parameters }: Step, inputs: Outpu
   if (!type.restore) return undefined;
   const summaries = Object.fromEntries(Object.entries(outputs).map(([port, { summary }]) => [port, summary]));
   return type.restore(summaries, inputs, parameters);
+}
+
+function bytesOf(type: ModuleType, { outputs, relations = [] }: Result): number {
+  const data = Object.entries<DataType<unknown>>(type.outputs).map(([port, dataType]) =>
+    sizeOf(dataType, outputs[port]),
+  );
+  const maps = relations.flatMap(({ map }) => Object.values(map).filter((part) => ArrayBuffer.isView(part)));
+  return [...data, ...maps.map(({ byteLength }) => byteLength)].reduce((sum, bytes) => sum + bytes, 0);
 }
 
 async function describeOutputs(type: ModuleType, values: Outputs): Promise<Step['outputs']> {

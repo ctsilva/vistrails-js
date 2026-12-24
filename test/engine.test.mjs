@@ -267,3 +267,99 @@ test('verifying accepts rounding that a module allows, and takes over random res
   assert.deepEqual(await verdicts(), ['verified', 'recorded', 'different', 'unverified']);
   assert.equal(typeId(third), 'third/1');
 });
+
+/** A chain of modules that each make some bytes. Every run is noted. */
+function chain(changes = {}) {
+  const ran = [];
+  const bytes = { name: 'bytes', parts: (value) => ({ value }), elements: ({ length }) => ({ bytes: length }) };
+  const types = ['a', 'b', 'c', 'd'].map((name, i) => ({
+    name,
+    version: 1,
+    inputs: i ? { value: { type: bytes } } : {},
+    outputs: { value: bytes },
+    resolve: () => ({}),
+    async run({ value = new Uint8Array(100) }) {
+      ran.push(name);
+      await Promise.resolve();
+      return { outputs: { value: value.map((byte) => byte + 1) } };
+    },
+    ...changes[name],
+  }));
+  let pipeline = new Pipeline(types);
+  types.forEach((type, i) => {
+    pipeline = pipeline.add(type.name, type);
+    if (i) pipeline = pipeline.connect(`${types[i - 1].name}.value`, `${type.name}.value`);
+  });
+  const value = (engine, name) => engine.value({ step: pipeline.signatures.get(name), output: 'value' });
+  /** What has to run to get a value. */
+  const costOf = async (engine, name) => {
+    ran.length = 0;
+    await value(engine, name);
+    return ran.join('');
+  };
+  return { types, pipeline, ran, value, costOf };
+}
+
+test('an engine forgets old results, and makes them again', async () => {
+  const { types, pipeline, ran, value, costOf } = chain();
+  const engine = new Engine(types, { maxBytes: 250 });
+  await engine.run(pipeline);
+  assert.equal(ran.join(''), 'abcd');
+  // The record is complete, so nothing runs again by itself.
+  assert.ok([...statusOf(pipeline, engine.steps).values()].every((status) => status === 'done'));
+  assert.deepEqual(await run(engine, pipeline), []);
+  assert.equal(await costOf(engine, 'd'), '');
+  assert.equal(await costOf(engine, 'b'), 'ab');
+  assert.equal((await value(engine, 'b'))[0], 2);
+  // Using a result keeps it: after b, d is the older one.
+  assert.equal(await costOf(engine, 'c'), 'c');
+  assert.equal(await costOf(engine, 'b'), '');
+  assert.deepEqual([...(await verify(engine, pipeline)).values()], Array(4).fill('verified'));
+
+  const unlimited = new Engine(types);
+  await unlimited.run(pipeline);
+  assert.equal(await costOf(unlimited, 'a'), '');
+});
+
+test('several requests for a forgotten result make it once', async () => {
+  const { types, pipeline, ran, value } = chain();
+  // Even a single result is over this limit, and the latest still stays.
+  const engine = new Engine(types, { maxBytes: 1 });
+  await engine.run(pipeline);
+  ran.length = 0;
+  const [first, second] = await Promise.all([value(engine, 'c'), value(engine, 'c'), value(engine, 'b')]);
+  assert.equal(first, second);
+  assert.equal(ran.join(''), 'abc');
+});
+
+test('slow results are forgotten last, and random ones never', async () => {
+  const slow = chain({ a: { isSlow: true } });
+  const engine = new Engine(slow.types, { maxBytes: 250 });
+  await engine.run(slow.pipeline);
+  assert.equal(await slow.costOf(engine, 'a'), '');
+  assert.equal(await slow.costOf(engine, 'c'), 'bc');
+
+  const random = chain({ a: { isDeterministic: false }, b: { isDeterministic: false } });
+  const small = new Engine(random.types, { maxBytes: 1 });
+  await small.run(random.pipeline);
+  assert.equal(await random.costOf(small, 'a'), '');
+  assert.equal(await random.costOf(small, 'c'), 'c');
+});
+
+test('a data type can say how large its values are', async () => {
+  const large = { name: 'large', parts: () => ({ id: 1 }), elements: () => ({}), bytes: () => 200 };
+  const read = { ...start, name: 'read', outputs: { large, value: number }, run: () => ({ outputs: { value: 1 } }) };
+  const types = [read, start];
+  const pipeline = new Pipeline(types)
+    .add('a', read, { value: 1 })
+    .add('b', read, { value: 2 })
+    .add('c', start, { value: 3 });
+  let count = 0;
+  read.run = () => (count++, { outputs: { large: {}, value: 1 } });
+  const engine = new Engine(types, { maxBytes: 300 });
+  await engine.run(pipeline);
+  await engine.value({ step: pipeline.signatures.get('b'), output: 'value' });
+  assert.equal(count, 2);
+  await engine.value({ step: pipeline.signatures.get('a'), output: 'value' });
+  assert.equal(count, 3);
+});

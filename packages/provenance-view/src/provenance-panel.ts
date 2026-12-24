@@ -50,6 +50,8 @@ export class ProvenancePanel {
   private readonly actions: PanelActions;
   private session: Session<Versioned> | undefined;
   private stop: (() => void) | undefined;
+  /** What the panel shows of the session. */
+  private drawn: Pick<Session<Versioned>, 'document' | 'settled' | 'isPreview'> | undefined;
   private isLocked = false;
   private isRunning = false;
   private view: View = 'tree';
@@ -123,9 +125,16 @@ export class ProvenancePanel {
   show(session: Session<Versioned> | undefined): void {
     this.stop?.();
     this.session = session;
-    this.stop = session?.subscribe(() => this.draw());
+    this.stop = session?.subscribe(() => this.follow(session));
     this.query.value = '';
     this.draw();
+  }
+
+  /** Adjustments come many times per second and change nothing here. */
+  private follow({ document, settled, isPreview }: Session<Versioned>): void {
+    const { drawn } = this;
+    const isSame = document === drawn?.document && settled === drawn.settled && isPreview === drawn.isPreview;
+    if (!isSame) this.draw();
   }
 
   /** Ignore clicks on versions, for example during a computation. */
@@ -170,7 +179,8 @@ export class ProvenancePanel {
     const { session } = this;
     this.element.hidden = !session;
     if (!session) return;
-    const { isPreview, isDraft, current, document } = session;
+    const { isPreview, isDraft, current, document, settled } = session;
+    this.drawn = { document, settled, isPreview };
     const count = document.history.versions.length - (isPreview ? 1 : 0);
     this.toggle.textContent = 'Versions · ' + count;
     this.currentName.textContent = current.label;
@@ -199,7 +209,7 @@ export class ProvenancePanel {
     if (!showsDataflow) return this.drawVersions(session);
     this.hiddenLabel.hidden = true;
     this.canvas.classList.remove('pv-locked');
-    this.dataflow!.draw(session.pipeline, this.isLocked);
+    this.dataflow!.draw(session.settled, this.isLocked);
   }
 
   private drawVersions(session: Session<Versioned>): void {
