@@ -43,6 +43,8 @@ export class EngineClient<App extends AppRequests> {
   private running: Promise<unknown> | undefined;
   /** Identifies the last call of `run`, because only that one matters. */
   private latest: object | undefined;
+  /** Identifies what is open. */
+  private project = {};
 
   /** @param startWorker - Creates the worker. Bundlers need to see `new Worker(new URL(…))` in the app. */
   constructor(startWorker: () => Worker, options: ClientOptions = {}) {
@@ -55,10 +57,11 @@ export class EngineClient<App extends AppRequests> {
     return this.record;
   }
 
-  /** Start over.
+  /** Start over. Whoever still waits for something from before gets a `Cancelled`.
    * @param steps - What already ran. This becomes the whole record. */
   open(request: Request<App, 'open'>, steps: Iterable<Step> = []): Promise<Reply<App, 'open'>> {
     const known = [...steps];
+    this.forget();
     this.record.clear();
     for (const step of known) this.record.set(step.signature, step);
     return this.send('open', request, known);
@@ -80,10 +83,10 @@ export class EngineClient<App extends AppRequests> {
     const turn = {};
     this.latest = turn;
     while (this.running) {
-      const { worker } = this;
+      const { project } = this;
       // Whoever asked for that one hears about its problems.
       await this.running.catch(() => {});
-      if (worker !== this.worker) throw new Cancelled();
+      if (project !== this.project) throw new Cancelled();
       if (this.latest !== turn) return false;
     }
     const running = this.send('run', { pipeline: pipeline.expanded.runnable.toJSON() });
@@ -120,7 +123,14 @@ export class EngineClient<App extends AppRequests> {
   stop(): void {
     this.worker?.terminate();
     this.worker = undefined;
+    this.forget();
+  }
+
+  /** Drop all requests, and the values, because the same reference can mean other data in another project. */
+  private forget(): void {
+    this.project = {};
     this.running = undefined;
+    this.values.clear();
     this.failAll(new Cancelled());
   }
 
@@ -139,15 +149,17 @@ export class EngineClient<App extends AppRequests> {
   }
 
   private receive(message: ReplyMessage): void {
+    const request = this.pending.get(message.id);
+    // This is about something from before `open` or `stop`.
+    if (!request) return;
     if ('progress' in message) return this.options.progress?.(message.progress.module, message.progress.value);
     if ('step' in message) {
       this.record.set(message.step.signature, message.step);
       return this.options.finished?.(message.step);
     }
-    const request = this.pending.get(message.id);
     this.pending.delete(message.id);
-    if ('error' in message) request?.reject(message.failures ? new RunError(message.failures) : Error(message.error));
-    else request?.resolve(message.reply);
+    if ('error' in message) request.reject(message.failures ? new RunError(message.failures) : Error(message.error));
+    else request.resolve(message.reply);
   }
 
   private failAll(error: Error): void {

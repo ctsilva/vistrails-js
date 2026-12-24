@@ -174,6 +174,58 @@ test('stopping cancels everything, and the record stays', async () => {
   assert.equal(await client.run(pipelineOf(1)), true);
 });
 
+test('opening another project leaves nothing of the one before', async () => {
+  const workers = [];
+  const sent = [];
+  const news = [];
+  const client = new EngineClient(
+    () => {
+      const worker = { postMessage: (message) => sent.push(message), terminate() {} };
+      workers.push(worker);
+      return worker;
+    },
+    { finished: () => news.push('step'), progress: () => news.push('progress') },
+  );
+  const answer = ({ id }, message) => workers[0].onmessage({ data: { id, ...message } });
+  const open = (steps) => {
+    const opening = client.open({}, steps);
+    answer(sent.at(-1), { reply: undefined });
+    return opening;
+  };
+  const ref = { step: 'sha256:a', output: 'value' };
+  await open();
+  const first = client.value(ref);
+  answer(sent.at(-1), { reply: 1 });
+  assert.equal(await first, 1);
+
+  const pending = client.value({ ...ref, output: 'other' });
+  const runs = [client.run(new Pipeline([])), client.run(new Pipeline([]))];
+  const cancelled = [pending, ...runs].map((request) => assert.rejects(request, Cancelled));
+  const run = sent.at(-1);
+  await open();
+  await Promise.all(cancelled);
+  // The worker does not know yet that nobody waits for these.
+  answer(run, { step: { signature: 'sha256:old' } });
+  answer(run, { progress: { module: 'a', value: 1 } });
+  answer(run, { reply: undefined });
+  assert.deepEqual([client.steps.size, news], [0, []]);
+
+  const again = client.value(ref);
+  assert.equal(sent.at(-1).type, 'value');
+  answer(sent.at(-1), { reply: 2 });
+  assert.equal(await again, 2);
+  const next = client.run(new Pipeline([]));
+  answer(sent.at(-1), { step: { signature: 'sha256:new' } });
+  answer(sent.at(-1), { reply: undefined });
+  assert.equal(await next, true);
+  assert.deepEqual([[...client.steps.keys()], news], [['sha256:new'], ['step']]);
+
+  client.stop();
+  const count = sent.length;
+  client.value(ref).catch(() => {});
+  assert.equal(sent.length, count + 1, 'a new worker is asked again');
+});
+
 test('quick changes run at once and become a preview', async () => {
   const { runner, session, pipelineOf, ran, release } = await work('quick');
   const edits = [2, 3, 4].map((value) => runner.edit(pipelineOf(value)));
