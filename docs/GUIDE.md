@@ -28,6 +28,7 @@ one per change. What the user did is the difference between the pipelines of a v
   `table.sort`.
 - **A module** is a module type in a pipeline. It has a name of its own, which it keeps from version
   to version.
+- **A composite** is a module type that is made of other modules, see [below](#modules-made-of-modules).
 - **A view** is a module without outputs. The app draws its inputs. It never has to run, so changing
   one, such as a color, makes no new version.
 - **Data** is any value that never changes. Its `DataType` gives it a content ID, which is a hash,
@@ -168,6 +169,54 @@ come back. If you group the first and the last of three modules, `group` refuses
 connection would lead back into a group.
 
 `pipeline.modulesIn(name)` has the modules in a group, and `remove` and `portsOf` take the name of one as well.
+
+## Modules made of modules
+
+A group is one box in one pipeline. To use the same modules in many places, make a type of them:
+
+```js
+import { defineComposite, Pipeline } from '@vistrails/dataflow';
+
+const outline = defineComposite({
+  name: 'shapes.outline',
+  title: 'Outline',
+  pipeline: new Pipeline([edges, draw])
+    .add('edges', edges)
+    .add('draw', draw, { width: 2 })
+    .connect('edges.lines', 'draw.lines'),
+  inputs: { shape: 'edges.shape' },
+  outputs: { image: 'draw.image' },
+  parameters: { width: 'draw.width' },
+});
+```
+
+This is a **composite**, a module type like any other. It can be in a package, in the list of the editor, and in another
+composite. Its ports and parameters are those that you choose from the modules inside. One of them can lead to several
+places: `inputs: { shape: ['edges.shape', 'fill.shape'] }`. Everything else stays as it is in the definition. Inputs
+inside that need data have to be connected or chosen.
+
+An engine never sees composites. It runs `pipeline.expanded`, which has the modules from inside in their place. The
+module `draw` in a composite called `panel` has the name `panel/draw` there. So every module inside has a step of its own,
+results are shared with the same modules elsewhere, and tracing goes through. Use the expanded pipeline to read:
+
+```js
+const { expanded } = app.pipeline;
+expanded.parametersOf('panel/draw'); // with defaults of the definition and shared settings
+await loadInputs(app.engine, expanded, 'panel/draw');
+```
+
+To write, `pipeline.configure` and `app.change` take such names too, and set the parameter of the composite. If the
+definition does not have it, they throw an error. In `startApp`, `views` also take these names.
+
+A composite can have views and settings inside. The settings cannot be an output, so views that share them have to be
+inside too, or the settings outside.
+
+A pipeline carries the definitions of its composites, also in a file. So it opens without your code for them, as long as
+the modules inside are there, and an old version still computes what it did if you change the definition. Increase its
+`version` when you do. Two definitions with the same name and version in one pipeline are an error.
+
+`pipeline.compose(group, { name, title })` makes a composite from a group, and `pipeline.expand(name)` makes a group from
+a composite. Neither changes a result, so there is no new version.
 
 ## Starting an app
 
@@ -402,7 +451,9 @@ it in its `resolve`, which gets the inputs, and the record has what was chosen. 
 an SVG path in a square of 24. `/tutorial/modules.html` shows all of this. If the engine is in a worker, the page needs these types as well.
 
 With Shift, a click adds a module to the selection, and dragging selects an area. What is selected can be moved, copied,
-removed, or made into a [group](#groups). Ctrl+C and Ctrl+V also work between two pages, as long as both have the module
+removed, or made into a [group](#groups). "Make a module" turns a group into a
+[composite](#modules-made-of-modules) with all its parameters, which is then in the list, and "Take apart" makes it a
+group again. Ctrl+C and Ctrl+V also work between two pages, as long as both have the module
 types.
 
 The editor has its own undo for every single edit, also of views and positions. The versions only have what was accepted.

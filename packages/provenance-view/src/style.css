@@ -287,6 +287,11 @@
     3px 3px 0 -1px var(--module-fill),
     3px 3px 0 1px var(--module-selected);
 }
+/* A module that is made of others has a double border. */
+.pv-panel .pv-modules .pv-composite {
+  outline: 1px solid var(--module-ink);
+  outline-offset: -4px;
+}
 .pv-modules .pv-frame {
   position: absolute;
   box-sizing: border-box;

@@ -5,73 +5,30 @@
  * A pipeline holds no data and no results, and it does not have to be complete. An `Engine` runs
  * what can run. Both parts can change without the other, as in VisTrails.
  */
-import { contentId, type ContentId } from './content-id.ts';
+import { changesBetween, type PipelineChange } from './changes.ts';
+import { composeGroup } from './compose.ts';
+import { addDefinitions, assertDefinitions, compositesOf, definitionsOf, type CompositeInfo } from './composite.ts';
+import type { ContentId } from './content-id.ts';
+import type { Connection, Module, PipelineDescription, Port, Position } from './description.ts';
+import { expandComposites, innerName, originOf, outerParameters } from './expand.ts';
 import {
   addGroup,
   dissolveGroup,
   GroupTree,
   outerPorts,
-  regroupedNames,
   withoutModules,
   type Group,
   type OuterPorts,
 } from './groups.ts';
-import { isView, typeId, type ModuleType } from './module-type.ts';
+import { isView, takesSettings, typeId, type ModuleType } from './module-type.ts';
 import { indexTypes, type Available } from './package.ts';
 import { isSamePort, parsePort, sortModules } from './ports.ts';
 import type { DataRef } from './provenance.ts';
+import { computationsOf, signaturesOf, unavailableIn } from './signatures.ts';
 import { createUnknownType, UNKNOWN_DATA } from './unknown-type.ts';
 
-/** One use of a module type. */
-export interface Module {
-  /** Unique in the pipeline. It stays the same when the module changes, so versions can be compared. */
-  name: string;
-  /** Name and version of the module type. */
-  type: string;
-  /** Only what was asked for. Defaults can depend on the data, so they are filled in when the
-   * module runs. */
-  parameters: object;
-  /** Where an editor shows it. This changes nothing about the results. */
-  position?: Position;
-}
-
-/** The top left corner, in pixels. */
-export interface Position {
-  x: number;
-  y: number;
-}
-
-export interface Port {
-  module: string;
-  port: string;
-}
-
-export interface Connection {
-  /** An output. It can have many connections. */
-  from: Port;
-  /** An input. It can have only one. */
-  to: Port;
-}
-
-/** A pipeline as JSON data. */
-export interface PipelineDescription {
-  modules: Module[];
-  connections: Connection[];
-  /** Modules that a diagram can show as one box. */
-  groups?: Group[];
-}
-
-/** Names of the modules that differ between two pipelines. */
-export interface PipelineChange {
-  added: string[];
-  /** Other parameters or another type. */
-  changed: string[];
-  removed: string[];
-  /** Only shown at another place. */
-  moved: string[];
-  /** Groups that are new, gone or different. They compute nothing. */
-  regrouped: string[];
-}
+export type { PipelineChange } from './changes.ts';
+export type { Connection, Module, PipelineDescription, Port, Position } from './description.ts';
 
 /** A pipeline never changes. Its methods return a new one, so a version can keep it. */
 export class Pipeline {
@@ -89,6 +46,7 @@ export class Pipeline {
   private readonly typesById: ReadonlyMap<string, ModuleType>;
   /** What stands for the types that are missing, by module. */
   private readonly unknown: ReadonlyMap<string, ModuleType>;
+  private flat: Pipeline | undefined;
   private blocked: ReadonlySet<string> | undefined;
   private readonly allowsUnknown: boolean;
   /** The inputs of each module, by port. */
@@ -108,10 +66,17 @@ export class Pipeline {
     this.available = available;
     this.allowsUnknown = allowsUnknown;
     // This also drops parameters that are undefined.
-    const { modules, connections, groups = [] }: PipelineDescription = JSON.parse(JSON.stringify(description));
+    const {
+      modules,
+      connections,
+      groups = [],
+      definitions = {},
+    }: PipelineDescription = JSON.parse(JSON.stringify(description));
     this.byName = new Map(modules.map((module) => [module.name, module]));
     if (this.byName.size !== modules.length) throw Error('Two modules have the same name');
-    this.typesById = indexTypes(available);
+    const types = indexTypes(available);
+    addDefinitions(types, definitions, available, (inside) => Pipeline.open(available, inside));
+    this.typesById = types;
     this.types = [...this.typesById.values()];
     this.connections = connections;
     this.unknown = new Map(
@@ -119,6 +84,7 @@ export class Pipeline {
     );
     const [missing] = this.missingTypes;
     if (missing && !allowsUnknown) throw Error(`Unknown module type ${missing}`);
+    assertDefinitions(modules, (name) => this.typeOf(name));
     for (const connection of connections) this.addConnection(connection);
     this.modules = sortModules(modules, connections);
     this.tree = new GroupTree(groups, this.byName, connections);
@@ -130,20 +96,18 @@ export class Pipeline {
     return new Pipeline(available, description, true);
   }
 
-  /** Names and versions of the module types that are not available. */
+  /** Names and versions of the module types that are not available, also inside composites. */
   get missingTypes(): string[] {
-    return [...new Set([...this.unknown.keys()].map((name) => this.find(name)!.type))];
+    const missing = [...this.byName.values()].flatMap(({ name, type }) =>
+      this.unknown.has(name) ? [type] : (this.typeOf(name).inside?.pipeline.missingTypes ?? []),
+    );
+    return [...new Set(missing)];
   }
 
   /** Names of the modules that cannot run, because their type or that of a module before them is missing. */
   get unavailable(): ReadonlySet<string> {
-    if (this.blocked) return this.blocked;
-    const blocked = new Set(this.unknown.keys());
-    if (blocked.size)
-      for (const { name } of this.modules)
-        if (Object.values(this.sourcesOf(name)).some(({ module }) => blocked.has(module))) blocked.add(name);
-    this.blocked = blocked;
-    return blocked;
+    this.blocked ??= unavailableIn(this, this.unknown.keys());
+    return this.blocked;
   }
 
   /** This pipeline without the modules that are unavailable. */
@@ -154,6 +118,21 @@ export class Pipeline {
       modules: this.modules.filter(({ name }) => !unavailable.has(name)),
       connections: this.connections.filter(({ to }) => !unavailable.has(to.module)),
     });
+  }
+
+  /** This pipeline with the modules from inside in the place of all composites. If there are none, it is this one. An
+   * engine runs this, and an app finds its views here. The module `map` inside `panel` is called `panel/map`. */
+  get expanded(): Pipeline {
+    this.flat ??= this.modules.some(({ name }) => this.typeOf(name).inside)
+      ? Pipeline.open(this.available, { ...expandComposites(this), groups: [] }).expanded
+      : this;
+    return this.flat;
+  }
+
+  /** Names of the modules in the expanded pipeline that a module stands for. For one that is no composite, only itself. */
+  partsOf(name: string): string[] {
+    const { inside } = this.typeOf(name);
+    return inside ? inside.pipeline.expanded.modules.map((part) => innerName(name, part.name)) : [name];
   }
 
   find(name: string): Module | undefined {
@@ -188,7 +167,8 @@ export class Pipeline {
 
   /** The parameters of a module, together with the settings that it shares with others. Its own ones win. */
   parametersOf(name: string): object {
-    this.typeOf(name);
+    // A composite passes settings on to views inside.
+    if (this.typeOf(name).inside) return this.find(name)!.parameters;
     const shared = Object.values(this.sourcesOf(name))
       .filter(({ module }) => this.typeOf(module).isSettings)
       .map(({ module }) => this.find(module)!.parameters);
@@ -202,9 +182,13 @@ export class Pipeline {
     return this.with({ modules: [...this.modules, { name, type: typeId(type), parameters }] });
   }
 
-  /** Replace the parameters of a module. */
+  /** Replace the parameters of a module. For one inside a composite, such as `panel/map`, this sets those that it gives,
+   * and leaves the others. */
   configure(name: string, parameters: object): Pipeline {
-    this.typeOf(name);
+    if (!this.find(name)) {
+      const outer = outerParameters(this, name, parameters);
+      return this.configure(outer.name, { ...this.find(outer.name)!.parameters, ...outer.parameters });
+    }
     return this.with({
       modules: this.modules.map((module) => (module.name === name ? { ...module, parameters } : module)),
     });
@@ -258,6 +242,22 @@ export class Pipeline {
     return this.with({ groups: dissolveGroup(this.tree, name) });
   }
 
+  /** Turn a composite into a group of the modules inside, which can then be changed. */
+  expand(name: string): Pipeline {
+    if (!this.typeOf(name).inside) throw Error(`"${name}" is not made of modules`);
+    return new Pipeline(this.available, expandComposites(this, name), this.allowsUnknown);
+  }
+
+  /** Turn a group into a module of a new type, which does the same. Its ports are those of the group, and all parameters
+   * can be set. The type is only in this pipeline. If another one has the same name, the version is higher.
+   * @throws If the name is taken by a type of the app, or the group has settings that views outside use.
+   */
+  compose(group: string, about: CompositeInfo): Pipeline {
+    this.assertGroup(group);
+    const known = [...this.types, ...compositesOf(this.available).values()];
+    return this.with(composeGroup(this, group, about, known));
+  }
+
   /** Give a group another title, or open or close it. */
   changeGroup(name: string, change: Pick<Group, 'title' | 'isOpen'>): Pipeline {
     this.assertGroup(name);
@@ -298,26 +298,13 @@ export class Pipeline {
   /**
    * The signature of each module: a hash of its type, its parameters, and the signatures of the
    * modules before it. Equal signatures mean equal results, in any pipeline. Nothing has to run
-   * to know them.
+   * to know them. The modules inside composites are there too, by their names in `expanded`.
    *
    * Modules that lack an input, or depend on one that does, have none.
    */
   get signatures(): ReadonlyMap<string, ContentId> {
-    if (this.known) return this.known;
-    const signatures = new Map<string, ContentId>();
-    for (const { name, type, parameters } of this.modules) {
-      const sources = this.sourcesOf(name);
-      const isComplete =
-        Object.entries(this.typeOf(name).inputs).every(([port, { isOptional }]) => isOptional || sources[port]) &&
-        Object.values(sources).every(({ module }) => signatures.has(module));
-      if (!isComplete) continue;
-      const inputs = Object.fromEntries(
-        Object.entries(sources).map(([port, from]) => [port, [signatures.get(from.module), from.port]]),
-      );
-      signatures.set(name, contentId({ type, parameters, inputs }));
-    }
-    this.known = signatures;
-    return signatures;
+    this.known ??= signaturesOf(this);
+    return this.known;
   }
 
   /** Where to find an output, written as `module.port`. An engine has its value once the pipeline ran.
@@ -325,37 +312,26 @@ export class Pipeline {
   output(name: string): DataRef {
     const { module, port } = parsePort(name);
     if (!Object.hasOwn(this.typeOf(module).outputs, port)) throw Error(`"${module}" has no output "${port}"`);
-    const step = this.signatures.get(module);
-    if (!step) throw Error(`"${module}" needs an input`);
-    return { step, output: port };
+    const origin = originOf(this, { module, port });
+    const step = this.signatures.get(origin.module);
+    if (!step) throw Error(`"${origin.module}" needs an input`);
+    return { step, output: origin.port };
   }
 
   /** What changed since another pipeline. Connections count as a part of the module they enter. */
   changesFrom(before: Pipeline): PipelineChange {
-    return {
-      added: this.modules.filter(({ name }) => !before.find(name)).map(({ name }) => name),
-      changed: this.modules
-        .filter((module) => {
-          const old = before.find(module.name);
-          return old && !isSameModule([module, this.sourcesOf(module.name)], [old, before.sourcesOf(old.name)]);
-        })
-        .map(({ name }) => name),
-      removed: before.modules.filter(({ name }) => !this.find(name)).map(({ name }) => name),
-      moved: this.modules
-        .filter(({ name, position }) => {
-          const old = before.find(name);
-          return old && (position?.x !== old.position?.x || position?.y !== old.position?.y);
-        })
-        .map(({ name }) => name),
-      regrouped: regroupedNames(this.groups, before.groups),
-    };
+    return changesBetween(before, this);
   }
 
   /** Whether two pipelines compute the same. Their views can still differ. */
   computesLike(other: Pipeline): boolean {
-    const { added, changed, removed } = this.changesFrom(other);
+    const [now, before] = [this.expanded, other.expanded];
+    const { added, changed, removed } = now.changesFrom(before);
     const computes = (pipeline: Pipeline) => (name: string) => !isView(pipeline.typeOf(name));
-    return ![...added, ...changed].some(computes(this)) && !removed.some(computes(other));
+    if (![...added, ...changed].some(computes(now)) && !removed.some(computes(before))) return true;
+    // Making a composite, or taking it apart, gives modules other names.
+    const hasComposites = now !== this || before !== other;
+    return hasComposites && computationsOf(this) === computationsOf(other);
   }
 
   /** Used by `JSON.stringify`. */
@@ -365,6 +341,7 @@ export class Pipeline {
       modules: [...modules],
       connections: [...connections],
       ...(groups.length ? { groups: [...groups] } : {}),
+      ...definitionsOf(modules, (name) => this.typeOf(name)),
     };
   }
 
@@ -396,9 +373,9 @@ export class Pipeline {
     if (!output) throw Error(`"${from.module}" has no output "${from.port}"`);
     if (!input) throw Error(`"${to.module}" has no input "${to.port}"`);
     const isKnown = !source.isUnknown && !target.isUnknown;
-    if (isKnown && output.name !== input.type.name)
-      throw Error(`"${to.module}.${to.port}" takes ${input.type.name}, not ${output.name}`);
-    if (isKnown && source.isSettings && !isView(target))
+    const isSame = [output, input.type].includes(UNKNOWN_DATA) || output.name === input.type.name;
+    if (isKnown && !isSame) throw Error(`"${to.module}.${to.port}" takes ${input.type.name}, not ${output.name}`);
+    if (isKnown && source.isSettings && !takesSettings(target, to.port))
       throw Error(`"${from.module}" has settings, which only views can use`);
     const sources = this.sources.get(to.module) ?? {};
     if (Object.hasOwn(sources, to.port)) throw Error(`"${to.module}.${to.port}" has two connections`);
@@ -406,11 +383,3 @@ export class Pipeline {
     this.sources.set(to.module, sources);
   }
 }
-
-type ConnectedModule = [Module, inputs: Record<string, Port>];
-
-/** Equal text is quick to find, and most modules do not change. Otherwise the order of the keys can differ. */
-const isSameModule = (a: ConnectedModule, b: ConnectedModule) => {
-  const [one, other] = [a, b].map(([{ type, parameters }, inputs]) => ({ type, parameters, inputs }));
-  return JSON.stringify(one) === JSON.stringify(other) || contentId(one) === contentId(other);
-};

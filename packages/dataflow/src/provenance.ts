@@ -40,8 +40,26 @@ export type Steps = ReadonlyMap<string, Step>;
  */
 export type Status = 'done' | 'outdated' | 'incomplete' | 'unavailable';
 
-/** The state of each module of a pipeline. A view is done when it has everything to draw. */
+/** What keeps several modules from being done together. The first of these is the most important one. */
+const PROBLEMS: readonly Status[] = ['unavailable', 'incomplete', 'outdated'];
+
+/** The state of several modules together. */
+export function combineStatuses(statuses: Iterable<Status | undefined>): Status {
+  const found = new Set(statuses);
+  return PROBLEMS.find((status) => found.has(status)) ?? 'done';
+}
+
+/** The state of each module of a pipeline, and of those inside composites. A view is done when it has everything to draw. */
 export function statusOf(pipeline: Pipeline, steps: Steps): Map<string, Status> {
+  const { expanded } = pipeline;
+  if (expanded !== pipeline) {
+    const inside = statusOf(expanded, steps);
+    const own = pipeline.modules.map(({ name }): [string, Status] => {
+      const parts = pipeline.partsOf(name).map((part) => inside.get(part));
+      return [name, combineStatuses(parts)];
+    });
+    return new Map([...inside, ...own]);
+  }
   const statuses = new Map<string, Status>();
   for (const { name } of pipeline.modules) {
     const signature = pipeline.signatures.get(name);

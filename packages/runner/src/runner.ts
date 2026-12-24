@@ -169,10 +169,11 @@ export class Runner<Document extends Versioned> {
   }
 
   private isSlow(pipeline: Pipeline): boolean {
-    return this.outdated(pipeline).some((name) => pipeline.typeOf(name).isSlow);
+    return this.outdated(pipeline).some((name) => pipeline.expanded.typeOf(name).isSlow);
   }
 
-  private outdated(pipeline: Pipeline): string[] {
+  /** Also those inside composites. */
+  private outdated({ expanded: pipeline }: Pipeline): string[] {
     const statuses = statusOf(pipeline, this.engine.steps);
     return pipeline.modules
       .map(({ name }) => name)

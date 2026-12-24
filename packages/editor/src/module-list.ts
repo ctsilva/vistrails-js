@@ -8,6 +8,8 @@ import { create, followPointer } from './elements.ts';
 /** How far the pointer moves before a click becomes a drag, in pixels. */
 const DRAG_DISTANCE = 5;
 const OTHER = 'Modules';
+/** Composites that the user made or that came with a file. */
+const OWN = 'In this pipeline';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 /** For types without a picture: a module with two ports. */
 const PLAIN_ICON = 'M3 7h18v10H3zM6 7v3M18 17v-3';
@@ -21,6 +23,7 @@ export class ModuleList {
   readonly element: HTMLElement;
   private readonly available: readonly Available[];
   private readonly actions: ModuleListActions;
+  private own: readonly ModuleType[] = [];
   /** Names of the packages that the user closed. */
   private readonly folded = new Set<string>();
   private readonly groups = create('div', { className: 'vt-groups' });
@@ -41,13 +44,27 @@ export class ModuleList {
     this.draw();
   }
 
+  /** Show composites that are only in the pipeline.
+   * @param types - All types that the pipeline can use. */
+  update(types: readonly ModuleType[]): void {
+    const known = new Set(this.available.flatMap((entry) => (isPackage(entry) ? entry.modules : [entry])));
+    const own = types.filter((type) => type.inside && !known.has(type));
+    if (own.length === this.own.length && own.every((type, i) => type === this.own[i])) return;
+    this.own = own;
+    this.draw();
+  }
+
   /** Packages with a heading, which can be folded, and then the types without a package. A single package needs none. */
   private draw(): void {
     const isSearch = !!this.query.value.trim();
     const packages = this.available.filter(isPackage);
     const packaged = new Set(packages.flatMap(({ modules }) => modules));
     const loose = this.available.filter((entry) => !isPackage(entry) && !packaged.has(entry)) as ModuleType[];
-    const parts = [...packages, { name: '', title: OTHER, modules: loose, description: undefined }]
+    const parts = [
+      { name: '<own>', title: OWN, modules: this.own, description: undefined },
+      ...packages,
+      { name: '', title: OTHER, modules: loose, description: undefined },
+    ]
       .filter(({ modules }) => modules.length)
       .map((part) => ({ ...part, sections: this.createSections(part) }));
     const found = parts.filter(({ sections }) => sections.length);

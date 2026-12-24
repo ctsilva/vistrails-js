@@ -1,7 +1,7 @@
 /**
  * @module DataflowView
  * Shows the pipeline of a session, and the settings and the result of the module that the user
- * selects. Groups open and close only here, and the versions stay as they are.
+ * selects. Groups and composites open and close only here, and the versions stay as they are.
  */
 import { statusOf, stepOf, type Pipeline, type Steps } from '@vistrails/dataflow';
 import { create } from './elements.ts';
@@ -31,9 +31,11 @@ export class DataflowView {
   private readonly graph: PipelineGraph;
   private readonly actions: DataflowActions;
   private pipeline: Pipeline | undefined;
+  /** The same one, with groups in the place of composites that are open. */
+  private shown: Pipeline | undefined;
   private selected: string | undefined;
   private isLocked = false;
-  /** Groups that the user opened or closed, whatever the pipeline says. */
+  /** Groups and composites that the user opened or closed, whatever the pipeline says. */
   private readonly opened = new Map<string, boolean>();
 
   constructor(container: HTMLElement, actions: DataflowActions) {
@@ -55,8 +57,18 @@ export class DataflowView {
     if (pipeline !== this.pipeline) this.selected = undefined;
     this.pipeline = pipeline;
     this.isLocked = isLocked;
-    this.graph.draw(pipeline, statusOf(pipeline, this.actions.steps), this.selected);
-    this.describe(pipeline);
+    this.shown = this.openComposites(pipeline);
+    // A module inside a composite that closed is not there any more.
+    const { selected, shown } = this;
+    if (selected !== undefined && !shown.find(selected) && !shown.findGroup(selected)) this.leave();
+    this.graph.draw(this.shown, statusOf(pipeline, this.actions.steps), this.selected);
+    this.describe(this.shown);
+  }
+
+  private openComposites(pipeline: Pipeline): Pipeline {
+    const next = pipeline.modules.find(({ name }) => pipeline.typeOf(name).inside && this.opened.get(name));
+    // There can be others inside.
+    return next ? this.openComposites(pipeline.expand(next.name)) : pipeline;
   }
 
   /** Return to the end of the pipeline. */
@@ -69,20 +81,21 @@ export class DataflowView {
   private select(name: string): void {
     this.selected = name;
     this.draw(this.pipeline!, this.isLocked);
-    // A group has no result of its own.
-    this.actions.select?.(this.pipeline!.findGroup(name) ? undefined : name);
+    // A group or a composite has no result of its own.
+    const { shown } = this;
+    this.actions.select?.(shown!.findGroup(name) || shown!.typeOf(name).inside ? undefined : name);
   }
 
   private isOpen(group: string): boolean {
-    return this.opened.get(group) ?? !!this.pipeline!.findGroup(group)!.isOpen;
+    return this.opened.get(group) ?? !!this.shown!.findGroup(group)?.isOpen;
   }
 
   private titleOf(module: string): string {
-    return this.actions.title?.(module) ?? titleOf(this.pipeline!, module);
+    return this.actions.title?.(module) ?? titleOf(this.shown!, module);
   }
 
   private linesOf(module: string): string[] {
-    return this.actions.lines?.(module) ?? linesOf(this.pipeline!, module);
+    return this.actions.lines?.(module) ?? linesOf(this.shown!, module);
   }
 
   private describe(pipeline: Pipeline): void {
@@ -104,13 +117,16 @@ export class DataflowView {
       return;
     }
     const step = stepOf(pipeline, actions.steps, selected);
+    const { inside } = pipeline.typeOf(selected);
     const record = JSON.stringify(step ?? pipeline.find(selected), null, 2);
     this.details.replaceChildren(
       create('b', {}, this.titleOf(selected)),
+      ...(inside ? [create('p', {}, `Made of ${groupText(pipeline, selected)}`)] : []),
       create('ul', {}, ...this.linesOf(selected).map((line) => create('li', {}, line))),
       create('details', {}, create('summary', {}, 'Full record'), create('pre', {}, record)),
     );
-    if (!actions.canRemove?.(selected)) return;
+    // What is inside an open composite belongs to it.
+    if (!this.pipeline!.find(selected) || !actions.canRemove?.(selected)) return;
     const remove = create('button', { type: 'button', className: 'pv-remove', disabled: this.isLocked }, 'Remove');
     remove.onclick = () => actions.remove?.(selected);
     this.details.append(remove);

@@ -2,7 +2,7 @@
  * @module Words
  * Describes modules and changes in general words, for apps that do not have their own.
  */
-import { isView, type Pipeline, type Status } from '@vistrails/dataflow';
+import { combineStatuses, isView, type Pipeline, type Status } from '@vistrails/dataflow';
 
 /** Longest text of one value. */
 const MAX_LENGTH = 24;
@@ -15,18 +15,14 @@ export function titleOf(pipeline: Pipeline, name: string): string {
   return (group ?? pipeline.typeOf(name)).title || name;
 }
 
-/** What keeps a group from being done. The first of these is the most important one. */
-const PROBLEMS: readonly Status[] = ['unavailable', 'incomplete', 'outdated'];
-
 /** The state of all modules in a group together. */
 export function groupStatus(pipeline: Pipeline, statuses: ReadonlyMap<string, Status>, group: string): Status {
-  const found = new Set(pipeline.modulesIn(group).map((module) => statuses.get(module)));
-  return PROBLEMS.find((status) => found.has(status)) ?? 'done';
+  return combineStatuses(pipeline.modulesIn(group).map((module) => statuses.get(module)));
 }
 
-/** Such as "3 modules". */
-export function groupText(pipeline: Pipeline, group: string): string {
-  const { length } = pipeline.modulesIn(group);
+/** Such as "3 modules", for a group or a composite. */
+export function groupText(pipeline: Pipeline, name: string): string {
+  const { length } = pipeline.findGroup(name) ? pipeline.modulesIn(name) : pipeline.partsOf(name);
   return length === 1 ? '1 module' : `${length} modules`;
 }
 

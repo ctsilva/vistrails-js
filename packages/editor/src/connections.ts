@@ -2,7 +2,7 @@
  * @module Connections
  * What can be connected to what, and names for new modules.
  */
-import { isView, type ModuleType, type Pipeline, type Port } from '@vistrails/dataflow';
+import { takesSettings, type ModuleType, type Pipeline, type Port } from '@vistrails/dataflow';
 
 /** Whether the data fits and there would be no cycle. The input can already have a connection, which is replaced. */
 export function canConnect(pipeline: Pipeline, from: Port, to: Port): boolean {
@@ -11,7 +11,7 @@ export function canConnect(pipeline: Pipeline, from: Port, to: Port): boolean {
   const output = source.outputs[from.port];
   const input = target.inputs[to.port];
   if (!output || !input || output.name !== input.type.name) return false;
-  if (source.isSettings && !isView(target)) return false;
+  if (source.isSettings && !takesSettings(target, to.port)) return false;
   return !pipeline.isCircular(from.module, to.module);
 }
 

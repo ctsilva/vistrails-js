@@ -23,8 +23,8 @@ nobody else has used them yet.
 8. **A file format** for all apps, with a version number. Done: `saveDocument`, `openDocument` and
    [its description](FILE-FORMAT.md). Faceta and birdvis-js still have formats of their own.
 9. **Groups** of modules, in the pipeline, the panel and the editor. Done: `pipeline.group`.
-10. **Modules made of modules**, as the subworkflows of VisTrails: a definition with inputs, outputs and parameters that
-    a package can have, and that many pipelines use.
+10. **Modules made of modules**, as the subworkflows of VisTrails. Done: `defineComposite`, and the editor makes one from a
+    group. The species panels of birdvis-js use it.
 11. **Running a module once for each item of a list.**
 12. **Comparing two versions**, and exploring parameters in a grid of results.
 13. **A user's guide**, for people who use an app, build one, or write packages.
@@ -44,6 +44,8 @@ missing:
 
 - adding a module to a group that exists, other than by grouping again
 - views of another size
+- choosing which parameters and ports a new composite has. It gets all of them
+- opening a composite in place, as the panel does
 - a way to add modules by touch other than tapping them in the list
 
 ## Known gaps

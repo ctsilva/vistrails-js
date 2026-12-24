@@ -48,6 +48,8 @@ export class NodeView {
   private readonly detail = create('small');
   private readonly toggle = create('button', { type: 'button', className: 'vt-toggle' }, '+');
   private readonly isGroup: boolean;
+  /** Classes that make a group or a composite look different. */
+  private readonly kind: string;
   private readonly ports = new Map<string, HTMLElement>();
 
   constructor(name: string, app: App) {
@@ -60,6 +62,8 @@ export class NodeView {
     this.element = create('div', { className: 'vt-node', tabIndex: 0 }, this.box);
     this.element.setAttribute('role', 'group');
     this.isGroup = !!app.pipeline.findGroup(name);
+    const isComposite = !this.isGroup && !!app.pipeline.typeOf(name).inside;
+    this.kind = (this.isGroup && ' vt-group') || (isComposite && ' vt-composite') || '';
     this.element.dataset[this.isGroup ? 'group' : 'module'] = name;
     if (this.isGroup) {
       this.box.append(this.toggle);
@@ -98,7 +102,7 @@ export class NodeView {
     this.detail.textContent = detail;
     this.box.title = detail;
     this.toggle.title = this.toggle.ariaLabel = `Open ${title}`;
-    element.className = `vt-node vt-${failure ? 'failed' : status}${this.isGroup ? ' vt-group' : ''}`;
+    element.className = `vt-node vt-${failure ? 'failed' : status}${this.kind}`;
     element.toggleAttribute('data-selected', isSelected);
     element.setAttribute('aria-label', `${title}, ${detail}`);
     this.describePorts(pipeline);
@@ -107,9 +111,12 @@ export class NodeView {
   private textOf(pipeline: Pipeline, title: string): string {
     const { name } = this;
     if (this.isGroup) return groupText(pipeline, name);
+    const { inside } = pipeline.typeOf(name);
     // The name tells modules with the same title apart.
     const isShared = pipeline.modules.some((other) => other.name !== name && titleOf(pipeline, other.name) === title);
-    return [...(isShared ? [name] : []), ...linesOf(pipeline, name)].slice(0, MAX_LINES).join(' · ');
+    return [...(isShared ? [name] : []), ...linesOf(pipeline, name), ...(inside ? [groupText(pipeline, name)] : [])]
+      .slice(0, MAX_LINES)
+      .join(' · ');
   }
 
   private describePorts(pipeline: Pipeline): void {

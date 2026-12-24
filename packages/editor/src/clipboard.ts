@@ -2,7 +2,7 @@
  * @module Clipboard
  * Copies parts of a pipeline, as text that another page or file can take.
  */
-import { Pipeline, typeId, type PipelineDescription, type Position } from '@vistrails/dataflow';
+import { Pipeline, type PipelineDescription, type Position } from '@vistrails/dataflow';
 import { baseName, freeName } from './connections.ts';
 
 /** From the original to its copy, in pixels. */
@@ -27,6 +27,7 @@ export function fragmentOf(
       .map((module) => ({ ...module, position: places.get(module.name) ?? module.position })),
     connections: pipeline.connections.filter(({ from, to }) => modules.has(from.module) && modules.has(to.module)),
     groups: pipeline.groups.filter(({ name }) => isChosen(name)),
+    definitions: pipeline.toJSON().definitions,
   };
 }
 
@@ -37,7 +38,7 @@ export function insertFragment(
   pipeline: Pipeline,
   fragment: PipelineDescription,
 ): { pipeline: Pipeline; names: string[] } {
-  const { modules, connections, groups = [] } = fragment;
+  const { modules, connections, groups = [], definitions = {} } = fragment;
   const taken = new Set([...pipeline.modules, ...pipeline.groups].map(({ name }) => name));
   const names = new Map<string, string>();
   for (const { name } of [...modules, ...groups]) {
@@ -46,9 +47,12 @@ export function insertFragment(
     names.set(name, copy);
   }
   const rename = (name: string) => names.get(name) ?? name;
-  const missing = modules.find(({ type }) => !pipeline.types.some((known) => typeId(known) === type));
-  if (missing) throw Error(`This app does not have ${missing.type}`);
   const all = pipeline.toJSON();
+  const clash = Object.entries(definitions).find(([id, definition]) => {
+    const known = all.definitions?.[id];
+    return known && JSON.stringify(known) !== JSON.stringify(definition);
+  });
+  if (clash) throw Error(`This pipeline has another definition of ${clash[0]}`);
   const copied = modules.map((module) => ({
     ...module,
     name: rename(module.name),
@@ -67,7 +71,10 @@ export function insertFragment(
     modules: [...all.modules, ...copied],
     connections: [...all.connections, ...links],
     groups: [...(all.groups ?? []), ...copiedGroups],
+    definitions: { ...definitions, ...all.definitions },
   });
+  const missing = changed.missingTypes.find((type) => !pipeline.missingTypes.includes(type));
+  if (missing) throw Error(`This app does not have ${missing}`);
   const inner = new Set(groups.flatMap(({ members }) => members));
   const outermost = [...modules, ...groups].map(({ name }) => name).filter((name) => !inner.has(name));
   return { pipeline: changed, names: outermost.map(rename) };
@@ -76,9 +83,9 @@ export function insertFragment(
 /** Read text from the clipboard, which can be anything. */
 export function parseFragment(text: string): PipelineDescription | undefined {
   try {
-    const { modules, connections, groups = [] } = JSON.parse(text) as PipelineDescription;
+    const { modules, connections, groups = [], definitions = {} } = JSON.parse(text) as PipelineDescription;
     const lists = [modules, connections, groups];
-    return lists.every(Array.isArray) && modules.length ? { modules, connections, groups } : undefined;
+    return lists.every(Array.isArray) && modules.length ? { modules, connections, groups, definitions } : undefined;
   } catch {
     return undefined;
   }

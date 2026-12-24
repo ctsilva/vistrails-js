@@ -33,6 +33,7 @@ export class PipelineEditor {
   private readonly canvas: Canvas;
   private readonly commands: Commands;
   private readonly inspector: Inspector;
+  private readonly list: ModuleList;
   private readonly message = create('p', { className: 'vt-message', role: 'status', hidden: true });
   private readonly undo = create('button', { type: 'button', onclick: () => this.travel('undo') }, 'Undo');
   private readonly redo = create('button', { type: 'button', onclick: () => this.travel('redo') }, 'Redo');
@@ -55,9 +56,9 @@ export class PipelineEditor {
     this.commands = new Commands(app, this.canvas, edit, (message) => this.tell(message));
     this.canvas.element.tabIndex = -1;
     this.inspector = new Inspector(app, edit, this.commands);
-    const list = new ModuleList(available, { add: (type, point) => this.add(type, point) });
+    this.list = new ModuleList(available, { add: (type, point) => this.add(type, point) });
     const stage = create('div', { className: 'vt-stage' }, this.canvas.element, this.createTools(), this.message);
-    const columns = create('div', { className: 'vt-columns' }, list.element, stage, this.inspector.element);
+    const columns = create('div', { className: 'vt-columns' }, this.list.element, stage, this.inspector.element);
     this.element = create('div', { className: 'vt-editor' }, columns);
     this.element.addEventListener('keydown', (event) => this.handleKey(event));
     for (const type of ['copy', 'cut', 'paste'] as const)
@@ -111,6 +112,7 @@ export class PipelineEditor {
 
   private update(): void {
     this.canvas.update();
+    this.list.update(this.app.pipeline.types);
     this.inspector.update(this.canvas.selection.names);
     this.undo.disabled = !this.history.canUndo;
     this.redo.disabled = !this.history.canRedo;

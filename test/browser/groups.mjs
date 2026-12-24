@@ -114,6 +114,7 @@ export async function run(page) {
   await count('.vt-node', all);
   await copyAndPaste(page, { node, count });
   await showPanel(page, { node, group, shot });
+  await makeModule(page, { node, group, button, count, versions, shot });
 }
 
 async function copyAndPaste(page, { node, count }) {
@@ -165,4 +166,46 @@ async function showPanel(page, { node, group, shot }) {
   assert.ok(await group('group').isVisible(), 'the editor keeps its own state');
   await page.locator('.pv-modules .pv-more').click();
   await box.waitFor();
+}
+
+/** A group becomes a module of a new type, with a form for what is inside, and a group again. */
+async function makeModule(page, { node, group, button, count, versions, shot }) {
+  const bars = await node('chart').innerText();
+  const version = await versions();
+  await group('group').locator('b').click();
+  await page.fill('[name=group-title]', 'Season');
+  await page.keyboard.press('Enter');
+  await button('Make a module').click();
+  await node('group').waitFor();
+  assert.match(await page.locator('.vt-inspector').innerText(), /Season\s+Made of 2 modules/);
+  assert.equal(await node('chart').innerText(), bars, 'it computes the same');
+  assert.equal(await versions(), version, 'without a new version');
+  await page.locator('.vt-list summary, .vt-list h3', { hasText: 'In this pipeline' }).first().waitFor();
+  await shot('editor-composite');
+
+  // Its form changes a module inside.
+  const field = page.locator('.vt-inspector form :is(input[type=number], input[type=text], textarea)').first();
+  assert.ok(await field.count());
+
+  // The panel opens it in place, and the pipeline stays as it is.
+  await page.locator('.pv-composite').waitFor();
+  await page.locator('.pv-modules .pv-more').click();
+  await page.locator('.pv-frame').waitFor();
+  await page.locator('.pv-box', { hasText: 'Join' }).click();
+  assert.match(await page.locator('.pv-module').innerText(), /Join/);
+  assert.ok(await node('group').isVisible());
+  await shot('panel-composite-open');
+  await page.locator('.pv-modules .pv-more').click();
+  await page.locator('.pv-composite').waitFor();
+
+  // Another one from the list, and then none again
+  await page.locator('.vt-list button', { hasText: 'Season' }).click();
+  await node('season').waitFor();
+  await page.keyboard.press('ControlOrMeta+z');
+  await node('season').waitFor({ state: 'detached' });
+  await node('group').locator('b').click();
+  await button('Take apart').click();
+  await group('group').waitFor();
+  await count('.pv-composite', 0);
+  assert.equal(await node('chart').innerText(), bars);
 }

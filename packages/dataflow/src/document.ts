@@ -32,7 +32,7 @@ export function saveDocument({ history, steps, extra }: DocumentParts): string {
   const types = new Set<string>();
   for (const { pipeline: description } of history.versions) {
     // Signatures do not depend on what the types do, so they are not needed here.
-    const pipeline = Pipeline.open([], description);
+    const pipeline = Pipeline.open([], description).expanded;
     for (const { name, type } of pipeline.modules) {
       types.add(type);
       const step = steps.get(pipeline.signatures.get(name)!);

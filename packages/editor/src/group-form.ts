@@ -35,6 +35,7 @@ export class GroupForm {
         ? ([
             [group.isOpen ? 'Close' : 'Open', () => commands.toggle(name)],
             ['Ungroup', () => commands.ungroup([name])],
+            ['Make a module', () => commands.compose(name)],
           ] satisfies [string, () => void][])
         : ([['Group', () => commands.group(names)]] satisfies [string, () => void][])),
       ['Duplicate', () => commands.duplicate(names)],

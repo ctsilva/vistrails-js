@@ -4,10 +4,21 @@
  */
 import type { App } from '@vistrails/app';
 import type { Pipeline } from '@vistrails/dataflow';
+import { titleOf } from '@vistrails/provenance-view';
 import type { Canvas } from './canvas.ts';
 import { fragmentOf, insertFragment, parseFragment } from './clipboard.ts';
 import { freeName } from './connections.ts';
 import { selectionOf } from './selection.ts';
+
+/** Names of modules that the user made start with this. */
+const OWN_PACKAGE = 'own.';
+
+/** Letters and digits of any language, because titles can have others. */
+const slugOf = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '') || 'module';
 
 export class Commands {
   private readonly app: App;
@@ -45,6 +56,22 @@ export class Commands {
     );
     this.edit(groups.reduce((made, name) => made.ungroup(name), pipeline).place(new Map(places)));
     this.choose(...members);
+  }
+
+  /** Make a module from a group. Its title becomes that of the new type. */
+  compose(group: string): void {
+    const { pipeline } = this.app;
+    const title = titleOf(pipeline, group);
+    this.attempt(() => {
+      this.edit(pipeline.compose(group, { name: OWN_PACKAGE + slugOf(title), title }));
+      this.choose(group);
+    });
+  }
+
+  /** Turn composites into groups of the modules inside. */
+  expand(name: string): void {
+    this.edit(this.app.pipeline.expand(name));
+    this.choose(name);
   }
 
   toggle(group: string): void {

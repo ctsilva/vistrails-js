@@ -6,7 +6,9 @@
  * because it uses random numbers or measures time, must say so. Prefer to make a random one
  * deterministic by taking the seed as a parameter.
  */
+import type { Inside } from './composite.ts';
 import type { DataType } from './data.ts';
+import { parsePort } from './ports.ts';
 import type { Relation } from './relation.ts';
 
 /** How to edit a parameter. Only a person needs this. `resolve` is what checks the values. */
@@ -61,6 +63,8 @@ export interface ModuleType<Inputs = any, Outputs = any, Parameters = any> {
   outputs: { [Port in keyof Outputs]: DataType<Outputs[Port]> };
   /** The app does not have this type, so its modules cannot run. Only `Pipeline.open` makes such types. */
   isUnknown?: boolean;
+  /** It is made of other modules, and has no code of its own. Use `defineComposite` to make one. */
+  inside?: Inside;
   /** It only passes its parameters on, for views to share. Use `createSettings` to make one. */
   isSettings?: boolean;
   /** Set this if people should decide when it runs. Its results are also worth caching. */
@@ -92,5 +96,13 @@ export function typeId({ name, version }: Pick<ModuleType, 'name' | 'version'>):
 
 /** Whether a module only matters for how things look: it has no outputs, or it has settings for others. An engine never
  * runs it, and changing it makes no new version. */
-export const isView = ({ outputs, isSettings = false, isUnknown = false }: ModuleType) =>
-  !isUnknown && (isSettings || !Object.keys(outputs).length);
+export const isView = ({ outputs, isSettings = false, isUnknown = false, inside }: ModuleType) =>
+  inside ? inside.isView : !isUnknown && (isSettings || !Object.keys(outputs).length);
+
+/** Whether an input can take settings, which only views can use. In a composite, those are inside. */
+export const takesSettings = (type: ModuleType, port: string): boolean => {
+  const { inside } = type;
+  if (!inside) return isView(type);
+  const places = inside.description.inputs[port].map(parsePort);
+  return places.every((place) => takesSettings(inside.pipeline.typeOf(place.module), place.port));
+};

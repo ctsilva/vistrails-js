@@ -5,7 +5,7 @@
  * A field named `smooth.reach` has the parameter `reach` of the module `smooth`. While the user moves a slider, the
  * views follow, and letting go makes the change. When the user goes to another version, the fields show its parameters.
  */
-import { stepOf } from '@vistrails/dataflow';
+import { knownParameters } from '@vistrails/dataflow';
 import type { App } from './app.ts';
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -46,10 +46,8 @@ function showParameters({ pipeline, engine, session }: App, form: HTMLFormElemen
     const place = field.name ? placeOf(field) : undefined;
     // Someone types in it.
     const isBusy = session.isAdjusting && field === document.activeElement;
-    if (!place || isBusy || !pipeline.find(place.module)) continue;
-    // The record has the defaults too.
-    const recorded = stepOf(pipeline, engine.steps, place.module)?.parameters;
-    const parameters: Record<string, any> = { ...recorded, ...pipeline.parametersOf(place.module) };
+    if (!place || isBusy || !(pipeline.find(place.module) ?? pipeline.expanded.find(place.module))) continue;
+    const parameters: Record<string, any> = knownParameters(pipeline, engine.steps, place.module);
     const value = parameters[place.parameter];
     if (value === undefined) continue;
     if (field.type === 'radio') (field as HTMLInputElement).checked = field.value === value;

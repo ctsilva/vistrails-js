@@ -163,14 +163,18 @@ export class App {
     return bindForm(this, form);
   }
 
-  /** What a view of one of the `viewTypes` is drawn in. */
+  /** What a view of one of the `viewTypes` is drawn in. For a composite, this has all such views inside. */
   elementOf(module: string): HTMLElement | undefined {
     return this.drawer.elementOf(module, this.pipeline);
   }
 
-  /** Why a module failed with its current inputs and parameters, if it did. */
+  /** Why a module, or one inside it, failed with its current inputs and parameters, if it did. */
   failureOf(module: string): string | undefined {
-    return this.failures.get(this.pipeline.signatures.get(module) ?? '');
+    const { pipeline } = this;
+    const parts = pipeline.find(module) ? pipeline.partsOf(module) : [module];
+    return parts
+      .map((part) => this.failures.get(pipeline.signatures.get(part) ?? ''))
+      .find((failure) => failure !== undefined);
   }
 
   /** Call a function after every change, and when its results are there.
@@ -200,10 +204,11 @@ export class App {
 
   private configured(module: string, change: ParameterChange): Pipeline {
     const { pipeline } = this;
-    pipeline.typeOf(module);
-    const { parameters } = pipeline.find(module)!;
+    const { parameters } = pipeline.find(module) ?? pipeline.expanded.find(module) ?? {};
+    if (!parameters) throw Error(`There is no module "${module}"`);
     const changed = typeof change === 'function' ? change(parameters) : change;
-    return pipeline.configure(module, { ...parameters, ...changed });
+    // For a module inside a composite, only the change can be set from outside.
+    return pipeline.configure(module, pipeline.find(module) ? { ...parameters, ...changed } : changed);
   }
 
   private async draw(): Promise<void> {

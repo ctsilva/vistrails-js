@@ -5,7 +5,7 @@
  */
 import type { App } from '@vistrails/app';
 import { loadInputs, type Pipeline } from '@vistrails/dataflow';
-import { titleOf } from '@vistrails/provenance-view';
+import { groupText, titleOf } from '@vistrails/provenance-view';
 import { outputsFor } from './connections.ts';
 import { create } from './elements.ts';
 import type { Commands } from './commands.ts';
@@ -18,6 +18,7 @@ const MAX_INPUTS = 12;
 export class Inspector {
   readonly element = create('div', { className: 'vt-inspector' });
   private readonly app: App;
+  private readonly commands: Commands;
   private readonly form: GroupForm;
   private readonly edit: (pipeline: Pipeline) => void;
   private readonly problem = create('p', { className: 'vt-problem', role: 'status' });
@@ -28,6 +29,7 @@ export class Inspector {
   constructor(app: App, edit: (pipeline: Pipeline) => void, commands: Commands) {
     this.app = app;
     this.edit = edit;
+    this.commands = commands;
     this.form = new GroupForm(commands);
     this.update();
   }
@@ -60,7 +62,10 @@ export class Inspector {
   /** Everything that decides which fields there are. */
   private keyFor(module: string): string {
     const { pipeline, engine } = this.app;
-    const sources = Object.entries(pipeline.sourcesOf(module)).map(([port, from]) => {
+    // What a composite gives comes from a module inside.
+    const { expanded } = pipeline;
+    const inside = expanded.find(module) ? expanded : pipeline;
+    const sources = Object.entries(inside.sourcesOf(module)).map(([port, from]) => {
       const signature = pipeline.signatures.get(from.module) ?? '';
       return [port, from, signature, engine.steps.has(signature)];
     });
@@ -87,6 +92,7 @@ export class Inspector {
     remove.onclick = () => this.edit(this.app.pipeline.remove(module));
     this.element.replaceChildren(
       create('h2', {}, titleOf(pipeline, module)),
+      ...(type.inside ? [this.createContents(pipeline, module)] : []),
       ...(type.description ? [create('p', {}, type.description)] : []),
       this.problem,
       form,
@@ -95,6 +101,21 @@ export class Inspector {
     );
     this.stop = this.app.bind(form);
     refreshReadouts(form);
+  }
+
+  /** What a composite is made of, and a way to change that. */
+  private createContents(pipeline: Pipeline, module: string): HTMLElement {
+    const inside = pipeline.typeOf(module).inside!.pipeline;
+    const titles = inside.modules.map(({ name }) => create('li', {}, titleOf(inside, name)));
+    const onclick = () => this.commands.expand(module);
+    const title = 'Turn it into a group again, to change what is inside';
+    return create(
+      'div',
+      {},
+      create('p', {}, `Made of ${groupText(pipeline, module)}`),
+      create('ul', { className: 'vt-members' }, ...titles),
+      create('button', { type: 'button', title, onclick }, 'Take apart'),
+    );
   }
 
   private createInputs(pipeline: Pipeline, module: string): HTMLElement[] {

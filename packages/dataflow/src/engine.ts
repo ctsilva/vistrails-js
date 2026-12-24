@@ -33,7 +33,7 @@ export interface EngineOptions {
 export interface RunOptions {
   /** Run only these modules and what they depend on. */
   targets?: readonly string[];
-  /** Receives what a running module reports. */
+  /** Receives what a running module reports. One inside a composite is called `composite/module`. */
   progress?: (module: string, value: unknown) => void;
   /** Called after each module that ran, so that its result is not lost if a later one fails or is
    * interrupted. */
@@ -70,8 +70,10 @@ export class Engine {
   /** Run what has not run yet. Modules without all their inputs, or without a type, are left out.
    * @returns True, because nothing takes its place. An engine in a worker can also skip a run.
    * @throws {RunError} If modules fail. Everything that does not depend on them still runs. */
-  async run(pipeline: Pipeline, { targets, progress, finished }: RunOptions = {}): Promise<boolean> {
-    const needed = targets && new Set(targets.flatMap((name) => pipeline.upstream(name)));
+  async run(whole: Pipeline, { targets, progress, finished }: RunOptions = {}): Promise<boolean> {
+    const pipeline = whole.expanded;
+    const parts = targets?.flatMap((name) => (whole.find(name) ? whole.partsOf(name) : [name]));
+    const needed = parts && new Set(parts.flatMap((name) => pipeline.upstream(name)));
     const failures: Failure[] = [];
     let cause: unknown;
     for (const module of pipeline.modules) {

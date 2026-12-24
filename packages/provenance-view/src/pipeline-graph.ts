@@ -92,8 +92,11 @@ export class PipelineGraph {
         if (kind === 'group') groups.push(name);
         if (kind === 'group' && this.actions.isOpen(name)) visit(name);
         else if (kind === 'group') boxes.set(name, this.createGroup(pipeline, name, statuses, name === selected));
-        else if (kind === 'module')
+        else if (kind === 'module') {
           boxes.set(name, this.createModule(pipeline, name, statuses.get(name) ?? 'incomplete', name === selected));
+          // A composite opens like a group.
+          if (pipeline.typeOf(name).inside) groups.push(name);
+        }
       }
     };
     visit();
@@ -162,16 +165,21 @@ export class PipelineGraph {
     const type = pipeline.typeOf(name);
     const sources = pipeline.sourcesOf(name);
     const inputs = Object.keys(type.inputs).filter((port) => sources[port] || !type.inputs[port].isOptional);
-    return this.createBox(name, {
+    const box = this.createBox(name, {
       status,
       isSelected,
       title: this.actions.title(name),
-      detail: statusText(pipeline, name, status) || this.actions.detail(name),
+      detail:
+        statusText(pipeline, name, status) ||
+        this.actions.detail(name) ||
+        (type.inside ? groupText(pipeline, name) : ''),
       inputs,
       free: new Set(inputs.filter((port) => !sources[port])),
       outputs: Object.keys(type.outputs),
       nameOf: (port) => port,
     });
+    if (type.inside) box.button.classList.add('pv-composite');
+    return box;
   }
 
   private createFrame(pipeline: Pipeline, name: string, corner: Point, { width, height }: Size, isSelected: boolean) {

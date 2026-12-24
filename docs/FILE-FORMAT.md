@@ -42,6 +42,21 @@ the difference from the parent. In a pipeline,
   other group has, and `members`, which are names of modules and other groups. Nothing is in two groups. `title` and
   `isOpen` are optional. Groups change no result, so a program can ignore them. If all groups were single boxes, there
   would still be no cycles.
+- `definitions`, which is optional, says what the composites are made of. These are modules made of modules, see below.
+
+### Composites
+
+`definitions` is an object. Each name in it is the type of a composite, such as `shapes.outline/1`, and the value has
+
+- `name` and `version`, which are those in the type. `title`, `description`, `category`, `tags` and `icon` are optional.
+- `pipeline`: the modules inside, as described above. It can have composites and definitions of its own.
+- `inputs`: for each input, a list with the inputs inside that get the data, written as `module.port`
+- `outputs`: for each output, the one inside that it comes from
+- `parameters`: for each parameter, a list with those inside that it sets, written as `module.parameter`
+
+To run a pipeline, a program puts the modules from inside in the place of the composite. A parameter of the composite
+replaces the one inside, if the composite has it. Composites have no steps, but the modules inside do, and `types` in the
+file has only these.
 
 ## The steps
 

@@ -26,6 +26,7 @@ export class ViewDrawer {
   private readonly viewTypes: Record<string, DrawElement>;
   private readonly drawings = new Map<string, Drawing>();
   private readonly elements = new Map<string, HTMLElement>();
+  private readonly composites = new Map<string, HTMLElement>();
 
   constructor(engine: AppEngine, views: Record<string, DrawView>, viewTypes: Record<string, DrawElement>) {
     this.engine = engine;
@@ -34,10 +35,23 @@ export class ViewDrawer {
   }
 
   elementOf(name: string, pipeline: Pipeline): HTMLElement | undefined {
-    const type = pipeline.find(name) && pipeline.typeOf(name);
+    const { expanded } = pipeline;
+    if (pipeline.find(name) && pipeline.typeOf(name).inside) return this.elementAround(name, pipeline);
+    const type = expanded.find(name) && expanded.typeOf(name);
     if (!type || type.isUnknown || !Object.hasOwn(this.viewTypes, type.name)) return undefined;
     const element = this.elements.get(name) ?? document.createElement('div');
     this.elements.set(name, element);
+    return element;
+  }
+
+  /** The views inside a composite, one below the other. */
+  private elementAround(name: string, pipeline: Pipeline): HTMLElement | undefined {
+    const views = pipeline.partsOf(name).flatMap((part) => this.elementOf(part, pipeline) ?? []);
+    if (!views.length) return undefined;
+    const element = this.composites.get(name) ?? document.createElement('div');
+    this.composites.set(name, element);
+    const isSame = element.children.length === views.length && views.every((view, i) => element.children[i] === view);
+    if (!isSame) element.replaceChildren(...views);
     return element;
   }
 
@@ -62,7 +76,7 @@ export class ViewDrawer {
   /** Draw what changed. A view whose inputs are not there keeps showing what it has.
    * @param latest - The pipeline to show by the time the inputs have arrived.
    * @returns The first picture that a view made. */
-  async draw(pipeline: Pipeline, latest: () => Pipeline): Promise<string | undefined> {
+  async draw({ expanded: pipeline }: Pipeline, latest: () => Pipeline): Promise<string | undefined> {
     this.clear(pipeline);
     const statuses = statusOf(pipeline, this.engine.steps);
     const pictures = pipeline.modules

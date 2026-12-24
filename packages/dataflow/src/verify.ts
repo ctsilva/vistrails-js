@@ -18,8 +18,9 @@ import type { Step } from './provenance.ts';
  */
 export type Verdict = 'verified' | 'close' | 'recorded' | 'different' | 'unverified';
 
-/** Repeat every module of a pipeline without a cache, and compare the results with the record. */
-export async function verify(engine: Engine, pipeline: Pipeline): Promise<Map<string, Verdict>> {
+/** Repeat every module of a pipeline without a cache, and compare the results with the record. Those inside composites
+ * have their names in `pipeline.expanded`. */
+export async function verify(engine: Engine, { expanded: pipeline }: Pipeline): Promise<Map<string, Verdict>> {
   const fresh = new Engine(engine.types, { maxBytes: engine.maxBytes });
   const verdicts = new Map<string, Verdict>();
   for (const { name } of pipeline.modules) {

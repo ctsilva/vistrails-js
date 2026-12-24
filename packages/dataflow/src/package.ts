@@ -45,9 +45,19 @@ export function indexTypes(available: readonly Available[]): Map<string, ModuleT
   const types = new Map<string, ModuleType>();
   for (const entry of available) {
     if (isPackage(entry)) addOnce(packages, entry.name, entry, 'packages');
-    for (const type of isPackage(entry) ? entry.modules : [entry]) addOnce(types, typeId(type), type, 'module types');
+    for (const type of isPackage(entry) ? entry.modules : [entry]) addType(types, type);
   }
   return types;
+}
+
+/** A composite brings the types that it is made of, because an engine runs those. */
+function addType(types: Map<string, ModuleType>, type: ModuleType): void {
+  addOnce(types, typeId(type), type, 'module types');
+  const { inside } = type;
+  for (const { name } of inside?.pipeline.modules ?? []) {
+    const part = inside!.pipeline.typeOf(name);
+    if (!part.isUnknown && types.get(typeId(part)) !== part) addType(types, part);
+  }
 }
 
 function addOnce<T>(index: Map<string, T>, name: string, entry: T, kind: string): void {

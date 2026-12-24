@@ -232,6 +232,18 @@
     4px 4px 0 -1px var(--module-fill),
     4px 4px 0 1px var(--module-selected);
 }
+/* Its button, and names of parameters that say which module they belong to */
+.vt-members + button {
+  margin-bottom: 12px;
+}
+.vt-inspector label > span {
+  overflow-wrap: anywhere;
+}
+/* A module that is made of others has a double border. */
+.vt-composite > .vt-box {
+  outline: 1px solid var(--module-ink);
+  outline-offset: -4px;
+}
 .vt-frame {
   position: absolute;
   box-sizing: border-box;
