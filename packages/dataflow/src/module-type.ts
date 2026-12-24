@@ -56,7 +56,7 @@ export interface ModuleType<Inputs = any, Outputs = any, Parameters = any> {
   icon?: string;
   /** Describes the parameters, so that a form can be made for them. `defineModule` fills in what the defaults say. */
   parameters?: Record<string, ParameterInfo>;
-  /** Increase this whenever the same inputs could give a different result. */
+  /** Increase this whenever the same inputs could give a different result or other relations. */
   version: number;
   inputs: { [Port in keyof Inputs]: InputPort };
   /** A module without outputs is a view. The app draws its inputs, and an engine ignores it. */

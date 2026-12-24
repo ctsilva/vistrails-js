@@ -33,8 +33,9 @@ one per change. What the user did is the difference between the pipelines of a v
   one, such as a color, makes no new version.
 - **Data** is any value that never changes. Its `DataType` gives it a content ID, which is a hash,
   and says how many elements it has. Element 12 of a set is simply the one at position 12.
-- **A signature** is a hash of a module's type, parameters and the signatures before it. Equal
-  signatures mean equal results, so nothing with a known signature runs again.
+- **A signature** is a hash of a module's type, parameters and the signatures before it. In an
+  engine, nothing with a known signature runs again. Equal signatures also mean equal results in another engine, unless
+  the module or one before it is [random](#randomness).
 - **A relation** says which input elements became which output elements. It is optional. Without it, a
   result can still be traced to modules, but not to elements.
 
@@ -465,17 +466,24 @@ The editor has its own undo for every single edit, also of views and positions. 
 same functions as it does:
 
 ```js
-import { openDocument, saveDocument } from '@vistrails/dataflow';
+import { saveDocument } from '@vistrails/dataflow';
 
 const text = saveDocument({ history: session.acceptedDocument.history, steps: engine.steps, extra: { labels } });
-
-const { history, steps, extra } = openDocument(text); // throws if it is not such a file
-const engine = new Engine([tables], { steps });
-const session = new Session([tables], { history });
 ```
 
-`extra` is for what your app wants to add. [File format](FILE-FORMAT.md) describes the file. For a single pipeline,
-`JSON.stringify(pipeline)` is enough, and `new Pipeline([tables], description)` reads it.
+Here, `engine` and `session` are those that the app has been using. `extra` is for what your app wants to add, such as
+its `labels`. To open the file later, make new ones, with the same packages and module types:
+
+```js
+import { Engine, openDocument, Session } from '@vistrails/dataflow';
+
+const { history, steps, extra } = openDocument(text); // throws if it is not such a file
+const reopenedEngine = new Engine(types, { steps });
+const reopenedSession = new Session(types, { history });
+```
+
+[File format](FILE-FORMAT.md) describes the file. For a single pipeline,
+`JSON.stringify(pipeline)` is enough, and `new Pipeline(types, description)` reads it.
 
 There is no bulk data in a file. If a new `Engine` gets saved steps, it runs nothing that is in the record.
 When something needs the data of a step, the engine makes it again, and accepts only the recorded
@@ -515,12 +523,19 @@ which makes the module deterministic.
 
 | Verdict | Meaning |
 | --- | --- |
-| `verified` | The same result again |
-| `close` | Another result, but within what the module allows for rounding |
+| `verified` | The same output values again |
+| `close` | Other values, but within what the module allows for rounding |
 | `recorded` | Taken from the record, because the module is random |
-| `different` | Another result |
+| `different` | Other values |
 | `unverified` | Could not be checked: it did not run, it failed, or a module before it was not reproduced |
 
 JavaScript engines can round functions such as `Math.sin` differently. A module type whose results
 depend on that can define `isClose`. A solver, for example, can accept a
 difference that is smaller than its own stopping tolerance. After a `close` result, the check continues with the recorded one.
+
+The verdicts are about output values, not about relations. A file does not have the relations of a step. They come from
+running the module again, and `verify` has nothing to compare them with. Suppose that a table has two equal rows, and a
+module keeps the first one. If its code changes and keeps the second, the output is the same, so it is still `verified`,
+but `trace` now leads to the other row. So increase the `version` of a module type whenever its relations change, even if
+its outputs stay the same. Then an old file does not use the new code: its modules are
+[unknown](#files-with-unknown-modules), unless the app also has the old version.

@@ -71,6 +71,9 @@ The data is not in the file, because it can be computed again.
 - `outputs` describes the data: its `type`, an `id`, which is a hash of the content, and the number of `elements` in each
   set, which is a whole number from zero. A `summary` can have a small part of the data.
 
+Which elements of an input became which elements of an output is not in the file. A program finds out by running the
+module again, and cannot tell whether that was the same when the file was made.
+
 Views, which are modules without outputs, and settings have no steps. A module that did not run has none either.
 
 A hash is `sha256:` and the SHA-256 of JSON text without spaces, with the names in every object in the order of their

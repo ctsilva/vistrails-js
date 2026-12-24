@@ -1,6 +1,6 @@
 /**
  * @module Verify
- * Checks recorded results by computing them again.
+ * Checks recorded results by computing them again. It compares the outputs. The record has no relations to compare.
  */
 import { Engine, hasSameOutputs } from './engine.ts';
 import { isView } from './module-type.ts';

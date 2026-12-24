@@ -26,6 +26,33 @@ export async function run(page) {
   assert.equal(isSource, 'false');
   assert.match(await output(last), /Start, 2 versions/);
 
+  // The trace is about the chart as it is now, not as it was at first.
+  const tracing = cell('Which days made May warm?');
+  const chart = cell('Draw the chart, and start').locator('.out > img');
+  const countInMay = async () => {
+    const svg = decodeURIComponent((await chart.getAttribute('src')).split(',').slice(1).join(','));
+    return Number([...svg.matchAll(/<text[^>]*>(\d*)<\/text>/g)][4][1]);
+  };
+  const traceAfter = async (limit) => {
+    const before = await chart.getAttribute('src');
+    await cell('Sliders that change the pipeline').locator('[name="warm.limit"]').fill(limit);
+    await page.waitForFunction(([image, old]) => image.src !== old, [await chart.elementHandle(), before]);
+    await cell('Show the versions').locator('.pv-accept:visible').click();
+    const old = await tracing.locator('.out').innerText();
+    await tracing.locator('.run').click();
+    await page.waitForFunction(
+      ([element, text]) => element.innerText !== text && element.closest('.cell').dataset.state === 'done',
+      [await tracing.locator('.out').elementHandle(), old],
+    );
+    return (await tracing.locator('.out').innerText()).trim();
+  };
+  assert.equal(await countInMay(), months[4]);
+  const fewer = JSON.parse((await traceAfter('19')).split(/\n+/)[0]);
+  assert.ok(fewer.length > 0 && fewer.length < months[4], `${fewer.length} of ${months[4]} days`);
+  assert.equal(await countInMay(), fewer.length);
+  assert.equal(await traceAfter('26'), 'May has no warm days');
+  assert.equal(await countInMay(), 0);
+
   // The whole app, as one file
   const app = cell('app.js');
   await app.locator('.run').click();

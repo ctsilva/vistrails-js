@@ -294,15 +294,22 @@
           <h2>7. Where does it come from?</h2>
           <p>
             In step 1, <code>countWarmDays</code> returned a <em>relation</em>: which day was counted in which month.
-            With it, a number in the chart can be traced to the days behind it. Months count from 0, so 4 is May.
+            With it, a number in the chart can be traced to the days behind it. Months count from 0, so 4 is May. This
+            uses <code>app.engine</code> and <code>app.pipeline</code>, so it is about the chart that you see in step 4.
           </p>
           <figure class="cell" data-title="Which days made May warm?">
             <script type="text/plain">
               import { trace } from '@vistrails/dataflow';
 
-              const [origin] = await trace(engine, pipeline.output('warm.months'), 'months', [4]);
-              show(origin.elements);
-              show(origin.isSource);
+              // Wait until the chart is up to date.
+              await app.refresh();
+              const [origin] = await trace(app.engine, app.pipeline.output('warm.months'), 'months', [4]);
+              if (origin) {
+                show(origin.elements);
+                show(origin.isSource);
+              } else {
+                show('May has no warm days');
+              }
             </script>
           </figure>
           <p>
@@ -310,8 +317,9 @@
             The trace stopped there because <code>smoothDays</code> does not say which days it used.
           </p>
           <p class="try">
-            <strong>Try it.</strong> Let <code>smoothDays</code> return a relation as well, with a pair for each day
-            that is part of a mean. Then run everything up to here. The trace should reach the source, with more days.
+            <strong>Try it.</strong> Move a slider in step 5, and run this again. Then let
+            <code>smoothDays</code> return a relation as well, with a pair for each day that is part of a mean. Then run
+            everything up to here. The trace should reach the source, with more days.
           </p>
         </section>
 
