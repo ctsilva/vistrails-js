@@ -9,13 +9,15 @@ import { mapInputs, operationId, type Operation } from './operation.ts';
 
 /**
  * - `verified`: computing the step again gave the same result.
+ * - `close`: the result differs, but within what the operation allows for rounding. Later steps
+ *   use the saved result, so that they can be compared exactly.
  * - `recorded`: the data was supplied, not computed. This is so for imports, and for steps
  *   that are not deterministic. Later steps can still be verified.
  * - `different`: computing the step again gave another result.
  * - `unverified`: the step could not be checked, because its operation fails or is missing, its
  *   data is missing, or a step that it depends on was not reproduced.
  */
-export type Verdict = 'verified' | 'recorded' | 'different' | 'unverified';
+export type Verdict = 'verified' | 'close' | 'recorded' | 'different' | 'unverified';
 
 export interface ReplayOptions {
   operations: readonly Operation[];
@@ -64,10 +66,28 @@ class Replayer {
       // One bad step should not hide the verdicts on the others.
       return 'unverified';
     }
-    if (!isSameResult(step, repeated)) return 'different';
+    if (!isSameResult(step, repeated)) return this.compare(operation, step, repeated);
     for (const output of Object.keys(step.outputs))
       this.outputs.set(keyOf({ step: step.id, output }), { step: repeated.id, output });
     return 'verified';
+  }
+
+  /** Judge a result that is not identical to the saved one. */
+  private async compare(operation: Operation, saved: Step, repeated: Step): Promise<Verdict> {
+    if (!operation.isClose || saved.computation !== repeated.computation) return 'different';
+    const verdict = await this.supply(saved);
+    if (verdict !== 'recorded') return verdict;
+    const valuesOf = (refOf: (output: string) => DataRef) =>
+      Object.fromEntries(Object.keys(operation.outputs).map((port) => [port, this.provenance.value(refOf(port))]));
+    const isClose = operation.isClose(
+      valuesOf((output) => this.outputs.get(keyOf({ step: saved.id, output }))!),
+      valuesOf((output) => ({ step: repeated.id, output })),
+      mapInputs(repeated.inputs, (ref: DataRef) => this.provenance.value(ref)),
+      repeated.parameters,
+    );
+    if (isClose) return 'close';
+    for (const output of Object.keys(saved.outputs)) this.outputs.delete(keyOf({ step: saved.id, output }));
+    return 'different';
   }
 
   /** Use saved data in place of running a step, after checking that it is the right data. */

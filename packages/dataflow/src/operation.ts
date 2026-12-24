@@ -31,6 +31,9 @@ export interface Operation<Inputs = any, Outputs = any, Parameters = any> {
   outputs: { [Port in keyof Outputs]: DataType<Outputs[Port]> };
   /** Set to false if equal inputs and parameters can give different outputs. */
   isDeterministic?: boolean;
+  /** Whether a repeated result agrees with a saved one that is not identical. Set this if
+   * rounding can differ between machines. Without it, replay accepts only equal results. */
+  isClose?(saved: Outputs, repeated: Outputs, inputs: Inputs, parameters: Parameters): boolean;
   /** Check the parameters and fill in the defaults, which can depend on the inputs. The result
    * must be JSON data. Provenance keeps it, so resolving it again must not change it. */
   resolve(parameters: Partial<Parameters>, inputs: Inputs): Parameters;

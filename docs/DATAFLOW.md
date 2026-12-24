@@ -81,6 +81,11 @@ the data separately. `replay` computes the steps again and gives a verdict on ea
 | Verdict | Meaning |
 | --- | --- |
 | `verified` | The same result again |
+| `close` | Another result, but within the tolerance of the operation |
 | `recorded` | Supplied from saved data: imports and random steps |
 | `different` | Another result |
 | `unverified` | Could not be checked: something is missing, or an earlier step was not reproduced |
+
+JavaScript engines can round functions such as `Math.sin` differently. An operation whose
+results depend on that can define `isClose`. ICP accepts poses that differ by less than its
+own stopping tolerance. After a `close` step, replay continues with the saved result.
