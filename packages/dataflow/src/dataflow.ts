@@ -49,6 +49,8 @@ export interface RunOptions {
   previous?: Run;
   /** Names of the nodes whose results are needed. Others run only if these depend on them. */
   targets?: readonly string[];
+  /** Receives what a running node reports. */
+  progress?: (node: string, value: unknown) => void;
 }
 
 /** A dataflow never changes. Its methods return a new one, so a history can keep them all. */
@@ -105,14 +107,15 @@ export class Dataflow {
   async run(
     provenance: Provenance,
     sources: Record<string, DataRef>,
-    { previous, targets }: RunOptions = {},
+    { previous, targets, progress }: RunOptions = {},
   ): Promise<Run> {
     this.assertSources(provenance, sources);
     const steps: Record<string, number> = {};
     const find = linkResolver(sources, steps);
     for (const node of this.nodesFor(targets)) {
       const inputs = mapInputs(node.inputs, find);
-      const step = previousStep(provenance, node, inputs, previous) ?? (await this.runNode(provenance, node, inputs));
+      const step =
+        previousStep(provenance, node, inputs, previous) ?? (await this.runNode(provenance, node, inputs, progress));
       steps[node.name] = step.id;
     }
     return { dataflow: this.toJSON(), sources: structuredClone(sources), steps };
@@ -136,10 +139,16 @@ export class Dataflow {
     }
   }
 
-  private async runNode(provenance: Provenance, node: DataflowNode, inputs: Step['inputs']): Promise<Step> {
+  private async runNode(
+    provenance: Provenance,
+    node: DataflowNode,
+    inputs: Step['inputs'],
+    progress: RunOptions['progress'],
+  ): Promise<Step> {
     // After a file is opened, only some of the data is in memory.
     for (const { step } of Object.values(inputs).flat()) await provenance.restore(step, this.operations);
-    return provenance.run(this.operationOf(node), inputs, node.parameters);
+    const report = progress && ((value: unknown) => progress(node.name, value));
+    return provenance.run(this.operationOf(node), inputs, node.parameters, report);
   }
 
   /** The targets and everything that they depend on, or all nodes. */

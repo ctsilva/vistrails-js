@@ -78,6 +78,10 @@ history. None of them contains data. `Provenance.open` checks saved steps and st
 data. Supply what you saved with `provide`. `restore` computes the rest again, and accepts only
 the recorded result. A dataflow does this by itself when it needs earlier data.
 
+Give a `Provenance` a `ResultCache` to keep results between sessions, for example in a browser
+database. The cache decides which operations are worth keeping. A damaged entry is ignored and
+computed again. Replay never uses the cache.
+
 ## Randomness
 
 Equal deterministic computations run once, although each use gets its own step. Set
@@ -100,6 +104,7 @@ the data separately. `replay` computes the steps again and gives a verdict on ea
 | `recorded` | Supplied from saved data: imports and random steps |
 | `different` | Another result |
 | `unverified` | Could not be checked: something is missing, or an earlier step was not reproduced |
+| `skipped` | None of the `targets` needs it |
 
 JavaScript engines can round functions such as `Math.sin` differently. An operation whose
 results depend on that can define `isClose`. ICP accepts poses that differ by less than its

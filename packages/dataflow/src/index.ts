@@ -6,6 +6,7 @@
  * user got there. Each works without the others. A `Run` connects a dataflow to its provenance,
  * and each version of a history has one.
  */
+export type { CachedResult, ResultCache } from './cache.ts';
 export { contentId, digest, type ContentId } from './content-id.ts';
 export { describe, type DataType, type Datum } from './data.ts';
 export {

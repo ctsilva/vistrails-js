@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Dataflow, History, Provenance, trace } from '@faceta/dataflow';
+import { Dataflow, History, Provenance, replay, trace } from '@faceta/dataflow';
 import { birdsPerHabitat, filter, join, sightings, species, sum, table } from '../examples/birds.mjs';
 
 const operations = [join, filter, sum];
@@ -98,4 +98,66 @@ test('damaged records and other results are refused', async () => {
   await opened.provide(table, species);
   const wrong = { ...sum, run: () => ({ outputs: { bars: [] } }) };
   await assert.rejects(opened.restore(run.steps.chart, [join, filter, wrong]), /another result/);
+});
+
+test('a cache serves other records, and damaged entries are computed again', async () => {
+  const entries = new Map();
+  const cache = {
+    get: async (computation) => structuredClone(entries.get(computation)),
+    put: async (computation, operation, result) => {
+      if (operation !== 'table.join/1') entries.set(computation, structuredClone(result));
+    },
+  };
+  const ran = [];
+  const counted = operations.map((operation) => ({
+    ...operation,
+    run(...given) {
+      ran.push(operation.name);
+      return operation.run(...given);
+    },
+  }));
+  const flow = new Dataflow(counted, birdsPerHabitat.toJSON());
+  const chartOf = async (provenance) => {
+    ran.length = 0;
+    const sources = {
+      sightings: await provenance.import(table, sightings, 'sightings'),
+      species: await provenance.import(table, species, 'species'),
+    };
+    const run = await flow.run(provenance, sources);
+    const chart = { step: run.steps.chart, output: 'bars' };
+    return [provenance.value(chart), trace(provenance, chart, 'bars', [0])];
+  };
+  const first = await chartOf(new Provenance(cache));
+  assert.deepEqual(ran, ['table.join', 'table.filter', 'table.sum']);
+  assert.deepEqual(await chartOf(new Provenance(cache)), first);
+  // The cache chose not to keep the join.
+  assert.deepEqual(ran, ['table.join']);
+  for (const entry of entries.values()) (entry.outputs.bars ?? entry.outputs.table).pop();
+  assert.deepEqual(await chartOf(new Provenance(cache)), first);
+  assert.deepEqual(ran, ['table.join', 'table.filter', 'table.sum']);
+  const broken = { get: () => Promise.reject(Error('blocked')), put: () => Promise.reject(Error('full')) };
+  assert.deepEqual(await chartOf(new Provenance(broken)), first);
+});
+
+test('a replay can check one version, and running nodes report progress', async () => {
+  const { provenance, history } = await example();
+  const { run } = history.versions[1];
+  const { verdicts } = await replay(save(provenance.steps), {
+    operations,
+    types: [table],
+    load: (id) => [sightings, species][provenance.steps.findIndex(({ outputs }) => outputs.data?.id === id)],
+    targets: [run.steps.chart],
+  });
+  assert.deepEqual(verdicts, ['recorded', 'recorded', 'verified', 'skipped', 'skipped', 'verified', 'verified']);
+
+  const slow = { ...sum, run: (inputs, parameters, progress) => (progress?.(0.5), sum.run(inputs, parameters)) };
+  const reports = [];
+  const flow = new Dataflow([join, filter, slow], birdsPerHabitat.toJSON());
+  const fresh = new Provenance();
+  const sources = {
+    sightings: await fresh.import(table, sightings, 'sightings'),
+    species: await fresh.import(table, species, 'species'),
+  };
+  await flow.run(fresh, sources, { progress: (...report) => reports.push(report) });
+  assert.deepEqual(reports, [['chart', 0.5]]);
 });

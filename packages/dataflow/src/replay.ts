@@ -6,6 +6,7 @@ import type { ContentId } from './content-id.ts';
 import type { DataType } from './data.ts';
 import { IMPORT, IMPORTED, Provenance, type DataRef, type Step } from './provenance.ts';
 import { mapInputs, operationId, type Operation } from './operation.ts';
+import { lineage } from './trace.ts';
 
 /**
  * - `verified`: computing the step again gave the same result.
@@ -16,14 +17,17 @@ import { mapInputs, operationId, type Operation } from './operation.ts';
  * - `different`: computing the step again gave another result.
  * - `unverified`: the step could not be checked, because its operation fails or is missing, its
  *   data is missing, or a step that it depends on was not reproduced.
+ * - `skipped`: none of the requested targets needs the step.
  */
-export type Verdict = 'verified' | 'close' | 'recorded' | 'different' | 'unverified';
+export type Verdict = 'verified' | 'close' | 'recorded' | 'different' | 'unverified' | 'skipped';
 
 export interface ReplayOptions {
   operations: readonly Operation[];
   types: readonly DataType<any>[];
   /** Supplies saved or original data. Return undefined if it is not available. */
   load(id: ContentId): unknown;
+  /** Steps to check, along with everything they depend on. By default, all. */
+  targets?: readonly number[];
 }
 
 /** Repeat every step in order. The verdicts have the order of the steps. The new record
@@ -33,10 +37,11 @@ export async function replay(
   options: ReplayOptions,
 ): Promise<{ verdicts: Verdict[]; provenance: Provenance }> {
   const replayer = new Replayer(options);
+  const needed = options.targets && new Set(options.targets.flatMap((id) => lineage(steps, id)));
   const verdicts: Verdict[] = [];
   for (const [i, step] of steps.entries()) {
     if (step.id !== i) throw Error('Steps are out of order');
-    verdicts.push(await replayer.repeat(step));
+    verdicts.push(!needed || needed.has(step) ? await replayer.repeat(step) : 'skipped');
   }
   return { verdicts, provenance: replayer.provenance };
 }

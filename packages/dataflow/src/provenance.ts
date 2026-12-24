@@ -5,6 +5,7 @@
  * Steps can be run one by one, or by a `Dataflow`. The records are JSON and
  * never contain the data. Values stay in memory, by content ID.
  */
+import { findResult, keepResult, type ResultCache } from './cache.ts';
 import { contentId, type ContentId } from './content-id.ts';
 import { describe, type DataType, type Datum } from './data.ts';
 import { assertInputs, mapInputs, operationId, type Operation } from './operation.ts';
@@ -52,10 +53,22 @@ const elementArray: DataType<Uint32Array> = {
   elements: () => ({}),
 };
 
+/** How to compute a step. */
+interface Execution {
+  computation: ContentId;
+  progress?: (value: unknown) => void;
+}
+
 export class Provenance {
+  private readonly cache?: ResultCache;
   private readonly records: Step[] = [];
   /** Data and relation arrays. */
   private readonly values = new Map<ContentId, unknown>();
+
+  /** @param cache - Keeps results beyond the life of this object. */
+  constructor(cache?: ResultCache) {
+    this.cache = cache;
+  }
 
   /**
    * Open saved steps. The record does not contain the data. Supply it with `provide`, or
@@ -63,8 +76,8 @@ export class Provenance {
    *
    * @throws If a step does not follow from the ones before it.
    */
-  static async open(steps: readonly Step[]): Promise<Provenance> {
-    const provenance = new Provenance();
+  static async open(steps: readonly Step[], cache?: ResultCache): Promise<Provenance> {
+    const provenance = new Provenance(cache);
     for (const step of structuredClone(steps)) {
       if (step.id !== provenance.records.length) throw Error('Steps are out of order');
       const inputs = mapInputs(step.inputs, (ref: DataRef) => provenance.datum(ref).id);
@@ -112,6 +125,7 @@ export class Provenance {
     operation: Operation<Inputs, Outputs, Parameters>,
     inputs: { [Port in keyof Inputs]: DataRef | DataRef[] },
     parameters: Partial<Parameters> = {},
+    progress?: (value: unknown) => void,
   ): Promise<Step> {
     assertInputs(operation, inputs, (ref: DataRef) => this.datum(ref).type);
     const values = mapInputs(inputs, (ref: DataRef) => this.value(ref));
@@ -122,7 +136,7 @@ export class Provenance {
       parameters: resolved,
     });
     const earlier = operation.isDeterministic === false ? undefined : this.findComputation(computation);
-    const results = earlier ?? (await this.execute(operation, inputs, values, resolved));
+    const results = earlier ?? (await this.execute(operation, inputs, values, resolved, { computation, progress }));
     return this.append({
       operation: operationId(operation),
       inputs: structuredClone(inputs) as Step['inputs'],
@@ -162,7 +176,7 @@ export class Provenance {
     for (const ref of Object.values(step.inputs).flat())
       if (!this.values.has(this.datum(ref).id)) await this.restore(ref.step, operations);
     const values = mapInputs(step.inputs, (ref: DataRef) => this.value(ref));
-    const { outputs } = await this.execute(operation, step.inputs, values, step.parameters);
+    const { outputs } = await this.execute(operation, step.inputs, values, step.parameters, step);
     for (const [port, { id: saved }] of Object.entries(step.outputs))
       if (outputs[port]?.id !== saved && !this.values.has(saved))
         throw Error(`${step.operation} gave another result than the recorded one`);
@@ -201,8 +215,11 @@ export class Provenance {
     inputs: Step['inputs'],
     inputValues: object,
     parameters: object,
+    { computation, progress }: Execution,
   ): Promise<Pick<Step, 'outputs' | 'relations'>> {
-    const { outputs: values, relations = [] } = await operation.run(inputValues, parameters);
+    const cache = operation.isDeterministic === false ? undefined : this.cache;
+    const found = await findResult(cache, computation, operation);
+    const { outputs: values, relations = [] } = found ?? (await operation.run(inputValues, parameters, progress));
     const outputs: Step['outputs'] = {};
     for (const [port, type] of Object.entries<DataType<unknown>>(operation.outputs))
       outputs[port] = await describe(type, values[port]);
@@ -211,6 +228,7 @@ export class Provenance {
     for (const [port, datum] of Object.entries(outputs)) this.values.set(datum.id, values[port]);
     const records: RelationRecord[] = [];
     for (const relation of relations) records.push({ ...relation, map: await this.storeMap(relation.map) });
+    if (!found) await keepResult(cache, computation, operation, { outputs: values, relations });
     return { outputs, relations: records };
   }
 

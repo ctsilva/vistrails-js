@@ -37,8 +37,13 @@ export interface Operation<Inputs = any, Outputs = any, Parameters = any> {
   /** Check the parameters and fill in the defaults, which can depend on the inputs. The result
    * must be JSON data. Provenance keeps it, so resolving it again must not change it. */
   resolve(parameters: Partial<Parameters>, inputs: Inputs): Parameters;
-  /** Compute the outputs without changing the inputs. */
-  run(inputs: Inputs, parameters: Parameters): OperationResult<Outputs> | Promise<OperationResult<Outputs>>;
+  /** Compute the outputs without changing the inputs. A slow operation can call `progress` with
+   * anything that is useful to show meanwhile. */
+  run(
+    inputs: Inputs,
+    parameters: Parameters,
+    progress?: (value: unknown) => void,
+  ): OperationResult<Outputs> | Promise<OperationResult<Outputs>>;
 }
 
 /** Name and version, as they appear in records. */
