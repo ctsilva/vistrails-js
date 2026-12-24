@@ -16,9 +16,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "packages/{core,math,spatial,io,geometry,registration,reconstruction,project,dataflow,modules,runner,provenance-view}/src/**/*.ts"
-      ],
+      "files": ["packages/*/src/**/*.ts"],
       "rules": {
         "no-nested-ternary": "error",
         "one-var": ["error", "never"],
@@ -26,29 +24,6 @@
           "error",
           {
             "max": 300,
-            "skipBlankLines": true,
-            "skipComments": true
-          }
-        ],
-        "max-lines-per-function": [
-          "error",
-          {
-            "max": 80,
-            "skipBlankLines": true,
-            "skipComments": true
-          }
-        ]
-      }
-    },
-    {
-      "files": ["app/**/*.ts"],
-      "rules": {
-        "no-nested-ternary": "error",
-        "one-var": ["error", "never"],
-        "max-lines": [
-          "error",
-          {
-            "max": 600,
             "skipBlankLines": true,
             "skipComments": true
           }

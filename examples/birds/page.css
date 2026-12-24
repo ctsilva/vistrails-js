@@ -1,5 +1,5 @@
-@import '../theme.css';
-@import '@faceta/provenance-view/style.css';
+@import '@vistrails/provenance-view/theme.css';
+@import '@vistrails/provenance-view/style.css';
 
 * {
   box-sizing: border-box;

@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.library.json",
+  "compilerOptions": {
+    "rootDir": "packages",
+    "customConditions": ["vistrails-source"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["packages/*/src"]
+}

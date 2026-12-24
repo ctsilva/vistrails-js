@@ -5,7 +5,7 @@
  * Long runs of routine versions become one link that can be opened and closed. A version is routine if
  * nothing branches from it, and the user did not write about it, prefer it or select it.
  */
-import type { HistoryDescription, Version } from '@faceta/dataflow';
+import type { HistoryDescription, Version } from '@vistrails/dataflow';
 
 /** Shorter runs stay as they are, because a link that stands for them would save no space. */
 const MIN_COLLAPSED = 3;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { History, Session } from '@faceta/dataflow';
-import { birdModules, birdsPerHabitat } from '../examples/birds.mjs';
+import { History, Session } from '@vistrails/dataflow';
+import { birdModules, birdsPerHabitat } from '../examples/birds/birds.mjs';
 
 const save = (value) => JSON.parse(JSON.stringify(value));
 const weeks = (min) => birdsPerHabitat.configure('season', { column: 'week', min });

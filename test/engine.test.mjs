@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Engine, follow, NO_ELEMENT, Pipeline, statusOf, stepOf, trace, typeId, verify } from '@faceta/dataflow';
-import { birdModules, birdsPerHabitat, chart, filter, join, readTable, sum } from '../examples/birds.mjs';
+import { Engine, follow, NO_ELEMENT, Pipeline, statusOf, stepOf, trace, typeId, verify } from '@vistrails/dataflow';
+import { birdModules, birdsPerHabitat, chart, filter, join, readTable, sum } from '../examples/birds/birds.mjs';
 
 const save = (value) => JSON.parse(JSON.stringify(value));
 const barsOf = (pipeline) => ({ step: pipeline.signatures.get('count'), output: 'bars' });

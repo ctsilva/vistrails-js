@@ -1,0 +1,24 @@
+/* Default colors of the provenance panel. A page can link this file, or define these variables itself. */
+:root {
+  --text: #203549;
+  --text-muted: #53697e;
+  --text-secondary: #48617a;
+  --text-accent: #09637a;
+  --text-preferred: #865300;
+
+  --accent: #106780;
+  --accent-hover: #0c5369;
+  --border: #d6e1e8;
+  --border-strong: #cedce6;
+  --border-control: #c6d3df;
+  --fill-hover: #eef6fa;
+  --fill-inset: #f1f6fa;
+
+  --selected-outline: #137891;
+  --selected-fill: #d8f1f5;
+  --edge: #7495a9;
+  --edge-strong: #47758e;
+
+  --glass-rgb: 249 253 255;
+  --shadow-rgb: 23 55 75;
+}

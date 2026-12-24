@@ -1,4 +1,4 @@
-/* Looks of the version panel and the step graph. The page defines the colors as variables:
+/* Looks of the version panel and the step graph. The colors are variables, from theme.css or from the page:
  * --text, --text-muted, --text-secondary, --text-accent, --text-preferred, --accent,
  * --accent-hover, --border, --border-strong, --border-control, --fill-hover, --fill-inset,
  * --selected-outline, --selected-fill, --edge, --edge-strong, --glass-rgb and --shadow-rgb. */

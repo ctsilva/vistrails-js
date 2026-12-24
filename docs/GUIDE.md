@@ -1,8 +1,8 @@
-# Dataflow and provenance
+# Guide
 
-`@faceta/dataflow` is a small library without dependencies. It knows nothing about scans or meshes,
-so other projects can use it for their own data. `@faceta/modules` supplies Faceta's geometry, and
-`@faceta/project` builds scan projects on both.
+`@vistrails/dataflow` describes computations, runs them, and records what they did. It has no dependencies,
+and it works on any kind of data. `@vistrails/runner` runs it in a Web Worker, and `@vistrails/provenance-view`
+shows it.
 
 ## Four parts
 
@@ -41,42 +41,84 @@ data, the pipeline leaves it open, and the step has the value that was used.
 ## Example
 
 ```js
-import { Engine, follow, Pipeline, trace } from '@faceta/dataflow';
-import { mesh, simplifySurface, smoothSurface } from '@faceta/modules';
+import { Engine, follow, Pipeline, trace } from '@vistrails/dataflow';
 
-const readBunny = {
-  name: 'bunny.read',
+// What flows: lists of numbers. The parts identify a list, and its elements can be traced.
+const numbers = {
+  name: 'numbers',
+  parts: (values) => ({ values }),
+  elements: (values) => ({ numbers: values.length }),
+};
+
+// Three kinds of modules
+const read = {
+  name: 'read',
   version: 1,
   inputs: {},
-  outputs: { mesh },
-  resolve: (parameters) => parameters,
-  run: () => ({ outputs: { mesh: bunny } }),
+  outputs: { values: numbers },
+  resolve: ({ values }) => ({ values }),
+  run: (_, { values }) => ({ outputs: { values } }),
 };
-const types = [readBunny, smoothSurface, simplifySurface];
+const smooth = {
+  name: 'smooth',
+  version: 1,
+  inputs: { values: { type: numbers } },
+  outputs: { values: numbers },
+  resolve: ({ weight = 0.5 }) => ({ weight }),
+  run({ values }, { weight }) {
+    const mix = (value, before) => (1 - weight) * value + weight * before;
+    return { outputs: { values: values.map((value, i) => mix(value, values[i - 1] ?? value)) } };
+  },
+};
+const above = {
+  name: 'above',
+  version: 1,
+  inputs: { values: { type: numbers } },
+  outputs: { values: numbers },
+  resolve: ({ limit = 0 }) => ({ limit }),
+  run({ values }, { limit }) {
+    const kept = values.flatMap((value, i) => (value > limit ? [i] : []));
+    // Says which input became which output, so that results can be traced.
+    const pairs = Uint32Array.from(kept.flatMap((i, place) => [i, place]));
+    const relation = {
+      input: 'values',
+      from: 'numbers',
+      output: 'values',
+      to: 'numbers',
+      map: { kind: 'pairs', pairs },
+    };
+    return { outputs: { values: kept.map((i) => values[i]) }, relations: [relation] };
+  },
+};
+const types = [read, smooth, above];
 
 // What to compute
 const pipeline = new Pipeline(types)
-  .add('read', readBunny)
-  .add('smooth', smoothSurface, { iterations: 5 })
-  .add('simplify', simplifySurface, { ratio: 0.1 })
-  .connect('read.mesh', 'smooth.mesh')
-  .connect('smooth.mesh', 'simplify.mesh');
+  .add('days', read, { values: [12, 20, 28, 24, 10] })
+  .add('smooth', smooth, { weight: 0.5 })
+  .add('warm', above, { limit: 20 })
+  .connect('days.values', 'smooth.values')
+  .connect('smooth.values', 'warm.values');
 
 // Compute it
 const engine = new Engine(types);
 await engine.run(pipeline);
-const result = { step: pipeline.signatures.get('simplify'), output: 'mesh' };
-const small = await engine.value(result);
+const result = { step: pipeline.signatures.get('warm'), output: 'values' };
+console.log(await engine.value(result)); // [24, 26]
 
-// Which vertices of the bunny became vertex 100?
-await trace(engine, result, 'vertices', [100]);
+// Which smoothed day became the second result?
+const [origin] = await trace(engine, result, 'numbers', [1]);
+console.log(origin.elements); // [3]
 
-// Which vertices of the result came from vertices 5 and 6?
-const source = { step: pipeline.signatures.get('read'), output: 'mesh' };
-await follow(engine, { from: source, set: 'vertices', elements: [5, 6] }, { to: result, set: 'vertices' });
+// What became of the smoothed days 0 and 2?
+const source = { step: pipeline.signatures.get('smooth'), output: 'values' };
+const found = await follow(engine, { from: source, set: 'numbers', elements: [0, 2] }, { to: result, set: 'numbers' });
+console.log(found.elements); // [0]
 
-// Change a setting. Smoothing does not run again.
-await engine.run(pipeline.configure('simplify', { ratio: 0.01 }));
+// Change a setting. Only the last module runs again.
+const ran = [];
+await engine.run(pipeline.configure('warm', { limit: 15 }), { finished: ({ type }) => ran.push(type) });
+console.log(ran); // ['above/1']
 ```
 
 Pipelines never change. `add`, `configure`, `connect` and `remove` return a new one. It can be
@@ -84,10 +126,9 @@ incomplete: modules without all their inputs just do not run. `statusOf(pipeline
 which modules are `done`, `outdated` or `incomplete`. To compute only some modules, name them in
 `targets`.
 
-[examples/birds.mjs](../examples/birds.mjs) does the same for tables: it joins and filters bird
-sightings, counts them for a bar chart, and traces a bar back to its rows. Run it with
-`npm run example`, or open `/birds/` on the development server to see it with the panel described
-below.
+This is [examples/temperatures.mjs](../examples/temperatures.mjs). [examples/birds](../examples/birds) is a
+small app: it joins two tables, counts them for a bar chart, and has the panel described below. Open `/birds/`
+on the development server, or run `npm run example` to see which rows are behind each bar.
 
 ## Quick and slow modules
 
@@ -156,10 +197,10 @@ const history = History.start(pipeline.toJSON(), 'First');
 const session = new Session(types, { history: history.toJSON() });
 session.subscribe(() => draw(session));
 
-session.edit(session.pipeline.configure('smooth', { iterations: 9 })); // a draft
+session.edit(session.pipeline.configure('smooth', { weight: 0.9 })); // a draft
 await engine.run(session.pipeline);
 session.propose('Smoother'); // now it is a preview
-session.annotate(session.current.id, 'Fewer bumps on the back');
+session.annotate(session.current.id, 'Less noise at night');
 session.accept(); // or session.reject()
 
 session.undo(); // to the parent
@@ -170,7 +211,7 @@ A slider or a drag changes the pipeline many times before the user lets go. Show
 and make an edit of the last one:
 
 ```js
-session.adjust(session.pipeline.configure('smooth', { iterations: 7 })); // for every movement
+session.adjust(session.pipeline.configure('smooth', { weight: 0.7 })); // for every movement
 session.commit(); // or session.revert()
 ```
 
@@ -186,15 +227,15 @@ or any other, so that histories could be merged later.
 
 ## Running in a worker
 
-`@faceta/runner` keeps the page responsive. In the worker, `serve` answers requests with an engine. The app
+`@vistrails/runner` keeps the page responsive. In the worker, `serve` answers requests with an engine. The app
 defines `open`, and can add requests of its own:
 
 ```js
-import { serve } from '@faceta/runner';
+import { serve } from '@vistrails/runner';
 
 serve({
   open: async ({ files }, steps) => ({ engine: new Engine(await typesFor(files), { steps }), reply: undefined }),
-  normals: async ({ ref }, engine) => vertexNormals(await engine.value(ref)),
+  mean: async ({ ref }, engine) => meanOf(await engine.value(ref)),
 });
 ```
 
@@ -202,7 +243,7 @@ On the page, an `EngineClient` has the record and gets the data, and a `Runner` 
 each edit, then shows the preview.
 
 ```js
-import { EngineClient, Runner } from '@faceta/runner';
+import { EngineClient, Runner } from '@vistrails/runner';
 
 const client = new EngineClient(() => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }));
 await client.open({ files });
@@ -212,7 +253,7 @@ runner.open(session);
 await runner.edit(pipeline); // waits as a draft if something slow has to run
 await runner.edit(pipeline, { isAsked: true }); // runs it anyway
 runner.adjust(pipeline); // for every movement of the pointer, and then runner.commit()
-const mesh = await client.value(result);
+const values = await client.value(result);
 ```
 
 If changes come faster than they run, only the last one runs next. `client.stop()` ends the worker, and
@@ -221,13 +262,13 @@ that returns only what the page needs, or its own output.
 
 ## Showing it
 
-`@faceta/provenance-view` has one panel for all of this, for any app:
+`@vistrails/provenance-view` has one panel for all of this, for any app:
 
 ```js
-import { ProvenancePanel } from '@faceta/provenance-view';
+import { ProvenancePanel } from '@vistrails/provenance-view';
 
 const panel = new ProvenancePanel({
-  describe: (version) => ({ detail: '9 iterations', action: 'Smoothed the bunny' }),
+  describe: (version) => ({ detail: 'Weight 0.9', action: 'Smoothed the days' }),
   select: (id) => session.select(id),
   settle: (isAccepted) => (isAccepted ? session.accept() : session.reject()),
   run: () => runDraft(),
@@ -238,8 +279,8 @@ panel.show(session); // it follows the session from here on
 ```
 
 It has the version tree, the gallery, search, details, undo and redo, previews, and the pipeline with
-the state of each module. The page must link `@faceta/provenance-view/style.css` and define the color
-variables listed there. `app/birds/` is a complete small example.
+the state of each module. The page must link `@vistrails/provenance-view/style.css`, and either `theme.css`
+from the same package or its own values for these colors. `examples/birds` is a complete small example.
 
 ## Saving
 
@@ -248,7 +289,7 @@ contains bulk data. Give saved steps to a new `Engine`, and it runs nothing that
 When something needs the data of a step, the engine makes it again, and accepts only the recorded
 result.
 
-A data type can put a `summary` in the record, such as the poses of the scans. A module type with
+A data type can put a `summary` in the record, such as the dates in a table. A module type with
 `restore` can make its outputs from these summaries, without running.
 
 Give an engine a `cache` to keep slow results between sessions, for example in a browser database. A
@@ -274,5 +315,5 @@ which makes the module deterministic.
 | `unverified` | Could not be checked: it did not run, it failed, or a module before it was not reproduced |
 
 JavaScript engines can round functions such as `Math.sin` differently. A module type whose results
-depend on that can define `isClose`. ICP accepts poses that differ by less than its own stopping
-tolerance. After a `close` result, the check continues with the recorded one.
+depend on that can define `isClose`. A solver, for example, can accept a
+difference that is smaller than its own stopping tolerance. After a `close` result, the check continues with the recorded one.

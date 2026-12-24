@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { contentId, createSettings, describe, Engine, Pipeline, statusOf } from '@faceta/dataflow';
+import { contentId, createSettings, describe, Engine, Pipeline, statusOf } from '@vistrails/dataflow';
 import { sha256 } from '../packages/dataflow/src/sha256.ts';
-import { birdModules, birdsPerHabitat, chart, filter, join, readTable, sum } from '../examples/birds.mjs';
+import { birdModules, birdsPerHabitat, chart, filter, join, readTable, sum } from '../examples/birds/birds.mjs';
 
 const names = (pipeline) => pipeline.modules.map(({ name }) => name);
 

@@ -1,31 +1,33 @@
-// Run the browser scripts against a private dev server. They need the local bunny
-// scans, BPA.js and a Playwright Chromium (npx playwright install chromium).
-import { spawn } from 'node:child_process';
+// Runs the browser tests on a private server. They need `npx playwright install chromium`.
+import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
-const scripts = ['pair', 'bunny', 'files', 'birds'].map((name) => `test/browser/${name}.mjs`);
+const NAMES = ['birds'];
+const TIMEOUT_MS = 10_000;
 
 const server = await createServer({ server: { port: 0 }, logLevel: 'error' });
 await server.listen();
-const url = server.resolvedUrls.local[0];
+const [address] = server.resolvedUrls.local;
+const browser = await chromium.launch();
 
-function run(script) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, ['--conditions=faceta-source', script], {
-      env: { ...process.env, VIEWER_URL: url },
-    });
-    const output = [];
-    child.stdout.on('data', (chunk) => output.push(chunk));
-    child.stderr.on('data', (chunk) => output.push(chunk));
-    child.on('close', (code) => resolve({ script, code, output: Buffer.concat(output) }));
-  });
-}
-
-try {
-  for (const { script, code, output } of await Promise.all(scripts.map(run))) {
-    console.log(`\n${code === 0 ? 'PASS' : 'FAIL'} ${script}\n${output}`);
-    if (code !== 0) process.exitCode = 1;
+async function runTest(name) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  page.setDefaultTimeout(TIMEOUT_MS);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  try {
+    const { path, run } = await import(`./${name}.mjs`);
+    await page.goto(address + path);
+    await run(page);
+    if (errors.length) throw Error(`The page reported errors:\n${errors.join('\n')}`);
+    console.log(`✔ ${name}`);
+  } catch (error) {
+    console.log(`✖ ${name}\n${error.stack}\n${errors.join('\n')}`);
+    process.exitCode = 1;
   }
-} finally {
-  await server.close();
 }
+
+await Promise.all(NAMES.map(runTest));
+await browser.close();
+await server.close();

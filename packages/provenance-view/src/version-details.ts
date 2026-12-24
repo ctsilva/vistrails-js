@@ -2,7 +2,7 @@
  * @module VersionDetails
  * Shows one version with its picture, name, action and note, and lets the user change them.
  */
-import type { Session, Version, Versioned } from '@faceta/dataflow';
+import type { Session, Version, Versioned } from '@vistrails/dataflow';
 import { create, fillField } from './elements.ts';
 import { dateText } from './search.ts';
 

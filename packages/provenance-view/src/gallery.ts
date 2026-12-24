@@ -2,7 +2,7 @@
  * @module Gallery
  * Shows the pictures of the versions, newest first.
  */
-import type { HistoryDescription, Version } from '@faceta/dataflow';
+import type { HistoryDescription, Version } from '@vistrails/dataflow';
 import { create } from './elements.ts';
 
 export interface GalleryOptions {

@@ -2,7 +2,7 @@
  * @module VersionTree
  * Draws the outline of a history as a tree.
  */
-import type { HistoryDescription, Version } from '@faceta/dataflow';
+import type { HistoryDescription, Version } from '@vistrails/dataflow';
 import { Diagram, type DiagramNode } from './diagram.ts';
 import { outlineVersions, type OutlineNode } from './outline.ts';
 

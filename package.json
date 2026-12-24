@@ -1,0 +1,30 @@
+{
+  "name": "vistrails-js",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run build:libs && vite build",
+    "build:libs": "tsc -p packages/dataflow && tsc -p packages/runner && tsc -p packages/provenance-view",
+    "example": "node --conditions=vistrails-source examples/birds/count.mjs",
+    "typecheck": "tsc --noEmit && tsc -p packages/dataflow --noEmit",
+    "test": "node --conditions=vistrails-source --test test/*.test.mjs",
+    "test:browser": "node test/browser/run.mjs",
+    "lint": "prettier --check . && oxlint",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "oxlint": "1.99.0",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "vite": "^8.4.5"
+  }
+}

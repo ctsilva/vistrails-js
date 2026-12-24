@@ -6,7 +6,7 @@
  * module, or that the module still has to run. Settings that views share are right above the first of these views,
  * with dashed lines.
  */
-import type { Pipeline, Status } from '@faceta/dataflow';
+import type { Pipeline, Status } from '@vistrails/dataflow';
 import { create } from './elements.ts';
 
 /** Sizes in pixels. The cards are as high as those of the version tree. */

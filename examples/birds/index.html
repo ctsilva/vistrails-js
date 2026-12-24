@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Birds · Provenance views without scans</title>
-    <link rel="stylesheet" href="./birds.css" />
+    <title>Birds</title>
+    <link rel="stylesheet" href="./page.css" />
   </head>
   <body>
     <h1>Sightings per habitat</h1>
-    <p>The same provenance panel as in Faceta, on invented tables.</p>
+    <p>A small app with invented tables. Change the weeks, and accept or reject the result.</p>
     <form id="weeks">
       <label>From week <input id="from" type="number" value="1" min="1" max="52" required /></label>
       <label>to <input id="to" type="number" value="30" min="1" max="52" required /></label>
@@ -19,6 +19,6 @@
     <h2>Provenance</h2>
     <div id="versions"></div>
     <p id="result" role="status"></p>
-    <script type="module" src="./birds.js"></script>
+    <script type="module" src="./page.js"></script>
   </body>
 </html>

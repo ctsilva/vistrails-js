@@ -5,7 +5,7 @@
  * Every app needs to run pipelines, get values and check results. It defines `open`, and can add requests of its own,
  * as an interface with one function per request.
  */
-import type { DataRef, PipelineDescription, Step, Verdict } from '@faceta/dataflow';
+import type { DataRef, PipelineDescription, Step, Verdict } from '@vistrails/dataflow';
 
 /** What an app has to define. */
 export interface AppRequests {

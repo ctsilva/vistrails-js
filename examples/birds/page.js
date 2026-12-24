@@ -1,14 +1,14 @@
 /**
  * @module BirdsPage
- * A small app on the dataflow and provenance packages that has nothing to do with scans.
+ * A small app on the dataflow and provenance packages.
  *
  * The form sets a parameter of the pipeline, which then runs at once, because every module here is
  * quick. The result is a preview until it is accepted. The chart has a color, which belongs to a
  * view, so changing it runs nothing and needs no decision.
  */
-import { Engine, History, Session, stepOf } from '@faceta/dataflow';
-import { ProvenancePanel } from '@faceta/provenance-view';
-import { birdModules, birdsPerHabitat } from '../../examples/birds.mjs';
+import { Engine, History, Session, stepOf } from '@vistrails/dataflow';
+import { ProvenancePanel } from '@vistrails/provenance-view';
+import { birdModules, birdsPerHabitat } from './birds.mjs';
 
 const TITLES = {
   sightings: 'Read sightings',

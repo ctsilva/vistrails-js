@@ -6,7 +6,7 @@
  * It redraws itself when the session changes. Selecting a version can mean loading data, so the
  * app does that, and it also decides what happens after a preview is accepted or rejected.
  */
-import type { Session, Version, Versioned } from '@faceta/dataflow';
+import type { Session, Version, Versioned } from '@vistrails/dataflow';
 import { DataflowView, type DataflowActions } from './dataflow-view.ts';
 import { create } from './elements.ts';
 import { drawGallery } from './gallery.ts';

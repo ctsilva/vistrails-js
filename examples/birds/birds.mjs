@@ -1,14 +1,14 @@
 /**
  * @module Birds
- * The dataflow library on tables, without geometry: which sightings are behind a bar?
+ * A pipeline on tables: which sightings are behind a bar?
  *
  *     sightings ─┐
  *                ├─ join ─ season ─ count ─ chart
  *     species ───┘
  *
- * `npm run example` prints the result, and the page `app/birds` shows it. The sightings are invented.
+ * `npm run example` prints the result, and `index.html` shows it. The sightings are invented.
  */
-import { NO_ELEMENT, Pipeline } from '@faceta/dataflow';
+import { NO_ELEMENT, Pipeline } from '@vistrails/dataflow';
 
 /** A list of rows. Each row is an object with one value per column. */
 export const table = {

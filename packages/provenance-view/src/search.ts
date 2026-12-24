@@ -2,7 +2,7 @@
  * @module Search
  * Finds versions by their words.
  */
-import type { Version } from '@faceta/dataflow';
+import type { Version } from '@vistrails/dataflow';
 
 /**
  * Find the versions that contain every word of the query, in any order and case.

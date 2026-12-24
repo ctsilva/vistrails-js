@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findVersions, outlineVersions, treeLayout } from '@faceta/provenance-view';
+import { findVersions, outlineVersions, treeLayout } from '@vistrails/provenance-view';
 
 test('ordered tree layout keeps siblings apart and centers parents on each level', () => {
   for (const parents of [

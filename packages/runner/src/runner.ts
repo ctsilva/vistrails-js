@@ -8,7 +8,7 @@
  *
  * `adjust` is for changes that follow the pointer. They run too, but only `commit` makes an edit of the last one.
  */
-import { isView, statusOf, type Pipeline, type Session, type Steps, type Versioned } from '@faceta/dataflow';
+import { isView, statusOf, type Pipeline, type Session, type Steps, type Versioned } from '@vistrails/dataflow';
 import { Cancelled } from './engine-client.ts';
 
 /** What runs the pipelines, such as an `EngineClient`. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test as nodeTest } from 'node:test';
-import { Engine, History, Pipeline, Session } from '@faceta/dataflow';
-import { Cancelled, EngineClient, Runner, serve } from '@faceta/runner';
+import { Engine, History, Pipeline, Session } from '@vistrails/dataflow';
+import { Cancelled, EngineClient, Runner, serve } from '@vistrails/runner';
 
 const number = { name: 'number', parts: (value) => ({ value }), elements: () => ({}) };
 /** Without a limit, a promise that never settles would stop everything. */

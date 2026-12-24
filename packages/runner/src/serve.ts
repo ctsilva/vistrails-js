@@ -2,7 +2,7 @@
  * @module Serve
  * The worker's side: answers the requests of a page with an engine.
  */
-import { Pipeline, verify, type Engine, type RunOptions, type Step } from '@faceta/dataflow';
+import { Pipeline, verify, type Engine, type RunOptions, type Step } from '@vistrails/dataflow';
 import type {
   AppRequests,
   EngineRequests,

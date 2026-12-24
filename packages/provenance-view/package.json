@@ -1,18 +1,19 @@
 {
-  "name": "@faceta/provenance-view",
+  "name": "@vistrails/provenance-view",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": {
-      "faceta-source": "./src/index.ts",
+      "vistrails-source": "./src/index.ts",
       "default": "./dist/index.js"
     },
-    "./style.css": "./src/style.css"
+    "./style.css": "./src/style.css",
+    "./theme.css": "./src/theme.css"
   },
   "types": "./dist/index.d.ts",
   "dependencies": {
-    "@faceta/dataflow": "0.1.0"
+    "@vistrails/dataflow": "0.1.0"
   }
 }

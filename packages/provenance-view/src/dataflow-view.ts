@@ -3,7 +3,7 @@
  * Shows the pipeline of a session, and the settings and the result of the module that the user
  * selects.
  */
-import { statusOf, stepOf, type Pipeline, type Steps } from '@faceta/dataflow';
+import { statusOf, stepOf, type Pipeline, type Steps } from '@vistrails/dataflow';
 import { create } from './elements.ts';
 import { PipelineGraph } from './pipeline-graph.ts';
 
