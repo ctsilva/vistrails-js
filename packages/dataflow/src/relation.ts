@@ -12,7 +12,7 @@ export const NO_ELEMENT = 0xffffffff;
 export type ElementMap =
   /** Element i becomes element i. */
   | { kind: 'same' }
-  /** Element i becomes element i + offset. Merging several inputs does this. */
+  /** Element i becomes element i + offset. Putting inputs one after another does this. */
   | { kind: 'offset'; offset: number }
   /** Element i becomes element `targets[i]`, or `NO_ELEMENT`. */
   | { kind: 'table'; targets: Uint32Array }
@@ -23,8 +23,6 @@ export type ElementMap =
 export interface Relation {
   /** Name of the input port. */
   input: string;
-  /** Position in a port that takes many inputs. Otherwise 0. */
-  index?: number;
   /** Set of elements in the input. */
   from: string;
   /** Name of the output port. */

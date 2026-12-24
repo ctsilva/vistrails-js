@@ -2,18 +2,14 @@
  * @module History
  * Remembers the versions of an analysis as a tree.
  *
- * Every accepted change adds a version under the one it started from. The run of a version never
- * changes, so going back and changing something else makes a branch. Its name and note can change.
+ * Every accepted change adds a version under the one it started from. A version is a saved
+ * pipeline. What it computes never changes, so going back and changing something else makes a
+ * branch. What was done is the difference between the pipelines of a version and its parent.
  */
-import type { Run } from './dataflow.ts';
+import type { PipelineDescription } from './pipeline.ts';
 
 // Available in Node, browsers and workers. Keep the library free of DOM types.
 declare const crypto: { randomUUID(): string };
-
-/** What the user asked for, as JSON data. The app defines the types and what goes with them. */
-export interface Action {
-  type: string;
-}
 
 export interface Version {
   /** Position in the list of versions. */
@@ -25,10 +21,7 @@ export interface Version {
   label: string;
   /** ISO 8601 timestamp. */
   created: string;
-  /** What this version asked for, and the steps that computed it. */
-  run: Run;
-  /** The action that made this version from its parent. */
-  action?: Action;
+  pipeline: PipelineDescription;
   /** What the user wrote about this version, such as why they made it. */
   note?: string;
   /** A small image of the result, as a data URL. */
@@ -38,7 +31,7 @@ export interface Version {
 }
 
 /** What can change after a version was added. */
-type Remark = Partial<Pick<Version, 'label' | 'note' | 'picture' | 'isHidden'>>;
+type Remark = Partial<Pick<Version, 'label' | 'note' | 'picture' | 'isHidden' | 'pipeline'>>;
 
 /** A history as JSON data. */
 export interface HistoryDescription {
@@ -73,9 +66,9 @@ export class History {
   }
 
   /** A history with one version, such as the imported data. */
-  static start(run: Run, label: string, created = new Date()): History {
+  static start(pipeline: PipelineDescription, label: string, created = new Date()): History {
     return new History({
-      versions: [{ id: 0, uuid: crypto.randomUUID(), parent: null, label, created: created.toISOString(), run }],
+      versions: [{ id: 0, uuid: crypto.randomUUID(), parent: null, label, created: created.toISOString(), pipeline }],
       current: 0,
     });
   }
@@ -83,17 +76,12 @@ export class History {
   /** Add a version and select it.
    * @param parent - The version it was made from. By default, the selected one. */
   add(
-    run: Run,
+    pipeline: PipelineDescription,
     label: string,
-    {
-      parent = this.current.id,
-      created = new Date(),
-      action,
-    }: { parent?: number; created?: Date; action?: Action } = {},
+    { parent = this.current.id, created = new Date() }: { parent?: number; created?: Date } = {},
   ): History {
     const id = this.versions.length;
-    const version: Version = { id, uuid: crypto.randomUUID(), parent, label, created: created.toISOString(), run };
-    if (action) version.action = action;
+    const version = { id, uuid: crypto.randomUUID(), parent, label, created: created.toISOString(), pipeline };
     return this.with({ versions: [...this.versions, version], current: id });
   }
 
@@ -108,6 +96,11 @@ export class History {
   /** Write a note on a version. An empty one removes it. */
   annotate(id: number, note: string): History {
     return this.changeVersion(id, { note: note.trim() || undefined });
+  }
+
+  /** Change how a version is shown. The app must not change what it computes. */
+  arrange(id: number, pipeline: PipelineDescription): History {
+    return this.changeVersion(id, { pipeline });
   }
 
   setPicture(id: number, picture: string): History {
@@ -170,11 +163,10 @@ export class History {
   }
 }
 
-function assertVersion({ uuid, label, created, note, action, picture }: Version): void {
+function assertVersion({ uuid, label, created, note, picture }: Version): void {
   if (typeof uuid !== 'string' || !uuid) throw Error('A version needs a UUID');
   if (typeof label !== 'string' || !label.trim()) throw Error('A version needs a name');
   if (typeof created !== 'string' || !Number.isFinite(Date.parse(created))) throw Error('Invalid version date');
   if (note !== undefined && typeof note !== 'string') throw Error('A note must be text');
-  if (action !== undefined && typeof action?.type !== 'string') throw Error('Invalid action');
   if (picture !== undefined && !picture.startsWith('data:image/')) throw Error('A picture must be a data URL');
 }

@@ -1,22 +1,21 @@
 // Print which sightings are behind each bar, and change the weeks.
-import { Provenance, trace } from '@faceta/dataflow';
-import { birdsPerHabitat, sightings, species, table } from './birds.mjs';
+import { Engine, trace } from '@faceta/dataflow';
+import { birdModules, birdsPerHabitat } from './birds.mjs';
 
-const provenance = new Provenance();
-const sources = {
-  sightings: await provenance.import(table, sightings, 'sightings'),
-  species: await provenance.import(table, species, 'species'),
-};
-const run = await birdsPerHabitat.run(provenance, sources);
-const chart = { step: run.steps.chart, output: 'bars' };
-for (const [bar, { label, value }] of provenance.value(chart).entries()) {
+const engine = new Engine(birdModules);
+/** What the chart shows. */
+const barsOf = (pipeline) => ({ step: pipeline.signatures.get('count'), output: 'bars' });
+
+await engine.run(birdsPerHabitat);
+const bars = barsOf(birdsPerHabitat);
+for (const [bar, { label, value }] of (await engine.value(bars)).entries()) {
   console.log(`\n${label}: ${value} birds, from`);
-  for (const { ref, elements } of trace(provenance, chart, 'bars', [bar]))
-    for (const row of elements) console.log('  ', provenance.value(ref)[row]);
+  for (const { ref, elements } of await trace(engine, bars, 'bars', [bar]))
+    for (const row of elements) console.log('  ', (await engine.value(ref))[row]);
 }
 
-const stepsBefore = provenance.steps.length;
-const summer = birdsPerHabitat.change('season', { column: 'week', min: 22, max: 30 });
-const changed = await summer.run(provenance, sources, { previous: run });
-console.log('\nFrom week 22:', provenance.value({ step: changed.steps.chart, output: 'bars' }));
-console.log(`Changing the weeks ran ${provenance.steps.length - stepsBefore} of 3 operations again.`);
+const ran = [];
+const summer = birdsPerHabitat.configure('season', { column: 'week', min: 22, max: 30 });
+await engine.run(summer, { finished: ({ type }) => ran.push(type) });
+console.log('\nFrom week 22:', await engine.value(barsOf(summer)));
+console.log('Changing the weeks ran only', ran.join(' and '));

@@ -8,24 +8,48 @@ test('ordered tree layout keeps siblings apart and centers parents on each level
     [null, 0, 1, 1, 1, 2, 2, 4, 6, 6, 5, 4, 8, 9],
     Array.from({ length: 1000 }, (_, i) => (i ? ((i * 37) % 197) % i : null)),
   ]) {
-    const points = treeLayout(parents.map((parent) => ({ parent })));
+    const widths = parents.map((_, i) => 1 + ((i * 7) % 5));
+    const points = treeLayout(
+      parents.map((parent, i) => ({ parent, width: widths[i] })),
+      0.5,
+    );
+    const isClear = (a, b) => points[b].x - points[a].x >= (widths[a] + widths[b]) / 2 + 0.5 - 1e-6;
+    assert.ok(Math.abs(Math.min(...points.map(({ x }, i) => x - widths[i] / 2))) < 1e-6);
     const levels = new Map();
     for (const [i, { x, y }] of points.entries()) {
       const siblings = levels.get(y) ?? [];
-      siblings.push(x);
+      siblings.push(i);
       levels.set(y, siblings);
       if (i) assert.equal(y, points[parents[i]].y + 1);
-      const children = points.filter((_, j) => parents[j] === i);
+      const children = parents.flatMap((parent, j) => (parent === i ? [j] : []));
       if (children.length) {
-        assert.equal(x, (children[0].x + children.at(-1).x) / 2);
-        for (let j = 1; j < children.length; j++) assert.ok(children[j].x >= children[j - 1].x + 1);
+        assert.ok(Math.abs(x - (points[children[0]].x + points[children.at(-1)].x) / 2) < 1e-6);
+        for (let j = 1; j < children.length; j++) assert.ok(isClear(children[j - 1], children[j]));
       }
     }
     for (const level of levels.values()) {
-      level.sort((a, b) => a - b);
-      for (let i = 1; i < level.length; i++) assert.ok(level[i] - level[i - 1] >= 1);
+      level.sort((a, b) => points[a].x - points[b].x);
+      for (let i = 1; i < level.length; i++) assert.ok(isClear(level[i - 1], level[i]));
     }
   }
+});
+
+test('tree layout spreads small subtrees between large ones', () => {
+  // The first and the last child have five children each. The two leaves between them share the space.
+  const parents = [null, 0, 0, 0, 0, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4];
+  const [, ...points] = treeLayout(parents.map((parent) => ({ parent })));
+  const [a, b, c, d] = points.map(({ x }) => x);
+  assert.deepEqual(
+    [b - a, c - b, d - c].map((space) => space.toFixed(6)),
+    Array(3).fill((5 / 3).toFixed(6)),
+  );
+});
+
+test('tree layout handles a long history and rejects a broken one', () => {
+  const chain = treeLayout(Array.from({ length: 50000 }, (_, i) => ({ parent: i ? i - 1 : null })));
+  assert.deepEqual(chain.at(-1), { x: 0.5, y: 49999 });
+  assert.throws(() => treeLayout([{ parent: null }, { parent: null }]), /Multiple roots/);
+  assert.throws(() => treeLayout([{ parent: null }, { parent: 1 }]), /Invalid parent/);
 });
 
 /** A history with the given parents. Only what the outline reads is filled in. */
@@ -48,6 +72,12 @@ test('an outline collapses long runs of routine versions', () => {
     [5, 0, [1, 2, 3, 4]],
   ]);
   assert.equal(outlineVersions(historyOf(chain, 5), { expanded: new Set([1, 2, 3, 4]) }).length, 6);
+  // An open run can be closed again, from the line above its first version.
+  const opened = outlineVersions(historyOf(chain, 5), { expanded: new Set([1, 2, 3, 4]) });
+  assert.deepEqual(
+    opened.map(({ collapsible }) => collapsible),
+    [[], [1, 2, 3, 4], [], [], [], []],
+  );
   // A note splits the run, and what remains is too short to collapse.
   assert.equal(outlineVersions(historyOf(chain, 5, { 2: { note: 'x' } })).length, 6);
   assert.equal(outlineVersions(historyOf(chain, 5), { found: new Set([3]) }).length, 6);

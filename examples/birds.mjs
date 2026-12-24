@@ -3,12 +3,12 @@
  * The dataflow library on tables, without geometry: which sightings are behind a bar?
  *
  *     sightings ─┐
- *                ├─ join ─ filter ─ count ─ bars
+ *                ├─ join ─ season ─ count ─ chart
  *     species ───┘
  *
  * `npm run example` prints the result, and the page `app/birds` shows it. The sightings are invented.
  */
-import { Dataflow, NO_ELEMENT } from '@faceta/dataflow';
+import { NO_ELEMENT, Pipeline } from '@faceta/dataflow';
 
 /** A list of rows. Each row is an object with one value per column. */
 export const table = {
@@ -22,6 +22,29 @@ export const bars = {
   name: 'bars',
   parts: (value) => ({ bars: value }),
   elements: (value) => ({ bars: value.length }),
+};
+
+/** Read a table from text with commas, whose first line has the names of the columns. The parameter
+ * is the content itself, so the pipeline has everything that it needs. */
+export const readTable = {
+  name: 'table.read',
+  version: 1,
+  inputs: {},
+  outputs: { table },
+  resolve({ text }) {
+    if (typeof text !== 'string') throw Error('Choose a table');
+    return { text };
+  },
+  run(_, { text }) {
+    const [columns, ...rows] = text
+      .trim()
+      .split('\n')
+      .map((line) => line.split(','));
+    const valueOf = (cell) => (Number.isNaN(Number(cell)) ? cell : Number(cell));
+    return {
+      outputs: { table: rows.map((row) => Object.fromEntries(columns.map((name, i) => [name, valueOf(row[i])]))) },
+    };
+  },
 };
 
 /** Add the columns of the matching right row to each left row. Rows without a match are left
@@ -108,26 +131,44 @@ function rowsTo(input, output, pairs) {
   return { input, from: 'rows', output, to: 'rows', map: { kind: 'pairs', pairs: Uint32Array.from(pairs) } };
 }
 
-export const sightings = [
-  { species: 'Bobolink', week: 18, count: 4 },
-  { species: 'Wood Thrush', week: 19, count: 2 },
-  { species: 'Bobolink', week: 22, count: 7 },
-  { species: 'Indigo Bunting', week: 23, count: 3 },
-  { species: 'Wood Thrush', week: 24, count: 5 },
-  { species: 'Unknown', week: 24, count: 1 },
-  { species: 'Bobolink', week: 35, count: 6 },
-];
+/** Draws bars. A module without outputs is a view, which the app draws. */
+export const chart = {
+  name: 'bars.chart',
+  version: 1,
+  inputs: { bars: { type: bars } },
+  outputs: {},
+  resolve: ({ color = '#106780' }) => ({ color }),
+  run: () => ({ outputs: {} }),
+};
 
-export const species = [
-  { species: 'Bobolink', habitat: 'grassland' },
-  { species: 'Indigo Bunting', habitat: 'woodland' },
-  { species: 'Wood Thrush', habitat: 'woodland' },
-];
+const sightings = `
+species,week,count
+Bobolink,18,4
+Wood Thrush,19,2
+Bobolink,22,7
+Indigo Bunting,23,3
+Wood Thrush,24,5
+Unknown,24,1
+Bobolink,35,6`;
+
+const species = `
+species,habitat
+Bobolink,grassland
+Indigo Bunting,woodland
+Wood Thrush,woodland`;
+
+export const birdModules = [readTable, join, filter, sum, chart];
 
 /** Sightings per habitat in a range of weeks. */
-export const birdsPerHabitat = new Dataflow([join, filter, sum])
-  .source('sightings', table)
-  .source('species', table)
-  .add('joined', join, { left: { source: 'sightings' }, right: { source: 'species' } }, { column: 'species' })
-  .add('season', filter, { table: { node: 'joined', output: 'table' } }, { column: 'week', max: 30 })
-  .add('chart', sum, { table: { node: 'season', output: 'table' } }, { group: 'habitat', column: 'count' });
+export const birdsPerHabitat = new Pipeline(birdModules)
+  .add('sightings', readTable, { text: sightings })
+  .add('species', readTable, { text: species })
+  .add('join', join, { column: 'species' })
+  .add('season', filter, { column: 'week', max: 30 })
+  .add('count', sum, { group: 'habitat', column: 'count' })
+  .add('chart', chart)
+  .connect('sightings.table', 'join.left')
+  .connect('species.table', 'join.right')
+  .connect('join.table', 'season.table')
+  .connect('season.table', 'count.table')
+  .connect('count.bars', 'chart.bars');

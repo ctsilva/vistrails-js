@@ -3,6 +3,7 @@
  * Identifies values by a hash of their content, so that equal values have equal IDs
  * wherever and whenever they were made.
  */
+import { sha256 } from './sha256.ts';
 
 // Web platform primitives shared by Node and workers. Keep the library free of DOM types.
 declare const crypto: {
@@ -13,7 +14,7 @@ declare const TextEncoder: new () => { encode(text: string): Uint8Array };
 export type ContentId = `sha256:${string}`;
 
 /** Hash a finite JSON value. Object order is insignificant, array order is significant. */
-export async function contentId(value: unknown): Promise<ContentId> {
+export function contentId(value: unknown): ContentId {
   const text = JSON.stringify(value, (_, v) => {
     if (typeof v === 'number' && !Number.isFinite(v)) throw Error('Expected a finite number');
     if (v === null || Array.isArray(v) || ['string', 'number', 'boolean'].includes(typeof v)) return v;
@@ -25,7 +26,7 @@ export async function contentId(value: unknown): Promise<ContentId> {
         .map((k) => [k, v[k]]),
     );
   });
-  return `sha256:${await digest(new TextEncoder().encode(text))}`;
+  return `sha256:${sha256(new TextEncoder().encode(text))}`;
 }
 
 /** SHA-256 of raw bytes, as plain hex. Numbers count in the byte order of the machine, which

@@ -25,14 +25,23 @@ export async function test(name, script, path = '') {
     text: (selector) => page.innerText(selector),
     status: (text) => page.locator('#status').filter({ hasText: text }).waitFor(),
     /** Wait until nothing runs. */
-    ready: () => page.locator('#layers:enabled').waitFor(),
+    ready: () => page.locator('main[aria-busy=false] #layers:enabled').waitFor(),
     async accept() {
       await page.click('.pv-accept:visible');
       await page.locator('.pv-preview').waitFor({ state: 'hidden' });
     },
-    preview: (text) => page.locator('.pv-preview').filter({ hasText: text }).waitFor(),
+    preview: (text) =>
+      page
+        .locator('.pv-preview')
+        .filter({ hasText: 'Preview · ' + text })
+        .waitFor(),
+    /** Wait for a change that waits for the user. */
+    draft: () => page.locator('.pv-preview').filter({ hasText: 'Needs to run' }).waitFor(),
+    /** Show one tab of the open panel: Tree, Gallery or Dataflow. */
+    tab: (name) => page.locator('.pv-tools button').filter({ hasText: name }).click(),
+    module: (title) => page.locator('.pv-modules button').filter({ hasText: title }),
     current: () => page.innerText('.pv-current'),
-    node: (label) => page.locator('.pv-diagram button').filter({ hasText: label }),
+    node: (label) => page.locator('.pv-diagram .pv-node').filter({ hasText: label }),
     openDetails: (id) => page.click(`#${id} > summary`),
     async save() {
       const download = page.waitForEvent('download');

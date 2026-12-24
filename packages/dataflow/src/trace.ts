@@ -1,8 +1,9 @@
 /**
  * @module Trace
- * Answers where a result came from and what became of its sources, by step and by element.
+ * Answers where a result came from and what became of its sources, by element.
  */
-import { IMPORT, type DataRef, type Provenance, type Step } from './provenance.ts';
+import type { Engine } from './engine.ts';
+import { lineage, type DataRef } from './provenance.ts';
 import { originsOf, resultsOf } from './relation.ts';
 
 /** Elements that a result can be traced to. */
@@ -12,56 +13,36 @@ export interface Origin {
   set: string;
   /** In ascending order. */
   elements: number[];
-  /** The data was imported. Otherwise the trace ends early, because the step that made these
-   * elements does not say what they came from. */
+  /** The module that made them has no inputs. Otherwise the trace ends early, because the module
+   * does not say what these elements came from. */
   isSource: boolean;
 }
 
-/** The steps that a step depends on, and the step itself, in the order in which they ran. */
-export function lineage(steps: readonly Step[], id: number): Step[] {
-  if (!steps[id]) throw Error('Unknown step');
-  const needed = new Set([id]);
-  // Inputs come from earlier steps, so going backward meets every consumer first.
-  for (let i = id; i >= 0; i--)
-    if (needed.has(i)) for (const ref of Object.values(steps[i].inputs).flat()) needed.add(ref.step);
-  return steps.filter((step) => needed.has(step.id));
-}
-
 /**
- * Follow elements of a result back through every step that made them.
+ * Follow elements of a result back through every module that made them.
  *
  * @param ref - The data that has the elements.
  * @param set - Name of the element set, such as `vertices`.
  * @returns Where the trace ends, from the earliest step to the latest.
  */
-export function trace(provenance: Provenance, ref: DataRef, set: string, elements: Iterable<number>): Origin[] {
-  const found = checkedElements(provenance, ref, set, elements);
-  const pending = new Map<string, { ref: DataRef; set: string; elements: Set<number> }>();
-  const visit = (ref: DataRef, set: string, elements: Iterable<number>) => {
-    const key = JSON.stringify([ref.step, ref.output, set]);
-    const entry = pending.get(key) ?? { ref, set, elements: new Set() };
-    for (const element of elements) entry.elements.add(element);
-    pending.set(key, entry);
-  };
-  visit(ref, set, found);
-
+export async function trace(engine: Engine, ref: DataRef, set: string, elements: Iterable<number>): Promise<Origin[]> {
+  const pending = new ElementSets();
+  pending.add(ref, set, checkedElements(engine, ref, set, elements));
   const origins: Origin[] = [];
   // Several paths can lead to the same data. Going backward collects them all before moving on.
-  for (let id = ref.step; id >= 0; id--) {
-    const step = provenance.steps[id];
-    for (const { ref, set, elements } of [...pending.values()].filter((entry) => entry.ref.step === id)) {
-      const relations = step.relations.filter(({ output, to }) => output === ref.output && to === set);
-      if (!relations.length && elements.size)
-        origins.push({
-          ref,
-          set,
-          elements: [...elements].sort((a, b) => a - b),
-          isSource: step.operation === IMPORT,
-        });
-      for (const relation of relations) {
-        const input = [step.inputs[relation.input]].flat()[relation.index ?? 0];
-        const inputCount = provenance.datum(input).elements[relation.from];
-        visit(input, relation.from, originsOf(provenance.elementMap(relation), inputCount, elements));
+  for (const step of lineage(engine.steps, ref.step).reverse()) {
+    const wanted = pending.of(step.signature);
+    if (!wanted.length) continue;
+    const { relations = [] } = await engine.load(step.signature);
+    for (const { ref, set, elements } of wanted) {
+      const matching = relations.filter(({ output, to }) => output === ref.output && to === set);
+      if (!matching.length && elements.size) {
+        const isSource = !Object.keys(step.inputs).length;
+        origins.push({ ref, set, elements: sorted(elements), isSource });
+      }
+      for (const { input, from, map } of matching) {
+        const source = step.inputs[input];
+        pending.add(source, from, originsOf(map, countOf(engine, source, from)!, elements));
       }
     }
   }
@@ -72,7 +53,7 @@ export function trace(provenance: Provenance, ref: DataRef, set: string, element
 export interface Descendants {
   /** In ascending order. */
   elements: number[];
-  /** False if a step in between used the source elements without saying what became of them.
+  /** False if a module in between used the source elements without saying what became of them.
    * More elements of the result can then depend on them. */
   isComplete: boolean;
 }
@@ -86,45 +67,54 @@ export interface Descendants {
  * @param to - A result that was computed from this data.
  * @param resultSet - The element set to look for in the result.
  */
-export function follow(
-  provenance: Provenance,
+export async function follow(
+  engine: Engine,
   { from, set, elements }: { from: DataRef; set: string; elements: Iterable<number> },
   { to, set: resultSet }: { to: DataRef; set: string },
-): Descendants {
-  const keyOf = (ref: DataRef, set: string) => JSON.stringify([ref.step, ref.output, set]);
-  const reached = new Map([[keyOf(from, set), checkedElements(provenance, from, set, elements)]]);
-  checkedElements(provenance, to, resultSet, []);
+): Promise<Descendants> {
+  const reached = new ElementSets();
+  reached.add(from, set, checkedElements(engine, from, set, elements));
+  checkedElements(engine, to, resultSet, []);
   let isComplete = true;
-  for (const step of lineage(provenance.steps, to.step)) {
-    if (step.id <= from.step) continue;
-    for (const { port, index, ref } of inputsOf(step))
-      for (const inputSet of Object.keys(provenance.datum(ref).elements)) {
-        const found = reached.get(keyOf(ref, inputSet));
-        if (!found?.size) continue;
-        const relations = step.relations.filter(
-          (relation) => relation.input === port && (relation.index ?? 0) === index && relation.from === inputSet,
-        );
-        if (!relations.length) isComplete = false;
-        for (const relation of relations) {
-          const key = keyOf({ step: step.id, output: relation.output }, relation.to);
-          const results = reached.get(key) ?? new Set();
-          for (const element of resultsOf(provenance.elementMap(relation), found)) results.add(element);
-          reached.set(key, results);
-        }
+  for (const step of lineage(engine.steps, to.step)) {
+    const { relations = [] } = await engine.load(step.signature);
+    for (const [port, ref] of Object.entries(step.inputs))
+      for (const found of reached.of(ref.step)) {
+        if (found.ref.output !== ref.output || !found.elements.size) continue;
+        const matching = relations.filter(({ input, from }) => input === port && from === found.set);
+        if (!matching.length) isComplete = false;
+        for (const { output, to, map } of matching)
+          reached.add({ step: step.signature, output }, to, resultsOf(map, found.elements));
       }
   }
-  const found = reached.get(keyOf(to, resultSet)) ?? new Set();
-  return { elements: [...found].sort((a, b) => a - b), isComplete };
+  const found = reached.of(to.step).find(({ ref, set }) => ref.output === to.output && set === resultSet);
+  return { elements: sorted(found?.elements ?? []), isComplete };
 }
 
-function inputsOf(step: Step): { port: string; index: number; ref: DataRef }[] {
-  return Object.entries(step.inputs).flatMap(([port, given]) =>
-    [given].flat().map((ref, index) => ({ port, index, ref })),
-  );
+/** Collects elements by the data and the set that they belong to. */
+class ElementSets {
+  private readonly entries = new Map<string, { ref: DataRef; set: string; elements: Set<number> }>();
+
+  add(ref: DataRef, set: string, elements: Iterable<number>): void {
+    const key = JSON.stringify([ref.step, ref.output, set]);
+    const entry = this.entries.get(key) ?? { ref, set, elements: new Set() };
+    for (const element of elements) entry.elements.add(element);
+    this.entries.set(key, entry);
+  }
+
+  /** Everything that belongs to the outputs of a step. */
+  of(step: string) {
+    return [...this.entries.values()].filter(({ ref }) => ref.step === step);
+  }
 }
 
-function checkedElements(provenance: Provenance, ref: DataRef, set: string, elements: Iterable<number>): Set<number> {
-  const count = provenance.datum(ref).elements[set];
+const sorted = (elements: Iterable<number>) => [...elements].sort((a, b) => a - b);
+
+const countOf = (engine: Engine, { step, output }: DataRef, set: string): number | undefined =>
+  engine.steps.get(step)?.outputs[output]?.elements[set];
+
+function checkedElements(engine: Engine, ref: DataRef, set: string, elements: Iterable<number>): Set<number> {
+  const count = countOf(engine, ref, set);
   if (count === undefined) throw Error(`The data has no ${set}`);
   const found = new Set(elements);
   for (const element of found)

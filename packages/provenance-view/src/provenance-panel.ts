@@ -1,11 +1,13 @@
 /**
  * @module ProvenancePanel
- * The panel with the versions of a session.
+ * The panel with everything about the provenance of a session: its versions, as a tree or a gallery,
+ * and the dataflow of the current one.
  *
  * It redraws itself when the session changes. Selecting a version can mean loading data, so the
  * app does that, and it also decides what happens after a preview is accepted or rejected.
  */
 import type { Session, Version, Versioned } from '@faceta/dataflow';
+import { DataflowView, type DataflowActions } from './dataflow-view.ts';
 import { create } from './elements.ts';
 import { drawGallery } from './gallery.ts';
 import { findVersions } from './search.ts';
@@ -24,14 +26,20 @@ export interface PanelActions {
   describe(version: Version): VersionText;
   /** Go to a version, with `session.select`. */
   select(id: number): void;
-  /** Accept or reject the preview. */
+  /** Accept or reject the preview. Rejecting also discards a draft. */
   settle(isAccepted: boolean): void;
+  /** Run the draft. The user asks for this, because it can take long. */
+  run(): void;
   /** Show the version before the preview, or the preview again. Without this, there is no such
    * button. */
   compare?: (showsBefore: boolean) => void;
+  /** Without this, there is no dataflow tab. */
+  dataflow?: DataflowActions;
+  /** Run everything again, and compare the results with the record. */
+  verify?: () => void;
 }
 
-type View = 'tree' | 'gallery';
+type View = 'tree' | 'gallery' | 'dataflow';
 
 const textButton = (text: string, onclick?: () => void) => create('button', { type: 'button', onclick }, text);
 
@@ -43,6 +51,7 @@ export class ProvenancePanel {
   private session: Session<Versioned> | undefined;
   private stop: (() => void) | undefined;
   private isLocked = false;
+  private isRunning = false;
   private view: View = 'tree';
 
   private readonly toggle = textButton('Versions', () => this.setOpen(!this.isOpen));
@@ -53,6 +62,7 @@ export class ProvenancePanel {
   private readonly tabs: Record<View, HTMLButtonElement> = {
     tree: textButton('Tree', () => this.setView('tree')),
     gallery: textButton('Gallery', () => this.setView('gallery')),
+    dataflow: textButton('Dataflow', () => this.setView('dataflow')),
   };
   private readonly query = create('input', {
     type: 'search',
@@ -61,39 +71,48 @@ export class ProvenancePanel {
   });
   private readonly showHidden = create('input', { type: 'checkbox' });
   private readonly hiddenLabel = create('label', { className: 'pv-show-hidden' }, this.showHidden, 'Hidden');
+  private readonly verify = textButton('Recompute', () => this.actions.verify?.());
   private readonly canvas = create('div', { className: 'pv-view' });
   private readonly tree = new VersionTree(this.canvas);
   private readonly details = new VersionDetails();
+  private readonly dataflow: DataflowView | undefined;
   private readonly body: HTMLElement;
 
   private readonly previewName = create('span', { role: 'status' });
   private readonly before = textButton('Before', () => this.setBefore(this.before.ariaPressed !== 'true'));
+  private readonly runDraft = textButton('Run', () => this.actions.run());
+  private readonly reject = textButton('Reject', () => this.actions.settle(false));
+  private readonly accept = textButton('Accept', () => this.actions.settle(true));
   private readonly preview: HTMLElement;
 
   constructor(actions: PanelActions) {
     this.actions = actions;
+    this.dataflow = actions.dataflow && new DataflowView(this.canvas, actions.dataflow);
+    this.tabs.dataflow.hidden = !this.dataflow;
+    this.verify.className = 'pv-verify';
+    this.verify.title = 'Run every module again without stored results, and compare';
     this.toggle.className = 'pv-toggle';
     this.bar = create('div', { className: 'pv-bar' }, this.toggle, this.currentName, this.undo, this.redo);
     this.body = create(
       'div',
       { className: 'pv-body', hidden: true },
-      create('div', { className: 'pv-tools' }, this.tabs.tree, this.tabs.gallery, this.query, this.hiddenLabel),
+      create('div', { className: 'pv-tools' }, ...Object.values(this.tabs), this.query, this.hiddenLabel, this.verify),
       this.canvas,
       this.details.element,
+      ...(this.dataflow ? [this.dataflow.details] : []),
     );
-    const accept = textButton('Accept', () => this.actions.settle(true));
-    accept.className = 'pv-accept';
-    const reject = textButton('Reject', () => this.actions.settle(false));
-    reject.className = 'pv-reject';
+    this.accept.className = 'pv-accept';
+    this.reject.className = 'pv-reject';
+    this.runDraft.className = 'pv-accept pv-run';
     this.before.className = 'pv-before';
-    this.before.hidden = !actions.compare;
     this.preview = create(
       'div',
       { className: 'pv-preview', hidden: true },
       this.previewName,
       this.before,
-      reject,
-      accept,
+      this.reject,
+      this.runDraft,
+      this.accept,
     );
     this.element = create('div', { className: 'pv-panel' }, this.bar, this.body, this.preview);
     this.query.oninput = this.showHidden.onchange = () => this.draw();
@@ -115,6 +134,12 @@ export class ProvenancePanel {
     this.draw();
   }
 
+  /** Say that the draft is running, so there is nothing to start. */
+  setRunning(isRunning: boolean): void {
+    this.isRunning = isRunning;
+    this.draw();
+  }
+
   get isOpen(): boolean {
     return !this.body.hidden;
   }
@@ -122,10 +147,12 @@ export class ProvenancePanel {
   setOpen(isOpen: boolean): void {
     this.body.hidden = !isOpen;
     this.toggle.setAttribute('aria-expanded', String(isOpen));
+    if (!isOpen) this.dataflow?.leave();
     this.draw();
   }
 
   private setView(view: View): void {
+    if (view !== 'dataflow') this.dataflow?.leave();
     this.view = view;
     this.draw();
   }
@@ -143,22 +170,41 @@ export class ProvenancePanel {
     const { session } = this;
     this.element.hidden = !session;
     if (!session) return;
-    const { isPreview, current, document } = session;
+    const { isPreview, isDraft, current, document } = session;
     const count = document.history.versions.length - (isPreview ? 1 : 0);
     this.toggle.textContent = 'Versions · ' + count;
     this.currentName.textContent = current.label;
     this.undo.disabled = this.isLocked || session.undoTarget === null;
     this.redo.disabled = this.isLocked || session.redoTarget === null;
-    this.preview.hidden = !isPreview;
-    this.previewName.textContent = 'Preview · ' + current.label;
+    this.preview.hidden = !isPreview && !isDraft;
+    const draftText = this.isRunning ? 'Running…' : 'Changed · Needs to run';
+    this.previewName.textContent = isPreview ? 'Preview · ' + current.label : draftText;
+    this.reject.textContent = isPreview ? 'Reject' : 'Discard';
+    this.reject.hidden = isDraft && this.isRunning;
+    this.before.hidden = !isPreview || !this.actions.compare;
+    this.accept.hidden = !isPreview;
+    this.runDraft.hidden = !isDraft || this.isRunning;
+    for (const button of [this.before, this.reject, this.accept, this.runDraft]) button.disabled = this.isLocked;
     if (!isPreview) this.before.ariaPressed = 'false';
     if (this.isOpen) this.drawBody(session);
   }
 
   private drawBody(session: Session<Versioned>): void {
+    const showsDataflow = this.view === 'dataflow';
+    for (const [view, tab] of Object.entries(this.tabs)) tab.setAttribute('aria-pressed', String(view === this.view));
+    this.query.hidden = this.details.element.hidden = showsDataflow;
+    this.verify.hidden = !showsDataflow || !this.actions.verify;
+    this.verify.disabled = this.isLocked || session.isDraft;
+    if (this.dataflow) this.dataflow.details.hidden = !showsDataflow;
+    if (!showsDataflow) return this.drawVersions(session);
+    this.hiddenLabel.hidden = true;
+    this.canvas.classList.remove('pv-locked');
+    this.dataflow!.draw(session.pipeline, this.isLocked);
+  }
+
+  private drawVersions(session: Session<Versioned>): void {
     const { history } = session.document;
     const { describe, select } = this.actions;
-    for (const [view, tab] of Object.entries(this.tabs)) tab.setAttribute('aria-pressed', String(view === this.view));
     this.hiddenLabel.hidden = !history.versions.some(({ isHidden }) => isHidden);
     const showsHidden = this.showHidden.checked;
     const found = this.query.value.trim()

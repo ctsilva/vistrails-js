@@ -1,0 +1,222 @@
+/**
+ * @module Pipeline
+ * Says what to compute: modules, their parameters, and how they are connected.
+ *
+ * A pipeline holds no data and no results, and it does not have to be complete. An `Engine` runs
+ * what can run. Both parts can change without the other, as in VisTrails.
+ */
+import { contentId, type ContentId } from './content-id.ts';
+import { isView, typeId, type ModuleType } from './module-type.ts';
+
+/** One use of a module type. */
+export interface Module {
+  /** Unique in the pipeline. It stays the same when the module changes, so versions can be compared. */
+  name: string;
+  /** Name and version of the module type. */
+  type: string;
+  /** Only what was asked for. Defaults can depend on the data, so they are filled in when the
+   * module runs. */
+  parameters: object;
+}
+
+export interface Port {
+  module: string;
+  port: string;
+}
+
+export interface Connection {
+  /** An output. It can have many connections. */
+  from: Port;
+  /** An input. It can have only one. */
+  to: Port;
+}
+
+/** A pipeline as JSON data. */
+export interface PipelineDescription {
+  modules: Module[];
+  connections: Connection[];
+}
+
+/** Names of the modules that differ between two pipelines. */
+export interface PipelineChange {
+  added: string[];
+  /** Other parameters or another type. */
+  changed: string[];
+  removed: string[];
+}
+
+/** A pipeline never changes. Its methods return a new one, so a version can keep it. */
+export class Pipeline {
+  readonly types: readonly ModuleType[];
+  /** Every module comes after those that it depends on. */
+  readonly modules: readonly Module[];
+  readonly connections: readonly Connection[];
+  private known: ReadonlyMap<string, ContentId> | undefined;
+
+  /**
+   * @param types - Every module type that the pipeline can use.
+   * @param description - A saved pipeline. Without it, start with an empty one.
+   * @throws If names repeat, types or ports are unknown, or connections do not fit.
+   */
+  constructor(types: readonly ModuleType[], description: PipelineDescription = { modules: [], connections: [] }) {
+    this.types = types;
+    // This also drops parameters that are undefined.
+    const { modules, connections }: PipelineDescription = JSON.parse(JSON.stringify(description));
+    if (new Set(modules.map(({ name }) => name)).size !== modules.length) throw Error('Two modules have the same name');
+    this.modules = modules;
+    this.connections = connections;
+    connections.forEach((connection, i) => this.assertConnection(connection, connections.slice(0, i)));
+    this.modules = sortModules(modules, connections);
+  }
+
+  find(name: string): Module | undefined {
+    return this.modules.find((module) => module.name === name);
+  }
+
+  /** The type of a module. */
+  typeOf(name: string): ModuleType {
+    const module = this.find(name);
+    if (!module) throw Error(`There is no module "${name}"`);
+    const type = this.types.find((candidate) => typeId(candidate) === module.type);
+    if (!type) throw Error(`Unknown module type ${module.type}`);
+    return type;
+  }
+
+  add(name: string, type: ModuleType, parameters: object = {}): Pipeline {
+    return this.with({ modules: [...this.modules, { name, type: typeId(type), parameters }] });
+  }
+
+  /** Replace the parameters of a module. */
+  configure(name: string, parameters: object): Pipeline {
+    this.typeOf(name);
+    return this.with({
+      modules: this.modules.map((module) => (module.name === name ? { ...module, parameters } : module)),
+    });
+  }
+
+  /** Connect an output to an input, in place of what was connected there. Ports are written as
+   * `module.port`. */
+  connect(from: string, to: string): Pipeline {
+    const target = parsePort(to);
+    const others = this.connections.filter((connection) => !isSamePort(connection.to, target));
+    return this.with({ connections: [...others, { from: parsePort(from), to: target }] });
+  }
+
+  /** Remove a module and its connections. */
+  remove(name: string): Pipeline {
+    this.typeOf(name);
+    return this.with({
+      modules: this.modules.filter((module) => module.name !== name),
+      connections: this.connections.filter(({ from, to }) => from.module !== name && to.module !== name),
+    });
+  }
+
+  /** Where an input comes from. */
+  sourceOf(module: string, port: string): Port | undefined {
+    return this.connections.find(({ to }) => isSamePort(to, { module, port }))?.from;
+  }
+
+  /** The inputs of a module, by port. Those without a connection are left out. */
+  sourcesOf(module: string): Record<string, Port> {
+    const incoming = this.connections.filter(({ to }) => to.module === module);
+    return Object.fromEntries(incoming.map(({ from, to }) => [to.port, from]));
+  }
+
+  /** A module and everything that it depends on, in the order in which they run. */
+  upstream(name: string): Module[] {
+    const needed = new Set([name]);
+    // Going backward meets every module before those that it uses.
+    for (const module of [...this.modules].reverse())
+      if (needed.has(module.name))
+        for (const { module: source } of Object.values(this.sourcesOf(module.name))) needed.add(source);
+    return this.modules.filter((module) => needed.has(module.name));
+  }
+
+  /**
+   * The signature of each module: a hash of its type, its parameters, and the signatures of the
+   * modules before it. Equal signatures mean equal results, in any pipeline. Nothing has to run
+   * to know them.
+   *
+   * Modules that lack an input, or depend on one that does, have none.
+   */
+  get signatures(): ReadonlyMap<string, ContentId> {
+    if (this.known) return this.known;
+    const signatures = new Map<string, ContentId>();
+    for (const { name, type, parameters } of this.modules) {
+      const sources = this.sourcesOf(name);
+      const isComplete =
+        Object.entries(this.typeOf(name).inputs).every(([port, { isOptional }]) => isOptional || sources[port]) &&
+        Object.values(sources).every(({ module }) => signatures.has(module));
+      if (!isComplete) continue;
+      const inputs = Object.fromEntries(
+        Object.entries(sources).map(([port, from]) => [port, [signatures.get(from.module), from.port]]),
+      );
+      signatures.set(name, contentId({ type, parameters, inputs }));
+    }
+    this.known = signatures;
+    return signatures;
+  }
+
+  /** What changed since another pipeline. Connections count as a part of the module they enter. */
+  changesFrom(before: Pipeline): PipelineChange {
+    const describe = (pipeline: Pipeline, { name, type, parameters }: Module) =>
+      contentId({ type, parameters, inputs: pipeline.sourcesOf(name) });
+    return {
+      added: this.modules.filter(({ name }) => !before.find(name)).map(({ name }) => name),
+      changed: this.modules
+        .filter((module) => {
+          const old = before.find(module.name);
+          return old && describe(this, module) !== describe(before, old);
+        })
+        .map(({ name }) => name),
+      removed: before.modules.filter(({ name }) => !this.find(name)).map(({ name }) => name),
+    };
+  }
+
+  /** Whether two pipelines compute the same. Their views can still differ. */
+  computesLike(other: Pipeline): boolean {
+    const { added, changed, removed } = this.changesFrom(other);
+    const computes = (pipeline: Pipeline) => (name: string) => !isView(pipeline.typeOf(name));
+    return ![...added, ...changed].some(computes(this)) && !removed.some(computes(other));
+  }
+
+  /** Used by `JSON.stringify`. */
+  toJSON(): PipelineDescription {
+    return { modules: [...this.modules], connections: [...this.connections] };
+  }
+
+  private with(change: Partial<PipelineDescription>): Pipeline {
+    return new Pipeline(this.types, { ...this.toJSON(), ...change });
+  }
+
+  private assertConnection({ from, to }: Connection, earlier: readonly Connection[]): void {
+    const output = this.typeOf(from.module).outputs[from.port];
+    const input = this.typeOf(to.module).inputs[to.port];
+    if (!output) throw Error(`"${from.module}" has no output "${from.port}"`);
+    if (!input) throw Error(`"${to.module}" has no input "${to.port}"`);
+    if (output.name !== input.type.name)
+      throw Error(`"${to.module}.${to.port}" takes ${input.type.name}, not ${output.name}`);
+    if (earlier.some((other) => isSamePort(other.to, to))) throw Error(`"${to.module}.${to.port}" has two connections`);
+  }
+}
+
+function parsePort(text: string): Port {
+  const dot = text.lastIndexOf('.');
+  return { module: text.slice(0, dot), port: text.slice(dot + 1) };
+}
+
+const isSamePort = (a: Port, b: Port) => a.module === b.module && a.port === b.port;
+
+/** Put producers first, and otherwise keep the order. */
+function sortModules(modules: readonly Module[], connections: readonly Connection[]): Module[] {
+  const sorted: Module[] = [];
+  const pending = [...modules];
+  while (pending.length) {
+    const isWaiting = ({ name }: Module) =>
+      connections.some(({ from, to }) => to.module === name && pending.some((other) => other.name === from.module));
+    const next = pending.findIndex((module) => !isWaiting(module));
+    if (next < 0) throw Error('The connections form a cycle');
+    sorted.push(...pending.splice(next, 1));
+  }
+  return sorted;
+}

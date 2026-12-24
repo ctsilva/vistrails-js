@@ -1,27 +1,30 @@
 /**
  * @module DataflowPackage
- * Describes computations and records what they did, for data of any type.
+ * Describes computations, runs them, and records what they did, for data of any type.
  *
- * `Dataflow` says what to compute. `Provenance` says what was computed. `History` says how the
- * user got there. Each works without the others. A `Run` connects a dataflow to its provenance,
- * and each version of a history has one. `Session` is what an app holds while someone works: the
- * version they are looking at, undo and redo, and a preview to accept or reject.
+ * - A `Pipeline` says what to compute: modules with parameters, and connections between them.
+ * - An `Engine` runs pipelines, and records a `Step` for each module that ran.
+ * - A `History` has the versions of a pipeline, as a tree.
+ * - A `Session` is what an app holds while someone works: the current pipeline and the history.
+ *
+ * The names and the design follow VisTrails.
  */
-export type { CachedResult, ResultCache } from './cache.ts';
+export type { CachedStep, ResultCache } from './cache.ts';
 export { contentId, digest, type ContentId } from './content-id.ts';
 export { describe, type DataType, type Datum } from './data.ts';
+export { Engine, type EngineOptions, type RunOptions } from './engine.ts';
+export { History, type HistoryDescription, type Version } from './history.ts';
+export { isView, typeId, type InputPort, type ModuleType, type Result } from './module-type.ts';
 export {
-  Dataflow,
-  type DataflowDescription,
-  type DataflowNode,
-  type Link,
-  type Run,
-  type RunOptions,
-} from './dataflow.ts';
-export { History, type Action, type HistoryDescription, type Version } from './history.ts';
-export { operationId, type InputPort, type Operation, type OperationResult } from './operation.ts';
-export { IMPORT, Provenance, type DataRef, type RelationRecord, type Step } from './provenance.ts';
+  Pipeline,
+  type Connection,
+  type Module,
+  type PipelineChange,
+  type PipelineDescription,
+  type Port,
+} from './pipeline.ts';
+export { lineage, statusOf, stepOf, type DataRef, type Status, type Step, type Steps } from './provenance.ts';
 export { NO_ELEMENT, type ElementMap, type Relation } from './relation.ts';
-export { replay, type ReplayOptions, type Verdict } from './replay.ts';
 export { Session, type Versioned } from './session.ts';
-export { follow, lineage, trace, type Descendants, type Origin } from './trace.ts';
+export { follow, trace, type Descendants, type Origin } from './trace.ts';
+export { verify, type Verdict } from './verify.ts';

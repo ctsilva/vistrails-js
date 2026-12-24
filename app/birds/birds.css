@@ -28,8 +28,3 @@ button {
 #chart {
   margin: 16px 0;
 }
-#steps {
-  overflow: auto;
-  background: var(--fill-inset);
-  border-radius: 9px;
-}

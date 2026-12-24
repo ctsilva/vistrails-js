@@ -1,168 +1,188 @@
 # Dataflow and provenance
 
-`@faceta/dataflow` is a small library without dependencies. It knows nothing about scans or
-meshes, so other projects can use it for their own data. `@faceta/operations` supplies
-Faceta's geometry, and `@faceta/project` builds scan projects on both.
+`@faceta/dataflow` is a small library without dependencies. It knows nothing about scans or meshes,
+so other projects can use it for their own data. `@faceta/modules` supplies Faceta's geometry, and
+`@faceta/project` builds scan projects on both.
 
-## Three questions
+## Four parts
 
-| | Question | Here |
-| --- | --- | --- |
-| Dataflow | What should be computed? | `Dataflow`: operations, parameters and connections |
-| Provenance | What was computed, and from what? | `Provenance`: the steps that ran, and content IDs of their data |
-| History | How did the user get here? | `History`: a tree of versions, each with a dataflow and its results |
+| Question | Here |
+| --- | --- |
+| What should be computed? | `Pipeline`: modules, their parameters and connections |
+| How does it run? | `Engine`: runs what has not run yet, and keeps the results |
+| What was computed, and from what? | `Step`: the record of one module that ran |
+| How did the user get here? | `History`: a tree of versions, each with its whole pipeline |
 
-These are independent. A dataflow can exist without ever running, and one dataflow can run on
-many data sets. Provenance can record steps that were run one by one, with no dataflow.
+A `Session` joins them for an app. There is always one current pipeline. The user changes it, it
+runs, and the result becomes a version if the user accepts it.
 
-They also connect. Running a dataflow adds steps to a provenance record and returns a `Run`,
-which says which step each node became. Each version in a `History` has a `Run`, and so points
-to both what was asked for and what came out.
-
-The two can hold different values for one parameter. If a default depends on the data, the
-dataflow leaves it open and the step has the value that was used.
+This is the model of [VisTrails](https://www.vistrails.org/): a pipeline is a specification, and the
+engine always gets all of it. Unlike VisTrails, a history has one version per accepted result, not
+one per change. What the user did is the difference between the pipelines of a version and its parent.
 
 ## Terms
 
-- **Data** is any value that never changes. Its `DataType` gives it a content ID, which is a
-  hash, and says how many elements it has. Element 12 of a set is simply the one at position 12.
-- **An operation** is a function from inputs and parameters to outputs. It has a name, a
-  version, typed ports, and a `resolve` function that checks the parameters and fills in defaults.
-- **A node** is an operation in a dataflow, and **a step** is one execution in the provenance.
-- **A relation** says which input elements became which output elements. It is optional.
-  Without it, a result can still be traced to steps, but not to elements.
+- **A module type** is a function from inputs and parameters to outputs. It has a name, a version,
+  typed ports, and a `resolve` function that checks the parameters and fills in defaults.
+- **A module** is a module type in a pipeline. It has a name of its own, which it keeps from version
+  to version.
+- **A view** is a module without outputs. The app draws its inputs. It never has to run, so changing
+  one, such as a color, makes no new version.
+- **Data** is any value that never changes. Its `DataType` gives it a content ID, which is a hash,
+  and says how many elements it has. Element 12 of a set is simply the one at position 12.
+- **A signature** is a hash of a module's type, parameters and the signatures before it. Equal
+  signatures mean equal results, so nothing with a known signature runs again.
+- **A relation** says which input elements became which output elements. It is optional. Without it, a
+  result can still be traced to modules, but not to elements.
 
-Faceta has four types: `cloud` (points), `mesh` (vertices and faces), `poses` (scans) and
-`report` (no elements).
+A pipeline and the record can have different values for one parameter. If a default depends on the
+data, the pipeline leaves it open, and the step has the value that was used.
 
 ## Example
 
 ```js
-import { Dataflow, follow, Provenance, trace } from '@faceta/dataflow';
-import { mesh, simplifyMesh, smoothMesh } from '@faceta/operations';
+import { Engine, follow, Pipeline, trace } from '@faceta/dataflow';
+import { mesh, simplifySurface, smoothSurface } from '@faceta/modules';
+
+const readBunny = {
+  name: 'bunny.read',
+  version: 1,
+  inputs: {},
+  outputs: { mesh },
+  resolve: (parameters) => parameters,
+  run: () => ({ outputs: { mesh: bunny } }),
+};
+const types = [readBunny, smoothSurface, simplifySurface];
 
 // What to compute
-const flow = new Dataflow([smoothMesh, simplifyMesh])
-  .source('surface', mesh)
-  .add('smooth', smoothMesh, { mesh: { source: 'surface' } }, { iterations: 5 })
-  .add('small', simplifyMesh, { mesh: { node: 'smooth', output: 'mesh' } }, { ratio: 0.1 });
+const pipeline = new Pipeline(types)
+  .add('read', readBunny)
+  .add('smooth', smoothSurface, { iterations: 5 })
+  .add('simplify', simplifySurface, { ratio: 0.1 })
+  .connect('read.mesh', 'smooth.mesh')
+  .connect('smooth.mesh', 'simplify.mesh');
 
-// What was computed
-const provenance = new Provenance();
-const surface = await provenance.import(mesh, bunny, 'bunny.off');
-const run = await flow.run(provenance, { surface });
+// Compute it
+const engine = new Engine(types);
+await engine.run(pipeline);
+const result = { step: pipeline.signatures.get('simplify'), output: 'mesh' };
+const small = await engine.value(result);
 
-// Which vertices of bunny.off became vertex 100?
-const small = { step: run.steps.small, output: 'mesh' };
-trace(provenance, small, 'vertices', [100]);
+// Which vertices of the bunny became vertex 100?
+await trace(engine, result, 'vertices', [100]);
 
 // Which vertices of the result came from vertices 5 and 6?
-follow(provenance, { from: surface, set: 'vertices', elements: [5, 6] }, { to: small, set: 'vertices' });
+const source = { step: pipeline.signatures.get('read'), output: 'mesh' };
+await follow(engine, { from: source, set: 'vertices', elements: [5, 6] }, { to: result, set: 'vertices' });
 
 // Change a setting. Smoothing does not run again.
-const smaller = flow.change('small', { ratio: 0.01 });
-await smaller.run(provenance, { surface }, { previous: run });
+await engine.run(pipeline.configure('simplify', { ratio: 0.01 }));
 ```
 
-To compute only what is needed, such as what is on screen, name the nodes in `targets`.
+Pipelines never change. `add`, `configure`, `connect` and `remove` return a new one. It can be
+incomplete: modules without all their inputs just do not run. `statusOf(pipeline, engine.steps)` says
+which modules are `done`, `outdated` or `incomplete`. To compute only some modules, name them in
+`targets`.
 
 [examples/birds.mjs](../examples/birds.mjs) does the same for tables: it joins and filters bird
-sightings, counts them for a bar chart, and traces a bar back to its rows. It defines its own
-data types and operations. Run it with `npm run example`, or open `/birds/` on the development
-server to see it with the panels described below.
+sightings, counts them for a bar chart, and traces a bar back to its rows. Run it with
+`npm run example`, or open `/birds/` on the development server to see it with the panel described
+below.
+
+## Quick and slow modules
+
+Set `isSlow` on a type whose users should decide when it runs. The engine ignores this, except that it
+caches slow results. An app can run quick changes at once and let slow ones wait, as Faceta's
+`app/runner.ts` does. `run` calls `finished` after each module, so if a run is stopped, only the
+module that was running is lost.
+
+The engine runs one module at a time, to its end. `Pipeline` does not depend on it, so another engine
+could run the same pipelines in small steps and show partial results, as
+[ProgressiVis](https://github.com/progressivis/progressivis) does. Its modules would have to be able
+to compute partial results.
 
 ## Working with a history
 
-A `Session` is what an app holds while someone works. It has the document that will be saved,
-of which the history is a part, and calls your listeners after every change.
+A `Session` holds the document that will be saved, of which the history is a part, and calls your
+listeners after every change.
 
 ```js
-const session = new Session({ history: history.toJSON(), names: {} });
-session.subscribe(() => draw(session.document, session.current));
+const history = History.start(pipeline.toJSON(), 'First');
+const session = new Session(types, { history: history.toJSON() });
+session.subscribe(() => draw(session));
 
-session.propose(computed); // a document with one more version, shown as a preview
-session.annotate(session.current.id, 'Fewer gaps with the larger radius');
+session.edit(session.pipeline.configure('smooth', { iterations: 9 })); // a draft
+await engine.run(session.pipeline);
+session.propose('Smoother'); // now it is a preview
+session.annotate(session.current.id, 'Fewer bumps on the back');
 session.accept(); // or session.reject()
 
 session.undo(); // to the parent
 session.redo(); // back to the child that the user came from
 ```
 
-There is one version per accepted result. Settings that were only tried are not recorded. To
-compute a preview, run the dataflow on `provenance.fork()`. If it is rejected, drop the fork, and
-the record never had those steps.
+Settings that were only tried are not recorded. Besides its pipeline, a version can have:
 
-Besides its run, a version can have:
-
-- an `action`, which is what the user asked for, as JSON data of your own design
 - a note, a name, and a `picture` of the result as a data URL
 - `isHidden`, which hides it along with everything made from it. Nothing is ever deleted.
 
 One version can be marked as preferred. Each has a `uuid` that no other version has, in this history
 or any other, so that histories could be merged later.
 
-## Showing a history
+## Showing it
 
-`@faceta/provenance-view` has two views for any app:
+`@faceta/provenance-view` has one panel for all of this, for any app:
 
 ```js
-import { ProvenancePanel, StepGraph } from '@faceta/provenance-view';
+import { ProvenancePanel } from '@faceta/provenance-view';
 
 const panel = new ProvenancePanel({
-  describe: (version) => ({ detail: 'radius 5', action: 'Smoothed with radius 5' }),
+  describe: (version) => ({ detail: '9 iterations', action: 'Smoothed the bunny' }),
   select: (id) => session.select(id),
   settle: (isAccepted) => (isAccepted ? session.accept() : session.reject()),
+  run: () => runDraft(),
+  dataflow: { steps: engine.steps, title, lines, select: showModule },
 });
 document.body.append(panel.element);
 panel.show(session); // it follows the session from here on
-
-const graph = new StepGraph(container, { title, lines, select });
-graph.draw(provenance.steps, Object.values(session.current.run.steps));
 ```
 
-The panel has the tree, the gallery, search, details, undo and redo, and previews. The page must link
-`@faceta/provenance-view/style.css` and define the color variables listed there. `app/birds/` is a
-complete small example.
-
-Actions, collapsing trees, galleries, search and hiding follow the
-[VisTrails](https://www.vistrails.org/) SDK, which added provenance to existing desktop programs.
-Unlike VisTrails, a history here has one version per accepted result, not one per change.
+It has the version tree, the gallery, search, details, undo and redo, previews, and the pipeline with
+the state of each module. The page must link `@faceta/provenance-view/style.css` and define the color
+variables listed there. `app/birds/` is a complete small example.
 
 ## Saving
 
-`JSON.stringify` works on the steps of a provenance record, on a dataflow, on a run and on a
-history. None of them contains data. `Provenance.open` checks saved steps and starts without
-data. Supply what you saved with `provide`. `restore` computes the rest again, and accepts only
-the recorded result. A dataflow does this by itself when it needs earlier data.
+`JSON.stringify` works on a pipeline, a history and `[...engine.steps.values()]`. None of them
+contains bulk data. Give saved steps to a new `Engine`, and it runs nothing that is in the record.
+When something needs the data of a step, the engine makes it again, and accepts only the recorded
+result.
 
-Give a `Provenance` a `ResultCache` to keep results between sessions, for example in a browser
-database. The cache decides which operations are worth keeping. A damaged entry is ignored and
-computed again. Replay never uses the cache.
+A data type can put a `summary` in the record, such as the poses of the scans. A module type with
+`restore` can make its outputs from these summaries, without running.
+
+Give an engine a `cache` to keep slow results between sessions, for example in a browser database. A
+damaged entry is ignored and computed again.
 
 ## Randomness
 
-Equal deterministic computations run once, although each use gets its own step. Set
-`isDeterministic: false` on an operation that can give different results. Replay cannot repeat
-it, so it takes the saved output and continues from there. Later steps are identified by the
-data that they actually received, so they can still be verified. With `previous`, a random node
-keeps its result until its parameters or inputs change.
+Set `isDeterministic: false` on a module type that can give different results. The engine keeps its
+result like any other, so it changes only when the parameters or inputs do. Its result cannot be made
+again after opening a file, unless it has `restore`. Prefer to take a random seed as a parameter,
+which makes the module deterministic.
 
-Prefer to take a random seed as a parameter, which makes the operation deterministic.
+## Checking a record
 
-## Replay
-
-`JSON.stringify(provenance.steps)` is the whole record. It holds content IDs, not data, so save
-the data separately. `replay` computes the steps again and gives a verdict on each:
+`verify(engine, pipeline)` runs every module again without the cache and gives a verdict on each:
 
 | Verdict | Meaning |
 | --- | --- |
 | `verified` | The same result again |
-| `close` | Another result, but within the tolerance of the operation |
-| `recorded` | Supplied from saved data: imports and random steps |
+| `close` | Another result, but within what the module allows for rounding |
+| `recorded` | Taken from the record, because the module is random |
 | `different` | Another result |
-| `unverified` | Could not be checked: something is missing, or an earlier step was not reproduced |
-| `skipped` | None of the `targets` needs it |
+| `unverified` | Could not be checked: it did not run, it failed, or a module before it was not reproduced |
 
-JavaScript engines can round functions such as `Math.sin` differently. An operation whose
-results depend on that can define `isClose`. ICP accepts poses that differ by less than its
-own stopping tolerance. After a `close` step, replay continues with the saved result.
+JavaScript engines can round functions such as `Math.sin` differently. A module type whose results
+depend on that can define `isClose`. ICP accepts poses that differ by less than its own stopping
+tolerance. After a `close` result, the check continues with the recorded one.

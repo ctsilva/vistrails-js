@@ -1,0 +1,85 @@
+/**
+ * @module DataflowView
+ * Shows the pipeline of a session, and the settings and the result of the module that the user
+ * selects.
+ */
+import { statusOf, stepOf, type Pipeline, type Steps } from '@faceta/dataflow';
+import { create } from './elements.ts';
+import { PipelineGraph } from './pipeline-graph.ts';
+
+/** How the app describes modules, and what it can do with them. */
+export interface DataflowActions {
+  /** Everything that ran. */
+  steps: Steps;
+  title(module: string): string;
+  /** Settings and sizes, one per line. The first ones are also on the card. */
+  lines(module: string): string[];
+  /** Show the result of a module, or the end of the pipeline again. */
+  select(module: string | undefined): void;
+  /** Without this, modules cannot be removed. */
+  canRemove?: (module: string) => boolean;
+  remove?: (module: string) => void;
+}
+
+/** Lines on a card. */
+const CARD_LINES = 2;
+
+export class DataflowView {
+  /** Describes the selected module. */
+  readonly details = create('div', { className: 'pv-module' });
+  private readonly graph: PipelineGraph;
+  private readonly actions: DataflowActions;
+  private pipeline: Pipeline | undefined;
+  private selected: string | undefined;
+  private isLocked = false;
+
+  constructor(container: HTMLElement, actions: DataflowActions) {
+    this.actions = actions;
+    this.graph = new PipelineGraph(container, {
+      title: (module) => actions.title(module),
+      detail: (module) => actions.lines(module).slice(0, CARD_LINES).join(' · '),
+      select: (module) => this.select(module),
+    });
+  }
+
+  draw(pipeline: Pipeline, isLocked: boolean): void {
+    // The app shows the end of a pipeline that changed, so no module is selected any more.
+    if (pipeline !== this.pipeline) this.selected = undefined;
+    this.pipeline = pipeline;
+    this.isLocked = isLocked;
+    this.graph.draw(pipeline, statusOf(pipeline, this.actions.steps), this.selected);
+    this.describe(pipeline);
+  }
+
+  /** Return to the end of the pipeline. */
+  leave(): void {
+    if (this.selected === undefined) return;
+    this.selected = undefined;
+    this.actions.select(undefined);
+  }
+
+  private select(module: string): void {
+    this.selected = module;
+    this.draw(this.pipeline!, this.isLocked);
+    this.actions.select(module);
+  }
+
+  private describe(pipeline: Pipeline): void {
+    const { selected, actions } = this;
+    if (selected === undefined) {
+      this.details.replaceChildren('Select a module to see its result.');
+      return;
+    }
+    const step = stepOf(pipeline, actions.steps, selected);
+    const record = JSON.stringify(step ?? pipeline.find(selected), null, 2);
+    this.details.replaceChildren(
+      create('b', {}, actions.title(selected)),
+      create('ul', {}, ...actions.lines(selected).map((line) => create('li', {}, line))),
+      create('details', {}, create('summary', {}, 'Full record'), create('pre', {}, record)),
+    );
+    if (!actions.canRemove?.(selected)) return;
+    const remove = create('button', { type: 'button', className: 'pv-remove', disabled: this.isLocked }, 'Remove');
+    remove.onclick = () => actions.remove?.(selected);
+    this.details.append(remove);
+  }
+}
