@@ -16,6 +16,7 @@ export default defineConfig({
         resolve('index.html'),
         resolve('tutorial/javascript.html'),
         resolve('tutorial/first-app.html'),
+        resolve('tutorial/existing-app.html'),
         resolve('tutorial/shapes.html'),
         resolve('tutorial/modules.html'),
         resolve('tutorial/maps.html'),

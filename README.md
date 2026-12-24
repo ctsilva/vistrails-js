@@ -97,6 +97,7 @@ The page of `npm run dev` has all tutorials and examples. In the tutorials, you 
 
 - **Just enough JavaScript**: what the other tutorials use, for people who know another language
 - **Your first app**: modules, a pipeline, a form and versions, step by step
+- **An app that you have**: adds versions, files and tracing to an app that works, step by step
 - **Provenance with shapes**: a drawing app in which every action becomes a version
 - **Your own modules**: modules for images, and the editor in which people connect them
 - **Maps with Autark**: a map linked with a chart, and the data behind each number

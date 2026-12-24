@@ -49,32 +49,39 @@ test('the README shows what the example prints', () => {
   assert.ok(read('README.md').includes('```text\n' + printed.trim() + '\n```'));
 });
 
-/** The cells of the first tutorial that make up its app, and a solution of an exercise. */
-function readTutorial() {
-  const page = read('tutorial/first-app.html');
-  const scripts = page.matchAll(
-    /<figure class="cell" data-app[^>]*>\s*<script type="text\/plain">\n(.*?)\n\s*<\/script>/gs,
+/** The code of the cells of a tutorial that have an attribute. */
+function cellsOf(file, attribute) {
+  const figures = read(`tutorial/${file}`).matchAll(
+    /<figure class="cell"([^>]*)>\s*<script type="text\/plain">\n(.*?)\n\s*<\/script>/gs,
   );
-  const cells = [...scripts].map(([, code]) => {
-    const lines = code.split('\n');
-    const indentation = lines[0].search(/\S/);
-    return lines.map((line) => line.slice(indentation)).join('\n');
-  });
-  const solution = /<pre><code>(\/\/ The mean.*?)<\/code>/s.exec(page)[1].replaceAll('&gt;', '>');
-  return { cells, solution };
+  return [...figures]
+    .filter(([, attributes]) => attributes.includes(attribute))
+    .map(([, , code]) => {
+      const lines = code.split('\n');
+      const indentation = lines[0].search(/\S/);
+      return lines.map((line) => line.slice(indentation)).join('\n');
+    });
 }
 
-test('the starter project has the app of the first tutorial', () => {
-  const { cells } = readTutorial();
-  const isImport = /^import .*;$/gm;
-  const imports = cells.flatMap((code) => code.match(isImport) ?? []).join('\n');
-  const rest = cells.map((code) => code.replace(isImport, '').trim());
-  assert.equal(read('starter/main.js'), [imports, 'const out = document.body;', ...rest].join('\n\n') + '\n');
+test('the projects have the code of the tutorials', () => {
+  for (const [project, file, attribute] of [
+    ['starter', 'first-app.html', 'data-app'],
+    ['projects/sightings-before', 'existing-app.html', 'data-before'],
+    ['projects/sightings-after', 'existing-app.html', 'data-app'],
+  ]) {
+    const cells = cellsOf(file, attribute);
+    const isImport = /^import .*;$/gm;
+    const imports = cells.flatMap((code) => code.match(isImport) ?? []).join('\n');
+    const rest = cells.map((code) => code.replace(isImport, '').trim());
+    const parts = [imports, 'const out = document.body;', ...rest].filter(Boolean);
+    assert.equal(read(`${project}/main.js`), parts.join('\n\n') + '\n', project);
+  }
 });
 
 test('the solution of the tutorial leads the trace to the source', async () => {
-  const { cells, solution } = readTutorial();
-  const [types, description] = cells;
+  const [types, description] = cellsOf('first-app.html', 'data-app');
+  const [, escaped] = /<pre><code>(\/\/ The mean.*?)<\/code>/s.exec(read('tutorial/first-app.html'));
+  const solution = escaped.replaceAll('&gt;', '>');
   const old = /\/\/ The mean.*?\n\}\);\n/s;
   assert.match(types, old);
   const originOf = async (code) => {

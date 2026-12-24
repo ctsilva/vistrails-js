@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>An app that you have · vistrails-js</title>
+    <link rel="stylesheet" href="./tutorial.css" />
+    <script type="module" src="./cells.js"></script>
+  </head>
+  <body>
+    <div class="layout">
+      <nav aria-label="On this page">
+        <a class="home" href="../index.html">← All tutorials</a>
+        <ol>
+          <li><a href="#before">The app as it is</a></li>
+          <li><a href="#data">Say what flows</a></li>
+          <li><a href="#modules">Wrap the functions</a></li>
+          <li><a href="#pipeline">Connect them</a></li>
+          <li><a href="#app">Run the app</a></li>
+          <li><a href="#versions">Versions</a></li>
+          <li><a href="#rows">Rows of a bar</a></li>
+          <li><a href="#save">Save and open</a></li>
+          <li><a href="#whole">The whole app</a></li>
+        </ol>
+      </nav>
+      <main>
+        <h1>An app that you have</h1>
+        <p class="lede">
+          We take a small app that works, and add provenance to it, without writing it again. In the end it remembers
+          what you tried, saves it, and tells which rows are behind each bar.
+        </p>
+        <p>
+          <a href="./first-app.html">Your first app</a> explains modules and pipelines more slowly, so start there if
+          they are new to you. The code on this page runs in the page. Later cells use the names of earlier ones, so run
+          them in order.
+        </p>
+
+        <section id="before">
+          <h2>1. The app as it is</h2>
+          <p>
+            It reads a table of bird sightings, keeps those from some week on, and counts the birds of each habitat.
+            These are ordinary functions, and they stay as they are until the end.
+          </p>
+          <figure class="cell" data-app data-before data-title="The data, and three functions">
+            <script type="text/plain">
+              const text = `species,habitat,week,birds
+              Bobolink,grassland,18,4
+              Wood Thrush,woodland,19,2
+              Bobolink,grassland,22,7
+              Indigo Bunting,woodland,23,3
+              Wood Thrush,woodland,24,5`;
+
+              function readTable(text) {
+                const [names, ...lines] = text.split('\n').map((line) => line.split(','));
+                const valueOf = (cell) => (Number.isNaN(Number(cell)) ? cell : Number(cell));
+                return lines.map((cells) => Object.fromEntries(names.map((name, i) => [name, valueOf(cells[i])])));
+              }
+
+              function chooseWeeks(rows, from) {
+                return rows.filter(({ week }) => week >= from);
+              }
+
+              function countBirds(rows) {
+                const counts = new Map();
+                for (const { habitat, birds } of rows) counts.set(habitat, (counts.get(habitat) ?? 0) + birds);
+                return [...counts].map(([habitat, birds]) => ({ habitat, birds }));
+              }
+            </script>
+          </figure>
+          <p>The page has a slider and a chart:</p>
+          <figure class="cell" data-app data-before data-title="The form, and a function that draws">
+            <script type="text/plain">
+              const form = document.createElement('form');
+              form.innerHTML = '<label>From week <input name="from" type="range" min="18" max="24" value="18"></label>';
+
+              const chart = document.createElement('div');
+              chart.className = 'bars';
+
+              function drawChart(bars) {
+                const elements = bars.map(({ habitat, birds }) => {
+                  const bar = document.createElement('button');
+                  bar.type = 'button';
+                  bar.textContent = `${habitat} ${birds}`;
+                  bar.style.width = `${100 + 25 * birds}px`;
+                  return bar;
+                });
+                chart.replaceChildren(...elements);
+              }
+
+              out.append(form, chart);
+            </script>
+          </figure>
+          <p>One function connects everything. Whenever something changes, it does all the work again:</p>
+          <figure class="cell" data-before data-title="The update">
+            <script type="text/plain">
+              function update() {
+                const rows = readTable(text);
+                const chosen = chooseWeeks(rows, form.querySelector('input').valueAsNumber);
+                drawChart(countBirds(chosen));
+              }
+              form.addEventListener('input', update);
+              update();
+            </script>
+          </figure>
+          <p>
+            Move the slider above. From week 22 on, there are 8 birds in woodland, and before there were 10. The app
+            cannot say which are gone, it forgets every setting that you try, and there is nothing to save.
+          </p>
+        </section>
+
+        <section id="data">
+          <h2>2. Say what flows</h2>
+          <p>
+            The functions pass on two kinds of data: rows of a table, and bars. Give each a name, and say what their
+            elements are called:
+          </p>
+          <figure class="cell" data-app data-title="Two data types">
+            <script type="text/plain">
+              import { listOf } from '@vistrails/dataflow';
+
+              const rowList = listOf('rows');
+              const barList = listOf('bars');
+            </script>
+          </figure>
+          <p>
+            This is enough for lists of plain values. For anything else, such as an image or a mesh, a data type says
+            how to identify it. The guide explains that.
+          </p>
+        </section>
+
+        <section id="modules">
+          <h2>3. Wrap the functions</h2>
+          <p>
+            Each function becomes a <em>module type</em>, which says what goes in, what comes out, and which parameters
+            it has. The functions themselves do not change. The chart is a module without outputs, a <em>view</em>.
+          </p>
+          <p>
+            A <em>relation</em> says which row became which row or bar. We only need it in step 7, but the modules are
+            the ones that know.
+          </p>
+          <figure class="cell" data-app data-title="Four module types">
+            <script type="text/plain">
+              import { defineModule } from '@vistrails/dataflow';
+
+              const read = defineModule({
+                name: 'read-table',
+                title: 'Read table',
+                outputs: { rows: rowList },
+                defaults: { text: '' },
+                run: (_, { text }) => ({ outputs: { rows: readTable(text) } }),
+              });
+
+              /** Says which input row became which element of an output, as pairs of positions. */
+              const relate = (output, pairs) => ({
+                input: 'rows',
+                from: 'rows',
+                output,
+                to: output,
+                map: { kind: 'pairs', pairs: Uint32Array.from(pairs.flat()) },
+              });
+
+              const choose = defineModule({
+                name: 'choose-weeks',
+                title: 'Choose weeks',
+                inputs: { rows: rowList },
+                outputs: { rows: rowList },
+                defaults: { from: 18 },
+                run({ rows }, { from }) {
+                  const chosen = chooseWeeks(rows, from);
+                  const pairs = chosen.map((row, i) => [rows.indexOf(row), i]);
+                  return { outputs: { rows: chosen }, relations: [relate('rows', pairs)] };
+                },
+              });
+
+              const count = defineModule({
+                name: 'count-birds',
+                title: 'Count birds',
+                inputs: { rows: rowList },
+                outputs: { bars: barList },
+                run({ rows }) {
+                  const bars = countBirds(rows);
+                  const pairs = rows.map(({ habitat }, i) => [i, bars.findIndex((bar) => bar.habitat === habitat)]);
+                  return { outputs: { bars }, relations: [relate('bars', pairs)] };
+                },
+              });
+
+              const view = defineModule({ name: 'chart', title: 'Chart', inputs: { bars: barList } });
+            </script>
+          </figure>
+        </section>
+
+        <section id="pipeline">
+          <h2>4. Connect them</h2>
+          <p>
+            The <code>update</code> function said in which order to call the others. A <em>pipeline</em> says the same
+            as data:
+          </p>
+          <figure class="cell" data-app data-title="The pipeline">
+            <script type="text/plain">
+              import { Pipeline } from '@vistrails/dataflow';
+
+              const pipeline = new Pipeline([read, choose, count, view])
+                .add('table', read, { text })
+                .add('weeks', choose, { from: 18 })
+                .add('count', count)
+                .add('chart', view)
+                .connect('table.rows', 'weeks.rows')
+                .connect('weeks.rows', 'count.rows')
+                .connect('count.bars', 'chart.bars');
+            </script>
+          </figure>
+          <p>
+            Before you go on, check that it computes the same as the old functions. This also shows which modules run
+            for each week:
+          </p>
+          <figure class="cell" data-title="Is it the same as before?">
+            <script type="text/plain">
+              import { Engine } from '@vistrails/dataflow';
+
+              const engine = new Engine(pipeline.types);
+              for (const from of [18, 22]) {
+                const ran = [];
+                const changed = pipeline.configure('weeks', { from });
+                await engine.run(changed, { finished: ({ type }) => ran.push(type) });
+                const bars = await engine.value(changed.output('count.bars'));
+                const old = countBirds(chooseWeeks(readTable(text), from));
+                show(`From week ${from}: ${JSON.stringify(bars) === JSON.stringify(old) ? 'the same' : 'different'}`);
+                show(ran);
+              }
+            </script>
+          </figure>
+          <p>
+            The second time, the table is not read again. With five rows nobody notices, but with a large file they
+            would.
+          </p>
+        </section>
+
+        <section id="app">
+          <h2>5. Let it run the app</h2>
+          <p>First, disconnect the old update. In a project of your own, you delete it.</p>
+          <figure class="cell" data-title="Take out the update">
+            <script type="text/plain">
+              form.removeEventListener('input', update);
+            </script>
+          </figure>
+          <p>
+            Then <code>startApp</code> runs the pipeline and calls <code>drawChart</code> when the bars changed. The
+            slider gets the name of a module and its parameter, and <code>bind</code> connects it. All this is in a
+            function, because opening a file in step 8 starts the app again.
+          </p>
+          <figure class="cell" data-app data-title="Start the app">
+            <script type="text/plain">
+              import { startApp } from '@vistrails/app';
+
+              form.querySelector('input').name = 'weeks.from';
+
+              /** What is open now. */
+              const work = {};
+
+              /** @param saved - The text of a file, to continue from there. */
+              async function start(saved) {
+                const app = await startApp({ pipeline, views: { chart: ({ bars }) => drawChart(bars) }, saved });
+                work.disconnect?.();
+                work.disconnect = app.bind(form);
+                work.app = app;
+              }
+
+              await start();
+              out.append(form, chart);
+            </script>
+          </figure>
+          <p>
+            Here are the same form and the same chart. The slider works as before, but now it sets a parameter of the
+            pipeline.
+          </p>
+          <p class="try">
+            <strong>If your computation is slow</strong>, set <code>isSlow: true</code> on its module type. A change
+            then waits until someone asks for it, and the panel of the next step has a button for that. To keep the page
+            responsive meanwhile, run the engine in a worker, as the guide describes.
+          </p>
+        </section>
+
+        <section id="versions">
+          <h2>6. Show the versions</h2>
+          <p>
+            When you let go of the slider, the result is a <em>preview</em>. Until now, nobody could accept it. The
+            panel has buttons for this, and the tree of all versions:
+          </p>
+          <figure class="cell" data-app data-title="The panel">
+            <script type="text/plain">
+              const versions = document.createElement('div');
+
+              function showVersions() {
+                work.app.panel.setOpen(true);
+                versions.replaceChildren(work.app.panel.element);
+              }
+
+              showVersions();
+              out.append(versions);
+            </script>
+          </figure>
+          <p>A page of your own also needs the styles of the panel. The finished project below has them.</p>
+          <p class="try">
+            <strong>Try it.</strong> Choose week 22 in step 5, and accept it here. Click <em>Start</em> in the tree,
+            choose week 23, and accept that too. Woodland has 8 birds in both. What is different?
+          </p>
+        </section>
+
+        <section id="rows">
+          <h2>7. Ask a bar for its rows</h2>
+          <p>
+            Now the relations of step 3 pay off. <code>trace</code> follows a bar back through the pipeline to the rows
+            of the table:
+          </p>
+          <figure class="cell" data-app data-title="Click a bar">
+            <script type="text/plain">
+              import { trace } from '@vistrails/dataflow';
+
+              const list = document.createElement('ul');
+
+              chart.addEventListener('click', async ({ target }) => {
+                const bar = [...chart.querySelectorAll('button')].indexOf(target);
+                if (bar < 0) return;
+                const { engine, pipeline } = work.app;
+                const [{ ref, elements }] = await trace(engine, pipeline.output('count.bars'), 'bars', [bar]);
+                const rows = await engine.value(ref);
+                const items = elements.map((row) => {
+                  const item = document.createElement('li');
+                  const { species, week, birds } = rows[row];
+                  item.textContent = `Week ${week}: ${birds} ${species}`;
+                  return item;
+                });
+                list.replaceChildren(...items);
+                // The next time that the chart is drawn, the list goes away, because it is about these bars.
+                chart.append(list);
+              });
+            </script>
+          </figure>
+          <p>
+            Click the woodland bar in step 5, once in the first version and once from week 22 on. The two birds that
+            disappeared are the Wood Thrushes of week 19.
+          </p>
+        </section>
+
+        <section id="save">
+          <h2>8. Save and open</h2>
+          <p>
+            <code>app.save()</code> returns all versions that were accepted, and the record of what they computed, as
+            text. The rest is what any page does with a file:
+          </p>
+          <figure class="cell" data-app data-title="Two buttons">
+            <script type="text/plain">
+              const saveButton = document.createElement('button');
+              saveButton.type = 'button';
+              saveButton.textContent = 'Save';
+              saveButton.onclick = () => {
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(new Blob([work.app.save()], { type: 'application/json' }));
+                link.download = 'sightings.vt.json';
+                link.click();
+                URL.revokeObjectURL(link.href);
+              };
+
+              const message = document.createElement('p');
+              const opener = document.createElement('input');
+              opener.type = 'file';
+              opener.accept = '.json';
+              opener.ariaLabel = 'Open a file';
+              opener.onchange = async () => {
+                const [file] = opener.files;
+                if (!file) return;
+                try {
+                  await start(await file.text());
+                  showVersions();
+                  message.textContent = `Opened ${file.name}`;
+                } catch (error) {
+                  // The app goes on with what it had.
+                  message.textContent = `${file.name} could not be opened. ${error.message}`;
+                }
+              };
+
+              out.append(saveButton, opener, message);
+            </script>
+          </figure>
+          <p>Save, reload this page, press “Run all up to here”, and open the file. Your versions are back.</p>
+          <p>
+            The table is in the file too, because its text is a parameter. The results are not. They are computed again,
+            and have to match the record. Someone who gets your file can check that:
+          </p>
+          <figure class="cell" data-title="Check a saved file">
+            <script type="text/plain">
+              import { openDocument, Session, verify } from '@vistrails/dataflow';
+
+              const { history, steps } = openDocument(work.app.save());
+              const opened = new Session(pipeline.types, { history }).pipeline;
+              const verdicts = await verify(new Engine(pipeline.types, { steps }), opened);
+              show(Object.fromEntries(verdicts));
+            </script>
+          </figure>
+          <p>
+            And if they do not have one of your modules, the file still opens. The versions are there, and the panel
+            marks what cannot run:
+          </p>
+          <figure class="cell" data-title="Open it without a module">
+            <script type="text/plain">
+              const incomplete = new Session([read, count, view], { history }).pipeline;
+              show(incomplete.missingTypes);
+              show([...incomplete.unavailable]);
+            </script>
+          </figure>
+        </section>
+
+        <section id="whole">
+          <h2>9. The whole app</h2>
+          <p>
+            These are the cells that belong to the app, as one file. The three functions of the start are still in it,
+            unchanged, and so is <code>drawChart</code>. Only <code>update</code> is gone.
+          </p>
+          <figure class="cell" data-whole data-title="main.js"></figure>
+          <p>
+            The app is also there as two projects for <a href="https://vite.dev">Vite</a>, one
+            <a href="https://github.com/ctsilva/vistrails-js/tree/main/projects/sightings-before">before</a> and one
+            <a href="https://github.com/ctsilva/vistrails-js/tree/main/projects/sightings-after">after</a> this
+            tutorial. To try the first, or to follow the steps in it:
+          </p>
+          <pre><code>npm install &amp;&amp; npm run build:libs   # in vistrails-js
+cp -r projects/sightings-before ../sightings
+cd ../sightings
+npm install
+npm run dev</code></pre>
+          <p>For the finished one, copy <code>projects/sightings-after</code> instead.</p>
+          <h2>Next</h2>
+          <ul>
+            <li>
+              To change your own app, start with one function that is slow, or whose result people ask about. The rest
+              can stay as it is, and call <code>app.change</code> when something happens.
+            </li>
+            <li>
+              The <a href="https://github.com/ctsilva/vistrails-js/blob/main/docs/COOKBOOK.md">cookbook</a> helps if a
+              module does not run, or a trace stops too early.
+            </li>
+            <li>
+              What a file keeps, and what to do before you send one to someone, is in the
+              <a href="https://github.com/ctsilva/vistrails-js/blob/main/docs/GUIDE.md#what-a-file-keeps">guide</a>.
+            </li>
+          </ul>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

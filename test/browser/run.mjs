@@ -5,7 +5,19 @@ import { createServer } from 'vite';
 const NAMES =
   process.argv.length > 2
     ? process.argv.slice(2)
-    : ['birds', 'tutorial', 'app', 'editor', 'groups', 'shapes', 'modules-page', 'maps', 'start', 'javascript'];
+    : [
+        'birds',
+        'tutorial',
+        'existing-app',
+        'app',
+        'editor',
+        'groups',
+        'shapes',
+        'modules-page',
+        'maps',
+        'start',
+        'javascript',
+      ];
 const TIMEOUT_MS = 10_000;
 
 const server = await createServer({ server: { port: 0 }, logLevel: 'error' });
