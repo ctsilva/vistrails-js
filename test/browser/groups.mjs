@@ -62,8 +62,12 @@ export async function run(page) {
   const moved = await place(node('join'));
   assert.ok(Math.abs(moved[0] - opened[0][0] + 30) < 3 && Math.abs(moved[1] - opened[0][1] + 10) < 3);
   await page.keyboard.press('ControlOrMeta+z');
-  await page.waitForTimeout(100);
-  assert.deepEqual(await place(node('join')), opened[0]);
+  // The editor draws in the next frame, which can take a while if other tests run too.
+  const isBack = ([x, y]) => {
+    const box = document.querySelector('.vt-node[data-module="join"]')?.getBoundingClientRect();
+    return box && Math.round(box.x) === x && Math.round(box.y) === y;
+  };
+  await page.waitForFunction(isBack, opened[0]);
 
   // Close it with the keyboard
   await page.locator('.vt-title').click();
