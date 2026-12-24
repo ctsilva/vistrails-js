@@ -4,6 +4,7 @@
  *
  * It plays the part of a `.vt` file in VisTrails. `docs/FILE-FORMAT.md` describes it for other programs.
  */
+import type { Datum } from './data.ts';
 import { History, type HistoryDescription } from './history.ts';
 import { Pipeline } from './pipeline.ts';
 import type { Step } from './provenance.ts';
@@ -80,13 +81,26 @@ function parse(text: string): any {
 
 function assertSteps(steps: unknown): asserts steps is Step[] {
   if (!Array.isArray(steps)) throw Error('It has no record');
-  const isObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
   const known = new Map<string, Step>();
   for (const step of steps as Step[]) {
     const isStep = isObject(step) && [step.parameters, step.inputs, step.outputs].every(isObject);
     if (!isStep || typeof step.signature !== 'string' || typeof step.type !== 'string') throw Error('Invalid step');
+    if (known.has(step.signature)) throw Error(`Two steps have the signature ${step.signature}`);
     for (const ref of Object.values(step.inputs))
-      if (!known.get(ref?.step)?.outputs[ref.output]) throw Error('A step uses a result that is not there');
+      if (!Object.hasOwn(known.get(ref?.step)?.outputs ?? {}, ref?.output))
+        throw Error('A step uses a result that is not there');
+    for (const [port, datum] of Object.entries(step.outputs))
+      if (!isDatum(datum)) throw Error(`The step ${step.signature} of ${step.type} has an invalid output "${port}"`);
     known.set(step.signature, step);
   }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isDatum(value: unknown): value is Datum {
+  if (!isObject(value) || typeof value.type !== 'string' || !isObject(value.elements)) return false;
+  const isCount = (count: unknown) => Number.isSafeInteger(count) && (count as number) >= 0;
+  return /^sha256:[0-9a-f]{64}$/.test(String(value.id)) && Object.values(value.elements).every(isCount);
 }

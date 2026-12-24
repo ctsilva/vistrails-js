@@ -63,13 +63,13 @@ file has only these.
 A step is one run of a module. Versions share the steps that they have in common, and each comes after those that it uses.
 The data is not in the file, because it can be computed again.
 
-- `signature` identifies the step. It is the hash of an object with the `type` of the module, its `parameters` as they are
+- `signature` identifies the step, and no two steps have the same. It is the hash of an object with the `type` of the module, its `parameters` as they are
   in the pipeline, and `inputs`: for each connected input, a list with the signature of the module before it and the name
   of the output. So a program can find the step of every module without running anything.
 - `parameters` are those that were used, with all defaults.
 - `inputs` says which output of which step came in.
 - `outputs` describes the data: its `type`, an `id`, which is a hash of the content, and the number of `elements` in each
-  set. A `summary` can have a small part of the data.
+  set, which is a whole number from zero. A `summary` can have a small part of the data.
 
 Views, which are modules without outputs, and settings have no steps. A module that did not run has none either.
 

@@ -67,6 +67,12 @@ test('other files are refused, and say why', () => {
     [(file) => file.steps.shift(), /damaged: A step uses a result that is not there/],
     [(file) => (file.steps[1].inputs.days.output = 'other'), /damaged: A step uses/],
     [(file) => (file.steps[0].outputs = null), /damaged: Invalid step/],
+    [(file) => file.steps.push(file.steps[0]), /damaged: Two steps have the signature sha256:/],
+    [(file) => (file.steps[1].outputs.days.elements.days = -1), /damaged: .*days\.above\/1.*"days"/],
+    [(file) => (file.steps[1].outputs.days.elements.days = 1.5), /damaged: .*days\.above\/1.*"days"/],
+    [(file) => delete file.steps[1].outputs.days.elements, /damaged: .*days\.above\/1.*"days"/],
+    [(file) => (file.steps[1].outputs.days.id = 'other'), /damaged: .*days\.above\/1.*"days"/],
+    [(file) => (file.steps[1].outputs.days = null), /damaged: .*days\.above\/1.*"days"/],
   ];
   for (const [change, message] of cases) assert.throws(damaged(change), message);
   // A newer program can add names.
