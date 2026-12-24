@@ -221,6 +221,70 @@
   background: white;
   cursor: crosshair;
 }
+/* A closed group looks like several boxes. An open one is a frame. */
+.vt-group > .vt-box {
+  box-shadow:
+    4px 4px 0 -1px var(--module-fill),
+    4px 4px 0 1px var(--module-ink);
+}
+.vt-group[data-selected] > .vt-box {
+  box-shadow:
+    4px 4px 0 -1px var(--module-fill),
+    4px 4px 0 1px var(--module-selected);
+}
+.vt-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--module-ink);
+  border-radius: 6px;
+  outline: none;
+  background: rgb(0 0 0 / 4%);
+  pointer-events: none;
+}
+.vt-frame[data-selected] {
+  border-color: var(--module-selected);
+  box-shadow: 0 0 0 1px var(--module-selected);
+}
+.vt-frame:focus-visible {
+  box-shadow: 0 0 0 3px var(--module-selected);
+}
+.vt-title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 100%;
+  overflow: hidden;
+  padding: 7px 30px 7px 12px;
+  color: var(--module-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: move;
+  pointer-events: auto;
+}
+.vt-editor .vt-toggle {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-color: var(--module-ink);
+  border-radius: 4px;
+  color: var(--module-ink);
+  line-height: 14px;
+  pointer-events: auto;
+}
+.vt-group > .vt-box {
+  padding-right: 32px;
+}
+.vt-area {
+  position: absolute;
+  border: 1px dashed var(--module-selected);
+  background: rgb(218 178 58 / 12%);
+  pointer-events: none;
+}
 /* A larger place to hit */
 .vt-port::before {
   position: absolute;
@@ -305,6 +369,15 @@
 }
 .vt-inspector .vt-remove {
   margin-top: 12px;
+}
+.vt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vt-members {
+  margin: 0 0 14px;
+  padding-left: 18px;
 }
 .vt-problem {
   padding: 7px 10px;

@@ -74,7 +74,7 @@ test('parameters are described by their defaults', () => {
 
 test('a position changes no result', () => {
   const placed = chain.place(new Map([['one', { x: 5, y: 6 }]]));
-  assert.deepEqual(placed.changesFrom(chain), { added: [], changed: [], removed: [], moved: ['one'] });
+  assert.deepEqual(placed.changesFrom(chain), { added: [], changed: [], removed: [], moved: ['one'], regrouped: [] });
   assert.equal(placed.signatures.get('two'), chain.signatures.get('two'));
   assert.deepEqual(new Pipeline(chain.types, placed.toJSON()).find('one').position, { x: 5, y: 6 });
   assert.equal(chain.disconnect('two.a').signatures.get('two'), undefined);

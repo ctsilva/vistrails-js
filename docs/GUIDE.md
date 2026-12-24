@@ -151,6 +151,24 @@ too, so that others can make modules that connect to yours: data fits into an in
 Versions belong to module types, not to packages. Otherwise, one change in a package would make all its results out of
 date.
 
+## Groups
+
+A group shows some modules as one box, which people can open and close:
+
+```js
+const grouped = pipeline.group('season', ['join', 'filter'], { title: 'Birds of the season' });
+```
+
+It is only a name for these modules. They keep their own names and connections, so your code finds them as before, no
+result changes, and nothing runs again. A group needs no new version either. Groups can contain groups, and
+`pipeline.ungroup('season')` leaves the modules where they are.
+
+The ports of a group are those of its modules that lead outside. A closed group is one box, so data must not leave it and
+come back. If you group the first and the last of three modules, `group` refuses it, and so does `connect` if a new
+connection would lead back into a group.
+
+`pipeline.modulesIn(name)` has the modules in a group, and `remove` and `portsOf` take the name of one as well.
+
 ## Starting an app
 
 Most apps have one pipeline, some views and the panel. `startApp` from `@vistrails/app` connects them, along with the
@@ -382,6 +400,10 @@ const sort = defineModule({
 limits, or choices that depend on the inputs. A parameter that is only in `parameters` has no default: the module chooses
 it in its `resolve`, which gets the inputs, and the record has what was chosen. `icon` is a small picture for the list, as
 an SVG path in a square of 24. `/tutorial/modules.html` shows all of this. If the engine is in a worker, the page needs these types as well.
+
+With Shift, a click adds a module to the selection, and dragging selects an area. What is selected can be moved, copied,
+removed, or made into a [group](#groups). Ctrl+C and Ctrl+V also work between two pages, as long as both have the module
+types.
 
 The editor has its own undo for every single edit, also of views and positions. The versions only have what was accepted.
 `examples/tables` is a complete example.

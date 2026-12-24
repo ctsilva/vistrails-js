@@ -1,12 +1,12 @@
 /**
  * @module DataflowView
  * Shows the pipeline of a session, and the settings and the result of the module that the user
- * selects.
+ * selects. Groups open and close only here, and the versions stay as they are.
  */
 import { statusOf, stepOf, type Pipeline, type Steps } from '@vistrails/dataflow';
 import { create } from './elements.ts';
 import { PipelineGraph } from './pipeline-graph.ts';
-import { linesOf, titleOf } from './words.ts';
+import { groupText, linesOf, titleOf } from './words.ts';
 
 /** How the app describes modules, and what it can do with them. Titles are those of the module types by default. */
 export interface DataflowActions {
@@ -33,13 +33,20 @@ export class DataflowView {
   private pipeline: Pipeline | undefined;
   private selected: string | undefined;
   private isLocked = false;
+  /** Groups that the user opened or closed, whatever the pipeline says. */
+  private readonly opened = new Map<string, boolean>();
 
   constructor(container: HTMLElement, actions: DataflowActions) {
     this.actions = actions;
     this.graph = new PipelineGraph(container, {
       title: (module) => this.titleOf(module),
       detail: (module) => this.linesOf(module).slice(0, CARD_LINES).join(' · '),
-      select: (module) => this.select(module),
+      select: (name) => this.select(name),
+      isOpen: (group) => this.isOpen(group),
+      toggle: (group) => {
+        this.opened.set(group, !this.isOpen(group));
+        this.draw(this.pipeline!, this.isLocked);
+      },
     });
   }
 
@@ -59,10 +66,15 @@ export class DataflowView {
     this.actions.select?.(undefined);
   }
 
-  private select(module: string): void {
-    this.selected = module;
+  private select(name: string): void {
+    this.selected = name;
     this.draw(this.pipeline!, this.isLocked);
-    this.actions.select?.(module);
+    // A group has no result of its own.
+    this.actions.select?.(this.pipeline!.findGroup(name) ? undefined : name);
+  }
+
+  private isOpen(group: string): boolean {
+    return this.opened.get(group) ?? !!this.pipeline!.findGroup(group)!.isOpen;
   }
 
   private titleOf(module: string): string {
@@ -77,6 +89,18 @@ export class DataflowView {
     const { selected, actions } = this;
     if (selected === undefined) {
       this.details.replaceChildren('Select a module to see its result.');
+      return;
+    }
+    const group = pipeline.findGroup(selected);
+    if (group) {
+      const titles = group.members.map((member) =>
+        pipeline.findGroup(member) ? titleOf(pipeline, member) : this.titleOf(member),
+      );
+      this.details.replaceChildren(
+        create('b', {}, titleOf(pipeline, selected)),
+        create('p', {}, `A group of ${groupText(pipeline, selected)}`),
+        create('ul', {}, ...titles.map((title) => create('li', {}, title))),
+      );
       return;
     }
     const step = stepOf(pipeline, actions.steps, selected);

@@ -6,6 +6,16 @@
  * what can run. Both parts can change without the other, as in VisTrails.
  */
 import { contentId, type ContentId } from './content-id.ts';
+import {
+  addGroup,
+  dissolveGroup,
+  GroupTree,
+  outerPorts,
+  regroupedNames,
+  withoutModules,
+  type Group,
+  type OuterPorts,
+} from './groups.ts';
 import { isView, typeId, type ModuleType } from './module-type.ts';
 import { indexTypes, type Available } from './package.ts';
 import { isSamePort, parsePort, sortModules } from './ports.ts';
@@ -47,6 +57,8 @@ export interface Connection {
 export interface PipelineDescription {
   modules: Module[];
   connections: Connection[];
+  /** Modules that a diagram can show as one box. */
+  groups?: Group[];
 }
 
 /** Names of the modules that differ between two pipelines. */
@@ -57,6 +69,8 @@ export interface PipelineChange {
   removed: string[];
   /** Only shown at another place. */
   moved: string[];
+  /** Groups that are new, gone or different. They compute nothing. */
+  regrouped: string[];
 }
 
 /** A pipeline never changes. Its methods return a new one, so a version can keep it. */
@@ -68,6 +82,7 @@ export class Pipeline {
   /** Every module comes after those that it depends on. */
   readonly modules: readonly Module[];
   readonly connections: readonly Connection[];
+  private readonly tree: GroupTree;
   private known: ReadonlyMap<string, ContentId> | undefined;
   /** Pipelines can have hundreds of modules, so nothing should search for them. */
   private readonly byName: ReadonlyMap<string, Module>;
@@ -93,7 +108,7 @@ export class Pipeline {
     this.available = available;
     this.allowsUnknown = allowsUnknown;
     // This also drops parameters that are undefined.
-    const { modules, connections }: PipelineDescription = JSON.parse(JSON.stringify(description));
+    const { modules, connections, groups = [] }: PipelineDescription = JSON.parse(JSON.stringify(description));
     this.byName = new Map(modules.map((module) => [module.name, module]));
     if (this.byName.size !== modules.length) throw Error('Two modules have the same name');
     this.typesById = indexTypes(available);
@@ -106,6 +121,7 @@ export class Pipeline {
     if (missing && !allowsUnknown) throw Error(`Unknown module type ${missing}`);
     for (const connection of connections) this.addConnection(connection);
     this.modules = sortModules(modules, connections);
+    this.tree = new GroupTree(groups, this.byName, connections);
   }
 
   /** Open a saved pipeline, even if it has modules of types that are not available. Those cannot run, and neither can
@@ -142,6 +158,25 @@ export class Pipeline {
 
   find(name: string): Module | undefined {
     return this.byName.get(name);
+  }
+
+  /** Modules that a diagram can show as one box. They change no result. */
+  get groups(): readonly Group[] {
+    return this.tree.groups;
+  }
+
+  findGroup(name: string): Group | undefined {
+    return this.tree.find(name);
+  }
+
+  /** The group that a module or a group is directly in. */
+  groupOf(name: string): string | undefined {
+    return this.tree.parentOf(name);
+  }
+
+  /** The modules in a group, also in groups inside it. For a module, itself. */
+  modulesIn(name: string): string[] {
+    return this.tree.modulesOf(name);
   }
 
   /** The type of a module. If it is missing, this is one that stands for it, with `isUnknown`. */
@@ -196,13 +231,48 @@ export class Pipeline {
     });
   }
 
-  /** Remove a module and its connections. */
-  remove(name: string): Pipeline {
-    this.typeOf(name);
+  /** Remove modules and their connections. The name of a group stands for everything in it. */
+  remove(...names: string[]): Pipeline {
+    const gone = new Set(names.flatMap((name) => this.modulesIn(name)));
+    for (const name of gone) this.typeOf(name);
     return this.with({
-      modules: this.modules.filter((module) => module.name !== name),
-      connections: this.connections.filter(({ from, to }) => from.module !== name && to.module !== name),
+      modules: this.modules.filter(({ name }) => !gone.has(name)),
+      connections: this.connections.filter(({ from, to }) => !gone.has(from.module) && !gone.has(to.module)),
+      groups: withoutModules(this.groups, gone),
     });
+  }
+
+  /**
+   * Let a diagram show some modules as one box. This changes no result.
+   *
+   * @param members - Names of modules and groups. If they are in a group, it has to be the same one.
+   * @throws If the name is taken, or data would leave the group and come back.
+   */
+  group(name: string, members: readonly string[], { title }: Pick<Group, 'title'> = {}): Pipeline {
+    return this.with({ groups: addGroup(this.tree, { name, title, members: [...members] }) });
+  }
+
+  /** Dissolve a group. What is in it stays. */
+  ungroup(name: string): Pipeline {
+    this.assertGroup(name);
+    return this.with({ groups: dissolveGroup(this.tree, name) });
+  }
+
+  /** Give a group another title, or open or close it. */
+  changeGroup(name: string, change: Pick<Group, 'title' | 'isOpen'>): Pipeline {
+    this.assertGroup(name);
+    return this.with({ groups: this.groups.map((group) => (group.name === name ? { ...group, ...change } : group)) });
+  }
+
+  /** The inputs and outputs that a group has as a whole. They are ports of the modules in it. */
+  portsOf(group: string): OuterPorts {
+    this.assertGroup(group);
+    return outerPorts(this, group);
+  }
+
+  /** Whether a connection between two modules would make a circle, also one through a group that is shown as one box. */
+  isCircular(from: string, to: string): boolean {
+    return this.tree.isCircular(from, to);
   }
 
   /** Where an input comes from. */
@@ -277,6 +347,7 @@ export class Pipeline {
           return old && (position?.x !== old.position?.x || position?.y !== old.position?.y);
         })
         .map(({ name }) => name),
+      regrouped: regroupedNames(this.groups, before.groups),
     };
   }
 
@@ -289,11 +360,20 @@ export class Pipeline {
 
   /** Used by `JSON.stringify`. */
   toJSON(): PipelineDescription {
-    return { modules: [...this.modules], connections: [...this.connections] };
+    const { modules, connections, groups } = this;
+    return {
+      modules: [...modules],
+      connections: [...connections],
+      ...(groups.length ? { groups: [...groups] } : {}),
+    };
   }
 
   private with(change: Partial<PipelineDescription>): Pipeline {
     return new Pipeline(this.available, { ...this.toJSON(), ...change }, this.allowsUnknown);
+  }
+
+  private assertGroup(name: string): void {
+    if (!this.findGroup(name)) throw Error(`There is no group "${name}"`);
   }
 
   /** Its ports are those with a connection, and what they take is what is at the other end. */

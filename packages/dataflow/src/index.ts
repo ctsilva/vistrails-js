@@ -16,6 +16,7 @@ export { describe, type DataType, type Datum } from './data.ts';
 export { defineModule, listOf, type ModuleDefinition } from './define.ts';
 export { openDocument, saveDocument, type DocumentParts, type SavedDocument } from './document.ts';
 export { Engine, type EngineOptions, type RunOptions } from './engine.ts';
+export type { Group, OuterPorts } from './groups.ts';
 export { History, type HistoryDescription, type Version } from './history.ts';
 export { loadInputs, type Results } from './inputs.ts';
 export { isView, typeId, type InputPort, type ModuleType, type ParameterInfo, type Result } from './module-type.ts';

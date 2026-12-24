@@ -3,26 +3,19 @@
  * The pipeline as a drawing that can be changed: modules are moved, and ports are connected by dragging.
  *
  * Dragging the background moves the drawing, and Ctrl with the wheel zooms. Dragging a connected input takes its
- * connection off. Modules without a position are laid out automatically.
+ * connection off. With Shift, a click adds to the selection, and dragging selects an area. Modules without a position
+ * are laid out automatically.
  */
 import type { App } from '@vistrails/app';
-import { statusOf, type Pipeline, type Port, type Position } from '@vistrails/dataflow';
-import { layoutPipeline } from '@vistrails/provenance-view';
+import type { Pipeline, Port, Position } from '@vistrails/dataflow';
 import { canConnect, freeInput } from './connections.ts';
 import { create, followPointer } from './elements.ts';
-import { Lines } from './lines.ts';
-import { NodeView, shapeOf } from './node-view.ts';
-import { Viewport } from './viewport.ts';
+import { Scene, shownAs } from './scene.ts';
+import { NOTHING, selectionOf, toggled, validSelection, type Selection } from './selection.ts';
+import { Viewport, type Box } from './viewport.ts';
 
 /** How far an arrow key moves a module, in pixels. */
 const KEY_STEP = 10;
-/** Space for a new module. Views are the largest. */
-const NEW_WIDTH = 270;
-const NEW_HEIGHT = 250;
-const GAP = 16;
-/** Where to look for free space, in pixels and steps to each side. */
-const SEARCH_STEP = 30;
-const SEARCH_STEPS = 40;
 const ARROWS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -30,49 +23,52 @@ const ARROWS: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 };
 
-/** A module, or the input where a connection ends. */
-export interface Selection {
-  module?: string;
-  connection?: Port;
-}
-
 export interface CanvasActions {
   edit(pipeline: Pipeline): void;
   selected(): void;
   /** Tell the user why something did not work. */
   tell(message: string): void;
+  /** Open or close a group. */
+  toggle(group: string): void;
+  group(names: readonly string[]): void;
+  ungroup(names: readonly string[]): void;
+  remove(names: readonly string[]): void;
 }
 
 export class Canvas {
   readonly element = create('div', { className: 'vt-canvas' });
   readonly viewport: Viewport;
-  selection: Selection = {};
+  readonly scene: Scene;
+  selection = NOTHING;
   private readonly app: App;
   private readonly actions: CanvasActions;
-  private readonly nodes = new Map<string, NodeView>();
-  private readonly sheet = create('div', { className: 'vt-sheet' });
-  private readonly lines = new Lines();
-  private places = new Map<string, Position>();
   /** The user moves a module or a connection, so nothing else should move them. */
   private isBusy = false;
+  /** What a click selects depends on the keys, unlike the focus that follows it. */
+  private isPressed = false;
 
   constructor(app: App, actions: CanvasActions) {
     this.app = app;
     this.actions = actions;
-    this.sheet.append(this.lines.element);
-    this.element.append(this.sheet);
-    this.viewport = new Viewport(this.element, this.sheet);
+    this.scene = new Scene(app);
+    this.element.append(this.scene.element);
+    this.viewport = new Viewport(this.element, this.scene.element);
     this.element.addEventListener('pointerdown', (event) => this.handlePointer(event));
+    this.element.addEventListener('click', ({ target }) => {
+      const name = nameAt((target as Element).closest('.vt-toggle'));
+      if (name) this.actions.toggle(name);
+    });
+    this.element.addEventListener('dblclick', ({ target }) => {
+      const name = nameAt((target as Element).closest('.vt-group > .vt-box, .vt-title'));
+      if (name && !(target as Element).closest('.vt-toggle')) this.actions.toggle(name);
+    });
     this.element.addEventListener('keydown', (event) => this.handleKey(event));
     this.element.addEventListener('focusin', ({ target }) => {
-      const node = (target as Element).closest<HTMLElement>('.vt-node');
-      if (node && node.dataset.module !== this.selection.module) this.select({ module: node.dataset.module });
+      const name = nameAt(target as Element);
+      if (name && !this.isPressed && !this.selection.names.has(name)) this.select(selectionOf(name));
     });
-  }
-
-  /** Where everything is, also what was laid out automatically. */
-  get positions(): ReadonlyMap<string, Position> {
-    return this.places;
+    for (const type of ['pointerup', 'pointercancel'])
+      document.addEventListener(type, () => (this.isPressed = false), { capture: true });
   }
 
   select(selection: Selection): void {
@@ -83,146 +79,111 @@ export class Canvas {
 
   /** Show the current pipeline. */
   update(): void {
-    const { pipeline, engine } = this.app;
-    const { module, connection } = this.selection;
-    if (module && !pipeline.find(module)) this.selection = {};
-    if (connection && (!pipeline.find(connection.module) || !pipeline.sourceOf(connection.module, connection.port)))
-      this.selection = {};
-    for (const [name, node] of this.nodes) {
-      if (pipeline.find(name) && shapeOf(pipeline, name) === node.shape) continue;
-      node.element.remove();
-      this.nodes.delete(name);
-    }
-    const statuses = statusOf(pipeline, engine.steps);
-    for (const { name } of pipeline.modules) {
-      let node = this.nodes.get(name);
-      if (!node) {
-        node = new NodeView(name, this.app);
-        this.nodes.set(name, node);
-        this.sheet.append(node.element);
-      }
-      node.update(pipeline, statuses.get(name)!, this.app.failureOf(name), name === this.selection.module);
-    }
-    if (this.isBusy) return;
-    this.places = this.findPlaces(pipeline);
-    for (const [name, place] of this.places) this.nodes.get(name)!.place(place);
-    this.drawLines();
+    this.selection = validSelection(this.app.pipeline, this.selection);
+    this.scene.update(this.selection, this.isBusy);
   }
 
   /** Lay out all modules again. */
   arrange(): void {
-    this.actions.edit(this.app.pipeline.place(this.automaticPlaces(this.app.pipeline)));
+    this.actions.edit(this.app.pipeline.place(this.scene.automaticPlaces(this.app.pipeline)));
   }
 
   /** Show a module, by moving everything if it is outside. */
   show(name: string): void {
-    this.viewport.reveal({ ...this.places.get(name)!, ...this.nodes.get(name)!.size });
+    this.viewport.reveal(this.scene.boxOf(name));
   }
 
   /** Show everything. */
   fit(): void {
-    const boxes = [...this.places].map(([name, place]) => ({ ...place, ...this.nodes.get(name)!.size }));
-    this.viewport.fit(boxes);
-  }
-
-  /** A place for a new module near the middle, where it covers nothing if possible. */
-  freePlace(): Position {
-    const { x, y } = this.viewport.center;
-    const taken = [...this.places].map(([name, place]) => ({ ...place, ...this.nodes.get(name)!.size }));
-    const isFree = (place: Position) =>
-      taken.every(
-        (box) =>
-          place.x > box.x + box.width + GAP ||
-          place.x + NEW_WIDTH + GAP < box.x ||
-          place.y > box.y + box.height + GAP ||
-          place.y + NEW_HEIGHT + GAP < box.y,
-      );
-    const steps = Array.from({ length: 2 * SEARCH_STEPS + 1 }, (_, i) => (i - SEARCH_STEPS) * SEARCH_STEP);
-    const places = steps.flatMap((dx) =>
-      steps.map((dy) => ({ x: x - NEW_WIDTH / 2 + dx, y: y - NEW_HEIGHT / 2 + dy, distance: distanceOf(dx, dy) })),
-    );
-    const [best] = places.filter(isFree).sort((a, b) => a.distance - b.distance);
-    return { x: Math.round(best?.x ?? x), y: Math.round(best?.y ?? y) };
-  }
-
-  private automaticPlaces(pipeline: Pipeline): Map<string, Position> {
-    return layoutPipeline(pipeline, new Map([...this.nodes].map(([name, { size }]) => [name, size]))).corners;
-  }
-
-  private findPlaces(pipeline: Pipeline): Map<string, Position> {
-    const isPlaced = pipeline.modules.every(({ position }) => position);
-    const automatic = isPlaced ? undefined : this.automaticPlaces(pipeline);
-    return new Map(pipeline.modules.map(({ name, position }) => [name, position ?? automatic!.get(name)!]));
-  }
-
-  private portAt({ module, port }: Port, side: 'input' | 'output'): Position {
-    const corner = this.places.get(module)!;
-    const center = this.nodes.get(module)!.portCenter(side, port);
-    return { x: corner.x + center.x, y: corner.y + center.y };
-  }
-
-  private drawLines(): void {
-    const { pipeline } = this.app;
-    this.lines.draw(
-      pipeline.connections.map(({ from, to }) => ({
-        from: this.portAt(from, 'output'),
-        to: this.portAt(to, 'input'),
-        end: to,
-        isSettings: !!pipeline.typeOf(from.module).isSettings,
-        isSelected: to.module === this.selection.connection?.module && to.port === this.selection.connection.port,
-      })),
-    );
+    this.viewport.fit(this.scene.boxes);
   }
 
   private handlePointer(event: PointerEvent): void {
     const under = elementUnder(event);
-    // Lines are easy to hit, but the port where one ends matters more.
-    const target = under?.closest('.vt-port') ?? (event.target as Element);
-    const module = target.closest<HTMLElement>('.vt-node')?.dataset.module;
+    // Lines are easy to hit, but the port where one ends matters more, and so does the title of a group.
+    const target = under?.closest('.vt-port, .vt-title') ?? (event.target as Element);
+    // These buttons work with a click.
+    if (target.closest('.vt-toggle')) return;
+    this.isPressed = true;
+    const name = nameAt(target);
     const port = target.closest<HTMLElement>('.vt-port');
-    const line = this.lines.endAt(target);
-    if (event.button === 1 || (event.button === 0 && !module && !line)) {
+    const line = this.scene.lines.endAt(target);
+    if (event.button === 1 || (event.button === 0 && !name && !line)) {
       event.preventDefault();
-      this.select({});
+      if (event.shiftKey) return this.selectArea(event);
+      this.select(NOTHING);
       return this.viewport.pan(event);
     }
     if (event.button !== 0) return;
     if (line) {
       this.element.focus();
-      return this.select({ connection: line });
+      return this.select({ ...NOTHING, connection: line });
     }
     if (port) {
       event.preventDefault();
-      return this.dragConnection(event, { module: module!, port: port.dataset.port! }, port.dataset.side!);
+      const { of, port: input, side } = port.dataset;
+      return this.dragConnection(event, { module: of!, port: input! }, side!);
     }
-    if (this.selection.module !== module) this.select({ module });
+    if (event.shiftKey) return this.select(toggled(this.app.pipeline, this.selection, name!));
+    if (!this.selection.names.has(name!)) this.select(selectionOf(name!));
     // The view below the box can have scroll bars and buttons of its own.
-    if (target.closest('.vt-box')) this.dragModule(event, module!);
+    if (target.closest('.vt-box, .vt-title')) this.dragSelection(event, name!);
   }
 
-  private dragModule(event: PointerEvent, module: string): void {
+  /** Move everything that is selected.
+   * @param name - Where the pointer is. */
+  private dragSelection(event: PointerEvent, name: string): void {
     const start = this.viewport.toSheet(event);
-    const corner = this.places.get(module)!;
-    let place = corner;
+    const corners = this.scene.shifted(this.selection.names, 0, 0);
+    let places = corners;
     this.isBusy = true;
     followPointer(this.element, event, {
       move: (now) => {
         const { x, y } = this.viewport.toSheet(now);
-        place = { x: Math.round(corner.x + x - start.x), y: Math.round(corner.y + y - start.y) };
-        this.places.set(module, place);
-        this.nodes.get(module)!.place(place);
-        this.drawLines();
+        places = new Map(
+          [...corners].map(([module, corner]) => [
+            module,
+            { x: Math.round(corner.x + x - start.x), y: Math.round(corner.y + y - start.y) },
+          ]),
+        );
+        this.scene.move(places, this.selection);
       },
       end: (_, isDone) => {
         this.isBusy = false;
-        if (isDone && place !== corner && this.app.pipeline.find(module)) this.move(module, place);
+        const isThere = [...places.keys()].every((module) => this.app.pipeline.find(module));
+        if (isDone && places !== corners && isThere) this.move(places);
+        else if (isDone && places === corners) this.select(selectionOf(name));
         else this.update();
       },
     });
   }
 
-  private move(module: string, place: Position): void {
-    this.actions.edit(this.app.pipeline.place(new Map(this.places).set(module, place)));
+  private move(places: ReadonlyMap<string, Position>): void {
+    this.actions.edit(this.app.pipeline.place(new Map([...this.scene.positions, ...places])));
+  }
+
+  /** Add everything in a rectangle to the selection. */
+  private selectArea(event: PointerEvent): void {
+    const start = this.viewport.toSheet(event);
+    const element = create('div', { className: 'vt-area' });
+    this.scene.element.append(element);
+    let area: Box | undefined;
+    followPointer(this.element, event, {
+      move: (now) => {
+        const { x, y } = this.viewport.toSheet(now);
+        const [width, height] = [Math.abs(x - start.x), Math.abs(y - start.y)];
+        area = { x: Math.min(x, start.x), y: Math.min(y, start.y), width, height };
+        element.style.cssText = `left:${area.x}px;top:${area.y}px;width:${width}px;height:${height}px`;
+      },
+      end: (_, isDone) => {
+        element.remove();
+        if (!isDone || !area) return;
+        this.element.focus();
+        const { pipeline } = this.app;
+        const added = this.scene.namesIn(area).filter((name) => !this.selection.names.has(name));
+        this.select(added.reduce((selection, name) => toggled(pipeline, selection, name), this.selection));
+      },
+    });
   }
 
   /** Draw a connection from an output. From a connected input, move the end of its connection. */
@@ -232,34 +193,44 @@ export class Canvas {
     const from = old ? pipeline.sourceOf(old.module, old.port) : port;
     if (!from) return this.actions.tell('Start at an output, which is at the bottom right of a module');
     this.isBusy = true;
-    for (const [module, node] of this.nodes)
-      node.markPorts((input) => canConnect(pipeline, from, { module, port: input }));
-    const start = this.portAt(from, 'output');
+    const { nodes, lines } = this.scene;
+    for (const node of nodes.values()) node.markPorts((input) => canConnect(pipeline, from, input));
+    const start = this.scene.portAt(from, 'output');
     followPointer(this.element, event, {
-      move: (now) => this.lines.drawLoose(start, this.viewport.toSheet(now), old),
+      move: (now) => lines.drawLoose(start, this.viewport.toSheet(now), old),
       end: (last, isDone) => {
         this.isBusy = false;
-        for (const node of this.nodes.values()) node.markPorts();
-        this.lines.drawLoose();
+        for (const node of nodes.values()) node.markPorts();
+        lines.drawLoose();
         if (isDone) this.drop(from, this.targetAt(last, from), old);
         this.update();
       },
     });
   }
 
-  /** The input under the pointer. On another part of a module, it is one that fits. */
+  /** The input under the pointer. On another part of a module or group, it is one that fits. */
   private targetAt(event: PointerEvent, from: Port): Port | { module: string } | undefined {
     const target = elementUnder(event);
-    const module = target?.closest<HTMLElement>('.vt-node')?.dataset.module;
-    if (!module || !this.element.contains(target)) return undefined;
-    const { side, port } = target!.closest<HTMLElement>('.vt-port')?.dataset ?? {};
-    const input = side === 'input' ? port : freeInput(this.app.pipeline, from, module);
-    return input ? { module, port: input } : { module };
+    const name = nameAt(target);
+    if (!name || !this.element.contains(target!)) return undefined;
+    const { side, port, of } = target!.closest<HTMLElement>('.vt-port')?.dataset ?? {};
+    if (side === 'input') return { module: of!, port: port! };
+    const { pipeline } = this.app;
+    const isGroup = !!pipeline.findGroup(name);
+    // What is in an open group has boxes of its own.
+    if (isGroup && !this.scene.nodes.has(name)) return undefined;
+    const fitting = pipeline.modulesIn(name).flatMap((module) => {
+      const input = freeInput(pipeline, from, module);
+      return input ? [{ module, port: input }] : [];
+    });
+    const free = fitting.find((input) => !pipeline.sourceOf(input.module, input.port));
+    // In a closed group, nobody would see that a connection is replaced.
+    return free ?? (isGroup ? undefined : fitting[0]) ?? { module: name };
   }
 
   private drop(from: Port, to: Port | { module: string } | undefined, old: Port | undefined): void {
     const { pipeline } = this.app;
-    if (to?.module === from.module) return;
+    if (to && [from.module, shownAs(pipeline, from.module)].includes(to.module)) return;
     if (to && !('port' in to && canConnect(pipeline, from, to)))
       return this.actions.tell('These do not fit: the data is of another type, or it would go in a circle');
     if (to && 'port' in to && old?.module === to.module && old.port === to.port) return;
@@ -269,24 +240,52 @@ export class Canvas {
   }
 
   private handleKey(event: KeyboardEvent): void {
-    const { module, connection } = this.selection;
-    const { pipeline } = this.app;
+    const { connection } = this.selection;
+    const names = [...this.selection.names];
     const target = event.target as Element;
-    if (event.ctrlKey || event.metaKey || (target !== this.element && !target.matches('.vt-node'))) return;
+    if (target !== this.element && !target.matches('.vt-node, .vt-frame')) return;
+    if (event.ctrlKey || event.metaKey) {
+      if (!this.handleCommand(event.key.toLowerCase(), event.shiftKey, names)) return;
+      return event.preventDefault();
+    }
     const arrow = ARROWS[event.key];
+    const { pipeline } = this.app;
     if (event.key === 'Delete' || event.key === 'Backspace') {
-      if (module) this.actions.edit(pipeline.remove(module));
+      if (names.length) this.actions.remove(names);
       if (connection) this.actions.edit(pipeline.disconnect(`${connection.module}.${connection.port}`));
-    } else if (arrow && module) {
-      const { x, y } = this.places.get(module)!;
-      this.move(module, { x: x + KEY_STEP * arrow[0], y: y + KEY_STEP * arrow[1] });
+    } else if (event.key === 'Enter' && names.length === 1 && pipeline.findGroup(names[0])) {
+      this.actions.toggle(names[0]);
+    } else if (event.key === 'Escape') {
+      this.select(NOTHING);
+    } else if (arrow && names.length) {
+      this.move(this.scene.shifted(names, KEY_STEP * arrow[0], KEY_STEP * arrow[1]));
     } else return;
     event.preventDefault();
   }
+
+  /** @returns Whether there is such a command. */
+  private handleCommand(key: string, isShifted: boolean, names: string[]): boolean {
+    const { pipeline } = this.app;
+    if (key === 'a')
+      this.select(
+        selectionOf(
+          ...[...pipeline.modules, ...pipeline.groups]
+            .map(({ name }) => name)
+            .filter((name) => pipeline.groupOf(name) === undefined),
+        ),
+      );
+    else if (key === 'g' && isShifted) this.actions.ungroup(names);
+    else if (key === 'g') this.actions.group(names);
+    else return false;
+    return true;
+  }
 }
 
-/** Data flows down, and people read to the right, so the other directions count as farther. */
-const distanceOf = (dx: number, dy: number) => Math.hypot(dx < 0 ? 2 * dx : dx, dy < 0 ? 2 * dy : dy);
+/** The module or group that an element belongs to. */
+function nameAt(element: Element | null | undefined): string | undefined {
+  const { module, group } = element?.closest<HTMLElement>('.vt-node, .vt-frame')?.dataset ?? {};
+  return module ?? group;
+}
 
 /** What is under the pointer, below the connections. */
 function elementUnder({ clientX, clientY }: PointerEvent): Element | undefined {

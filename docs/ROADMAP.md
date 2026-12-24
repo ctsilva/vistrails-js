@@ -22,6 +22,12 @@ nobody else has used them yet.
 
 8. **A file format** for all apps, with a version number. Done: `saveDocument`, `openDocument` and
    [its description](FILE-FORMAT.md). Faceta and birdvis-js still have formats of their own.
+9. **Groups** of modules, in the pipeline, the panel and the editor. Done: `pipeline.group`.
+10. **Modules made of modules**, as the subworkflows of VisTrails: a definition with inputs, outputs and parameters that
+    a package can have, and that many pipelines use.
+11. **Running a module once for each item of a list.**
+12. **Comparing two versions**, and exploring parameters in a grid of results.
+13. **A user's guide**, for people who use an app, build one, or write packages.
 
 ## Upgrades
 
@@ -36,8 +42,7 @@ It has the list of modules on the side and the search by tags of [VisFlow](https
 look of VisTrails. It is optional: in many apps the interface builds the pipeline, and users never need to see it. What is
 missing:
 
-- groups of modules, because a pipeline can have hundreds
-- selecting, moving and copying several modules at once
+- adding a module to a group that exists, other than by grouping again
 - views of another size
 - a way to add modules by touch other than tapping them in the list
 
@@ -45,7 +50,8 @@ missing:
 
 - Changes of views, such as zooming or colors, can only be undone in the editor.
 - Ports are fixed. A view of any number of inputs has to declare them all.
-- The dataflow diagram looks as in VisTrails, but is hard to read with hundreds of modules. Groups would help.
+- The dataflow diagram looks as in VisTrails. Groups make hundreds of modules readable, but only if
+  someone made them. Many connections between groups are still hard to follow.
 - The engine runs one module at a time to its end. One that shows partial results, as
   [ProgressiVis](https://github.com/progressivis/progressivis) does, could run the same pipelines.
 

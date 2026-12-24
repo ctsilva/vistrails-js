@@ -12,7 +12,7 @@ export function canConnect(pipeline: Pipeline, from: Port, to: Port): boolean {
   const input = target.inputs[to.port];
   if (!output || !input || output.name !== input.type.name) return false;
   if (source.isSettings && !isView(target)) return false;
-  return !pipeline.upstream(from.module).some(({ name }) => name === to.module);
+  return !pipeline.isCircular(from.module, to.module);
 }
 
 /** The input to use if someone drops a connection on a module: the first free one, or else the first that fits. */
@@ -32,8 +32,15 @@ export function outputsFor(pipeline: Pipeline, to: Port): Port[] {
 
 /** A name that is not taken, such as `smooth2`. Names have no dots, because those separate a port. */
 export function nameFor(pipeline: Pipeline, type: ModuleType): string {
-  const base = type.name.split('.').at(-1)!;
+  const taken = new Set([...pipeline.modules, ...pipeline.groups].map(({ name }) => name));
+  return freeName(type.name.split('.').at(-1)!, taken);
+}
+
+export function freeName(base: string, taken: ReadonlySet<string>): string {
   let name = base;
-  for (let i = 2; pipeline.find(name); i++) name = base + i;
+  for (let i = 2; taken.has(name); i++) name = base + i;
   return name;
 }
+
+/** A name without the number that made it unique. */
+export const baseName = (name: string) => name.replace(/\d+$/, '') || name;

@@ -38,6 +38,10 @@ the difference from the parent. In a pipeline,
 - a module has a `name` that is unique in the pipeline, a `type`, and `parameters`. Parameters that the module chooses
   by itself are left out. `position` is where an editor shows it, in pixels.
 - a connection goes `from` an output `to` an input. An input has at most one, and there are no cycles.
+- `groups`, which is optional, has the parts that a diagram can show as one box. A group has a `name`, which no module or
+  other group has, and `members`, which are names of modules and other groups. Nothing is in two groups. `title` and
+  `isOpen` are optional. Groups change no result, so a program can ignore them. If all groups were single boxes, there
+  would still be no cycles.
 
 ## The steps
 

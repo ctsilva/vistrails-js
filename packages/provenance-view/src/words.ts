@@ -9,13 +9,31 @@ const MAX_LENGTH = 24;
 /** Changes to mention in one description. */
 const MAX_CHANGES = 2;
 
-export function titleOf(pipeline: Pipeline, module: string): string {
-  return pipeline.typeOf(module).title ?? module;
+/** What people call a module or a group. */
+export function titleOf(pipeline: Pipeline, name: string): string {
+  const group = pipeline.findGroup(name);
+  return (group ?? pipeline.typeOf(name)).title || name;
 }
 
-/** Why a module has no result, or nothing if it has one. */
+/** What keeps a group from being done. The first of these is the most important one. */
+const PROBLEMS: readonly Status[] = ['unavailable', 'incomplete', 'outdated'];
+
+/** The state of all modules in a group together. */
+export function groupStatus(pipeline: Pipeline, statuses: ReadonlyMap<string, Status>, group: string): Status {
+  const found = new Set(pipeline.modulesIn(group).map((module) => statuses.get(module)));
+  return PROBLEMS.find((status) => found.has(status)) ?? 'done';
+}
+
+/** Such as "3 modules". */
+export function groupText(pipeline: Pipeline, group: string): string {
+  const { length } = pipeline.modulesIn(group);
+  return length === 1 ? '1 module' : `${length} modules`;
+}
+
+/** Why a module or a group has no result, or nothing if it has one. */
 export function statusText(pipeline: Pipeline, module: string, status: Status): string {
-  if (pipeline.typeOf(module).isUnknown) return `Missing: ${pipeline.find(module)!.type}`;
+  if (!pipeline.findGroup(module) && pipeline.typeOf(module).isUnknown)
+    return `Missing: ${pipeline.find(module)!.type}`;
   return { done: '', outdated: 'Needs to run', incomplete: 'Needs an input', unavailable: 'Needs a missing module' }[
     status
   ];

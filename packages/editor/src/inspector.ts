@@ -8,7 +8,9 @@ import { loadInputs, type Pipeline } from '@vistrails/dataflow';
 import { titleOf } from '@vistrails/provenance-view';
 import { outputsFor } from './connections.ts';
 import { create } from './elements.ts';
+import type { Commands } from './commands.ts';
 import { createField, refreshReadouts } from './fields.ts';
+import { GroupForm } from './group-form.ts';
 
 /** A module can have many optional inputs. The free ones after this number can only be connected on the canvas. */
 const MAX_INPUTS = 12;
@@ -16,27 +18,38 @@ const MAX_INPUTS = 12;
 export class Inspector {
   readonly element = create('div', { className: 'vt-inspector' });
   private readonly app: App;
+  private readonly form: GroupForm;
   private readonly edit: (pipeline: Pipeline) => void;
   private readonly problem = create('p', { className: 'vt-problem', role: 'status' });
   /** What the form was made for. While that stays the same, only its values change. */
   private shown = '';
   private stop: (() => void) | undefined;
 
-  constructor(app: App, edit: (pipeline: Pipeline) => void) {
+  constructor(app: App, edit: (pipeline: Pipeline) => void, commands: Commands) {
     this.app = app;
     this.edit = edit;
+    this.form = new GroupForm(commands);
     this.update();
   }
 
-  update(module?: string): void {
+  /** @param names - The selected modules and groups. */
+  update(names: ReadonlySet<string> = new Set()): void {
     const { pipeline } = this.app;
+    const [first] = names;
+    const module = names.size === 1 && pipeline.find(first) ? first : undefined;
+    if (names.size && !module) {
+      this.shown = '';
+      this.stop?.();
+      this.stop = undefined;
+      return this.form.show(this.element, pipeline, [...names]);
+    }
     const key = module ? this.keyFor(module) : 'none';
     if (key !== this.shown) {
       this.shown = key;
       this.stop?.();
       this.stop = undefined;
       if (module) void this.draw(module, key);
-      else this.element.replaceChildren(create('p', {}, 'Select a module to change it.'));
+      else this.element.replaceChildren(create('p', {}, 'Select a module to change it. Select several with Shift.'));
     }
     const failure = module && this.app.failureOf(module);
     this.problem.textContent = failure ?? '';

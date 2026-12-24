@@ -276,6 +276,41 @@
   border-color: var(--module-selected);
   box-shadow: 0 0 0 1px var(--module-selected);
 }
+/* A closed group looks like several boxes. An open one is a frame. */
+.pv-panel .pv-modules .pv-group {
+  box-shadow:
+    3px 3px 0 -1px var(--module-fill),
+    3px 3px 0 1px var(--module-ink);
+}
+.pv-panel .pv-modules .pv-group[aria-current='true'] {
+  box-shadow:
+    3px 3px 0 -1px var(--module-fill),
+    3px 3px 0 1px var(--module-selected);
+}
+.pv-modules .pv-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--module-ink);
+  border-radius: 5px;
+  background: rgb(var(--shadow-rgb) / 5%);
+}
+.pv-panel .pv-frame > button {
+  top: 9px;
+  left: 8px;
+  max-width: calc(100% - 28px);
+  padding: 0 4px;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--module-ink);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pv-panel .pv-modules .pv-more {
+  box-shadow: none;
+}
 .pv-panel .pv-modules .pv-port {
   border-radius: 0;
   position: absolute;
