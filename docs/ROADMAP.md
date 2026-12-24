@@ -14,7 +14,7 @@ nobody else has used them yet.
    - your own modules, with the editor. Done: `tutorial/modules.html`.
    - provenance, with the shapes example of the VisTrails SDK. Done: `tutorial/shapes.html`.
    - a complete app
-   - maps with Autark
+   - maps with Autark. Done: `tutorial/maps.html`.
 
 ## The editor
 

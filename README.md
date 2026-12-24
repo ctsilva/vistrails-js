@@ -32,6 +32,7 @@ npm run dev       # then open /tutorial/first-app.html or /examples/birds/
   you can change and run
 - **Provenance**: `/tutorial/shapes.html` builds a drawing app in which every action becomes a version.
 - **Your own modules**: `/tutorial/modules.html` writes modules for images, and puts them in the editor.
+- **Maps with Autark**: `/tutorial/maps.html` links a map with a chart, and finds the data behind each number.
 - [Guide](docs/GUIDE.md): the concepts, with an example that runs
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel

@@ -3,13 +3,16 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
 const NAMES =
-  process.argv.length > 2 ? process.argv.slice(2) : ['birds', 'tutorial', 'app', 'editor', 'shapes', 'modules-page'];
+  process.argv.length > 2
+    ? process.argv.slice(2)
+    : ['birds', 'tutorial', 'app', 'editor', 'shapes', 'modules-page', 'maps'];
 const TIMEOUT_MS = 10_000;
 
 const server = await createServer({ server: { port: 0 }, logLevel: 'error' });
 await server.listen();
 const [address] = server.resolvedUrls.local;
-const browser = await chromium.launch();
+// Without a graphics card, SwiftShader draws WebGPU.
+const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-angle=swiftshader'] });
 
 async function runTest(name) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });

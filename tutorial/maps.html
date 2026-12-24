@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Maps with Autark · vistrails-js</title>
+    <link rel="stylesheet" href="./tutorial.css" />
+    <script type="module" src="./cells.js"></script>
+  </head>
+  <body>
+    <div class="layout">
+      <nav aria-label="On this page">
+        <ol>
+          <li><a href="#files">Read files</a></li>
+          <li><a href="#count">Choose and count</a></li>
+          <li><a href="#pipeline">The pipeline</a></li>
+          <li><a href="#map">The map</a></li>
+          <li><a href="#chart">The chart</a></li>
+          <li><a href="#app">The app</a></li>
+          <li><a href="#select">Click an area</a></li>
+          <li><a href="#trace">Which calls?</a></li>
+          <li><a href="#whole">The whole app</a></li>
+        </ol>
+      </nav>
+      <main>
+        <h1>Maps with Autark</h1>
+        <p class="lede">
+          Where is Manhattan loud, and when? We count noise complaints by neighborhood, and show them on a map and in a
+          chart that belong together. Every number leads back to the calls behind it.
+        </p>
+        <p>
+          <a href="https://github.com/urban-toolkit/autark">Autark</a> draws the map, and this library does the rest.
+          Any other library that draws would fit in the same way. Autark needs WebGPU, which not every browser has. If
+          you have not used this library before, start with <a href="./first-app.html">Your first app</a>. Run the cells
+          in order, because later ones use the names of earlier ones.
+        </p>
+
+        <section id="files">
+          <h2>1. Read files</h2>
+          <p>
+            So far the data was a parameter. These files are larger, and every version would have a copy of them. So the
+            parameter is the <em>address</em> of a file, and the module reads it. <code>run</code> can be async.
+          </p>
+          <figure class="cell" data-app data-title="Two types of data, and a reader for each">
+            <script type="text/plain">
+              import { defineModule, listOf } from '@vistrails/dataflow';
+
+              const callList = listOf('calls');
+              const valueList = listOf('values', 'areas');
+              const areaMap = {
+                name: 'area-map',
+                parts: ({ features }) => ({ features }),
+                elements: ({ features }) => ({ areas: features.length }),
+              };
+
+              const reader = (name, title, port, type) =>
+                defineModule({
+                  name,
+                  title,
+                  outputs: { [port]: type },
+                  defaults: { url: '' },
+                  async run(_, { url }) {
+                    const response = await fetch(url);
+                    if (!response.ok) throw Error(`Cannot read ${url}`);
+                    return { outputs: { [port]: await response.json() } };
+                  },
+                });
+              const readCalls = reader('read-calls', 'Read calls', 'calls', callList);
+              const readAreas = reader('read-areas', 'Read areas', 'areas', areaMap);
+            </script>
+          </figure>
+          <p>
+            A file can change, and then the same address gives other data. The record of what ran has a hash of the
+            content. If you open a saved analysis and the file is different, you get an error, and not other results.
+          </p>
+        </section>
+
+        <section id="count">
+          <h2>2. Choose and count</h2>
+          <p>The first module keeps the calls of some hours. From 22 to 4 goes past midnight.</p>
+          <figure class="cell" data-app data-title="Hours of the day">
+            <script type="text/plain">
+              import { NO_ELEMENT } from '@vistrails/dataflow';
+
+              const chooseHours = defineModule({
+                name: 'choose-hours',
+                title: 'Hours',
+                inputs: { calls: callList },
+                outputs: { calls: callList },
+                defaults: { from: 0, to: 24 },
+                run({ calls }, { from, to }) {
+                  const isChosen = ({ hour }) => (from <= to ? hour >= from && hour < to : hour >= from || hour < to);
+                  const chosen = [];
+                  // For each call, its place in the new list
+                  const targets = Uint32Array.from(calls, (call) => (isChosen(call) ? chosen.push(call) - 1 : NO_ELEMENT));
+                  const map = { kind: 'table', targets };
+                  return { outputs: { calls: chosen }, relations: [{ input: 'calls', from: 'calls', output: 'calls', to: 'calls', map }] };
+                },
+              });
+            </script>
+          </figure>
+          <p>
+            The second finds the area of each call. Large areas have more calls, so it can also divide by the size. Both
+            modules say which elements became which. We need that in step 8.
+          </p>
+          <figure class="cell" data-app data-title="Calls per area">
+            <script type="text/plain">
+              /** Go from the point to the right, and count the borders. */
+              function isInside([x, y], { geometry }) {
+                let inside = false;
+                for (const ring of geometry.coordinates.flat())
+                  for (let i = 1; i < ring.length; i++) {
+                    const [ax, ay] = ring[i - 1];
+                    const [bx, by] = ring[i];
+                    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+                  }
+                return inside;
+              }
+
+              const countCalls = defineModule({
+                name: 'count-calls',
+                title: 'Count',
+                inputs: { calls: callList, areas: areaMap },
+                outputs: { values: valueList },
+                defaults: { isPerKm2: false },
+                run({ calls, areas: { features } }, { isPerKm2 }) {
+                  const values = features.map(() => 0);
+                  const targets = Uint32Array.from(calls, ({ at }) => {
+                    const area = features.findIndex((feature) => isInside(at, feature));
+                    if (area < 0) return NO_ELEMENT;
+                    values[area] += 1;
+                    return area;
+                  });
+                  if (isPerKm2) features.forEach(({ properties }, i) => (values[i] /= properties.km2));
+                  const map = { kind: 'table', targets };
+                  return { outputs: { values }, relations: [{ input: 'calls', from: 'calls', output: 'values', to: 'areas', map }] };
+                },
+              });
+            </script>
+          </figure>
+        </section>
+
+        <section id="pipeline">
+          <h2>3. The pipeline</h2>
+          <p>
+            The map and the chart should have the same color, and mark the same area. What views share goes into a
+            <em>settings</em> module. A view that is connected to it gets its parameters.
+          </p>
+          <figure class="cell" data-app data-title="Two views with the same look">
+            <script type="text/plain">
+              import { createSettings, Pipeline } from '@vistrails/dataflow';
+
+              const look = createSettings('look');
+              const inputs = { areas: areaMap, values: valueList, look: look.outputs.settings };
+              const map = defineModule({ name: 'map', title: 'Map', inputs });
+              const chart = defineModule({ name: 'chart', title: 'Chart', inputs });
+
+              const pipeline = new Pipeline([readCalls, readAreas, chooseHours, countCalls, look, map, chart])
+                .add('calls', readCalls, { url: './data/calls.json' })
+                .add('areas', readAreas, { url: './data/areas.json' })
+                .add('hours', chooseHours, { from: 0, to: 24 })
+                .add('count', countCalls, { isPerKm2: false })
+                .add('look', look, { color: '#a63d40', selected: -1 })
+                .add('map', map)
+                .add('chart', chart)
+                .connect('calls.calls', 'hours.calls')
+                .connect('hours.calls', 'count.calls')
+                .connect('areas.areas', 'count.areas')
+                .connect('areas.areas', 'map.areas')
+                .connect('count.values', 'map.values')
+                .connect('look.settings', 'map.look')
+                .connect('areas.areas', 'chart.areas')
+                .connect('count.values', 'chart.values')
+                .connect('look.settings', 'chart.look');
+            </script>
+          </figure>
+        </section>
+
+        <section id="map">
+          <h2>4. The map</h2>
+          <p>
+            Autark keeps a map with layers, and we tell it what changed. So the function that draws the view loads the
+            areas once, and later only gives them new values and colors.
+          </p>
+          <figure class="cell" data-app data-title="Draw with Autark">
+            <script type="text/plain">
+              import { AutkMap } from '@urban-toolkit/autk-map';
+
+              if (!(await navigator.gpu?.requestAdapter())) throw Error('This browser has no WebGPU, which Autark needs');
+
+              const board = document.createElement('div');
+              board.style.cssText = 'display: grid; grid-template-columns: 2fr 3fr; gap: 16px; height: 560px';
+              const canvas = document.createElement('canvas');
+              canvas.style.cssText = 'width: 100%; height: 100%; min-height: 0; cursor: pointer';
+              board.append(canvas);
+              out.append(board);
+
+              // Leave the mouse wheel to the page. The map can still be dragged.
+              canvas.addEventListener('wheel', (event) => event.stopImmediatePropagation(), { capture: true });
+              const autark = new AutkMap(canvas, { showUi: false });
+              await autark.init();
+
+              const layers = new Set();
+              function setLayer(id, type, features) {
+                if (layers.delete(id)) autark.removeLayer(id);
+                if (!features.length) return;
+                autark.loadCollection(id, { collection: { type: 'FeatureCollection', features }, sourceCrs: 'EPSG:4326', type });
+                layers.add(id);
+              }
+
+              function drawMap({ areas: { features }, values }, { color, selected }) {
+                if (!layers.has('areas')) {
+                  setLayer('areas', 'polygons', features);
+                  autark.updateRenderInfo('areas', { isColorMap: true });
+                  autark.fitBounds();
+                }
+                const collection = {
+                  type: 'FeatureCollection',
+                  features: features.map((feature, i) => ({ ...feature, properties: { value: values[i] } })),
+                };
+                autark.updateColorMap('areas', { colorMap: { type: 'sequential', colors: ['#f6efe6', color] } });
+                autark.updateThematic('areas', { collection, property: 'properties.value' });
+
+                const rings = features[selected]?.geometry.coordinates.flat() ?? [];
+                const border = { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: rings } };
+                setLayer('border', 'polylines', rings.length ? [border] : []);
+                if (rings.length) autark.updateRenderInfo('border', { polylinesWidth: 120, color: { r: 20, g: 30, b: 40, alpha: 1 } });
+                autark.draw();
+              }
+            </script>
+          </figure>
+        </section>
+
+        <section id="chart">
+          <h2>5. The chart</h2>
+          <p>
+            The chart is an SVG element with the ten highest values. It returns a copy as the picture for the gallery of
+            versions.
+          </p>
+          <figure class="cell" data-app data-title="The ten loudest areas">
+            <script type="text/plain">
+              function create(tag, attributes, text = '') {
+                const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+                for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+                element.textContent = text;
+                return element;
+              }
+
+              const bars = create('svg', { viewBox: '0 0 400 420', 'font-family': 'sans-serif', 'font-size': 13 });
+              bars.style.cssText = 'width: 100%; cursor: pointer';
+              board.append(bars);
+
+              function drawChart({ areas: { features }, values }, { color, selected }) {
+                const order = values.map((_, i) => i).sort((a, b) => values[b] - values[a]).slice(0, 10);
+                const highest = values[order[0]] || 1;
+                bars.replaceChildren(
+                  ...order.flatMap((area, i) => {
+                    const width = (330 * values[area]) / highest;
+                    const place = { 'data-area': area, x: 2 };
+                    const weight = area === selected ? 'bold' : 'normal';
+                    return [
+                      create('text', { ...place, y: 14 + 42 * i, 'font-weight': weight }, features[area].properties.name),
+                      create('rect', { ...place, y: 19 + 42 * i, width, height: 14, fill: color }),
+                      create('text', { ...place, x: width + 8, y: 31 + 42 * i, 'font-weight': weight }, Math.round(values[area])),
+                    ];
+                  }),
+                );
+                return 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(bars));
+              }
+            </script>
+          </figure>
+        </section>
+
+        <section id="app">
+          <h2>6. The app</h2>
+          <p>Now everything comes together, as in the first tutorial. The map and the chart appear in step 4.</p>
+          <figure class="cell" data-app data-title="Start, with a form and the versions">
+            <script type="text/plain">
+              import { startApp } from '@vistrails/app';
+
+              const app = await startApp({
+                pipeline,
+                views: { chart: drawChart, map: drawMap },
+                describe(pipeline) {
+                  const { from, to } = pipeline.find('hours').parameters;
+                  return `${from}:00 to ${to}:00`;
+                },
+              });
+
+              const form = document.createElement('form');
+              form.innerHTML = `
+                <label>From <input name="hours.from" type="number" min="0" max="24" required></label>
+                <label>to <input name="hours.to" type="number" min="0" max="24" required></label>
+                <label>Per km² <input name="count.isPerKm2" type="checkbox"></label>
+                <label>Color <input name="look.color" type="color"></label>`;
+              app.bind(form);
+              app.panel.setOpen(true);
+              out.append(form, app.panel.element);
+            </script>
+          </figure>
+          <p class="try">
+            <strong>Try it.</strong> Accept a version for the day, from 8 to 18, and one for the night, from 22 to 4. Go
+            back and forth between them in the panel. Which areas are only loud at night? Then compare per km².
+          </p>
+        </section>
+
+        <section id="select">
+          <h2>7. Click an area</h2>
+          <p>
+            A click on the map is a point on the screen. Autark knows where that is on Earth, and
+            <code>isInside</code> from step 2 finds the area. A click on the chart has the area already. Both only
+            change the shared settings, and both views follow.
+          </p>
+          <figure class="cell" data-app data-title="Select in the map or the chart">
+            <script type="text/plain">
+              const select = (area) => app.change('look', { selected: area });
+
+              canvas.onclick = async ({ offsetX, offsetY }) => {
+                const place = autark.screenToLonLat(offsetX, offsetY);
+                const { features } = await app.engine.value(app.pipeline.output('areas.areas'));
+                select(place ? features.findIndex((feature) => isInside(place, feature)) : -1);
+              };
+              bars.onclick = ({ target }) => select(Number(target.dataset.area ?? -1));
+            </script>
+          </figure>
+          <p>
+            Settings belong to views, so a click runs nothing, and there is nothing to accept. The version still
+            remembers which area was selected.
+          </p>
+        </section>
+
+        <section id="trace">
+          <h2>8. Which calls?</h2>
+          <p>
+            Is an area loud every day, or was there one bad weekend? <code>trace</code> follows a number back through
+            the pipeline, to the calls that were counted. Select an area, and run this:
+          </p>
+          <figure class="cell" data-title="The calls behind the selected area">
+            <script type="text/plain">
+              import { trace } from '@vistrails/dataflow';
+
+              const { selected } = app.pipeline.find('look').parameters;
+              const area = Math.max(0, selected);
+              const [origin] = await trace(app.engine, app.pipeline.output('count.values'), 'areas', [area]);
+              const calls = await app.engine.value(origin.ref);
+              const behind = origin.elements.map((i) => calls[i]);
+
+              const { features } = await app.engine.value(app.pipeline.output('areas.areas'));
+              show(`${features[area].properties.name}: ${behind.length} calls`);
+              const days = Array(31).fill(0);
+              for (const { day } of behind) days[day - 1] += 1;
+              show(days.map((count, i) => `March ${String(i + 1).padStart(2)} ${'▪'.repeat(count)}`).join('\n'));
+
+              // Show them on the map, until this runs again
+              const points = behind.map(({ at }) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: at } }));
+              setLayer('calls', 'points', points);
+              if (points.length) autark.updateRenderInfo('calls', { pointSize: 90, color: { r: 20, g: 30, b: 40, alpha: 1 } });
+              autark.draw();
+            </script>
+          </figure>
+          <p>
+            The calls come from the file itself, and not from the ones that <code>Hours</code> kept, because that module
+            also says what became what. <code>origin.isSource</code> tells whether a trace got to the start.
+          </p>
+        </section>
+
+        <section id="whole">
+          <h2>9. The whole app</h2>
+          <p>
+            These are the cells that belong to the app, as one file. To use it in a page of your own, install
+            <code>@urban-toolkit/autk-map</code>, add <code>const out = document.body;</code> after the imports, and the
+            styles of the panel, as in <a href="./first-app.html#versions">the first tutorial</a>. The files are in
+            <code>public/tutorial/data</code>.
+          </p>
+          <figure class="cell" data-whole data-title="noise.js"></figure>
+          <h2>Next</h2>
+          <ul>
+            <li>
+              Put modules like <code>Count</code> into the editor, and let people ask their own questions. See
+              <a href="./modules.html">Your own modules</a>.
+            </li>
+            <li>
+              Several maps can share the part of the world that they show, in the same way as the color here. See
+              “Settings that views share” in the guide.
+            </li>
+          </ul>
+          <p>
+            The data is from New York City: neighborhoods, and noise complaints in March 2025. Autark and its tutorial
+            are by the <a href="https://github.com/urban-toolkit">Urban Toolkit</a> team.
+          </p>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

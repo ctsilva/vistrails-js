@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@codemirror/lang-javascript": "^6.2.5",
+    "@urban-toolkit/autk-map": "5.0.0",
     "codemirror": "^6.0.2",
     "oxlint": "1.99.0",
     "playwright": "1.66.1",

@@ -16,12 +16,14 @@ import * as editor from '@vistrails/editor';
 import * as provenanceView from '@vistrails/provenance-view';
 import * as runner from '@vistrails/runner';
 
+/** What cells can import. Autark is large, so only pages that use it load it. */
 const PACKAGES = {
-  '@vistrails/app': app,
-  '@vistrails/dataflow': dataflow,
-  '@vistrails/editor': editor,
-  '@vistrails/provenance-view': provenanceView,
-  '@vistrails/runner': runner,
+  '@urban-toolkit/autk-map': () => import('@urban-toolkit/autk-map'),
+  '@vistrails/app': () => app,
+  '@vistrails/dataflow': () => dataflow,
+  '@vistrails/editor': () => editor,
+  '@vistrails/provenance-view': () => provenanceView,
+  '@vistrails/runner': () => runner,
 };
 const AsyncFunction = (async () => {}).constructor;
 const IMPORT = /^import (\{[^}]*\}) from '([^']+)';/gm;
@@ -51,7 +53,7 @@ function namesIn(code) {
 async function evaluate(code, out, show) {
   const body = code.replace(IMPORT, (_, names, name) => {
     if (!PACKAGES[name]) throw Error(`These pages only have ${Object.keys(PACKAGES).join(', ')}`);
-    return `const ${names} = packages['${name}'];`;
+    return `const ${names} = await packages['${name}']();`;
   });
   const declared = namesIn(body);
   const given = { ...scope, out, show, packages: PACKAGES };
