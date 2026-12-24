@@ -2,6 +2,24 @@
  * --text, --text-muted, --text-secondary, --text-accent, --text-preferred, --accent,
  * --accent-hover, --border, --border-strong, --border-control, --fill-hover, --fill-inset,
  * --selected-outline, --selected-fill, --edge, --edge-strong, --glass-rgb and --shadow-rgb. */
+/* Buttons and fields for pages that do not style their own. `:where` lets any rule of the page win. */
+:where(.pv-panel :is(button, input, textarea)) {
+  border: 1px solid var(--border-control);
+  border-radius: 7px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+:where(.pv-panel button) {
+  cursor: pointer;
+}
+:where(.pv-panel button:hover:enabled) {
+  background: var(--fill-hover);
+}
+:where(.pv-panel button:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
 .pv-panel {
   display: flex;
   flex-direction: column;
@@ -116,10 +134,6 @@
   stroke: var(--edge-strong);
   stroke-width: 1.7;
 }
-.pv-modules .pv-settings {
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
-}
 .pv-diagram svg {
   filter: drop-shadow(0 0 2px white);
 }
@@ -149,12 +163,10 @@
   font-size: 11px;
   color: var(--text-muted);
 }
-.pv-diagram button:hover,
-.pv-modules button:hover {
+.pv-diagram button:hover {
   border-color: var(--selected-outline);
 }
 .pv-diagram [aria-current='true'],
-.pv-modules [aria-current='true'],
 .pv-gallery [aria-current='true'] {
   background: var(--selected-fill);
   box-shadow: 0 0 0 2px var(--selected-outline);
@@ -208,11 +220,69 @@
 .pv-locked button {
   cursor: default;
 }
-.pv-modules :is(.pv-outdated, .pv-incomplete) {
-  border-style: dashed;
+/* The dataflow looks as in VisTrails: the shapes and lines are those of VisTrailsJL, and the colors of the states those of
+ * the original. They are the same in every app, so that a dataflow can be recognized. The long selectors keep out what the page says about buttons. */
+.pv-modules {
+  --module-ink: #333;
+  --module-fill: #f5f5f5;
+  --module-waiting: #eedd82;
+  --module-stuck: #fa8072;
+  --module-selected: #dab23a;
 }
-.pv-modules :is(.pv-outdated, .pv-incomplete) small {
-  color: var(--text-preferred);
+.pv-modules svg {
+  inset: 0;
+  stroke: black;
+  pointer-events: none;
+}
+.pv-panel .pv-modules .pv-crowded {
+  stroke-width: 1;
+  opacity: 0.25;
+}
+.pv-panel .pv-modules .pv-settings {
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.pv-panel .pv-modules .pv-box {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 210px;
+  padding: 6px 18px 4px;
+  border: 2px solid var(--module-ink);
+  border-radius: 5px;
+  background: var(--module-fill);
+  box-shadow: none;
+  color: var(--module-ink);
+  text-align: center;
+}
+.pv-panel .pv-modules b {
+  font-weight: 700;
+}
+.pv-panel .pv-modules .pv-box:hover {
+  border-color: var(--module-selected);
+}
+.pv-panel .pv-modules .pv-outdated {
+  background: var(--module-waiting);
+}
+.pv-panel .pv-modules .pv-incomplete {
+  background: var(--module-stuck);
+}
+.pv-panel .pv-modules :is(.pv-outdated, .pv-incomplete) small {
+  color: var(--module-ink);
+}
+.pv-panel .pv-modules [aria-current='true'] {
+  border-color: var(--module-selected);
+  box-shadow: 0 0 0 1px var(--module-selected);
+}
+.pv-panel .pv-modules .pv-port {
+  border-radius: 0;
+  position: absolute;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--module-ink);
+}
+.pv-panel .pv-modules .pv-connected {
+  background: #666;
 }
 .pv-tools .pv-verify {
   margin-left: auto;
