@@ -9,6 +9,15 @@ const spring = () => History.start(birdsPerHabitat.toJSON(), 'Spring');
 const newSession = () =>
   new Session(birdModules, { history: spring().add(weeks(22).toJSON(), 'Summer').select(0).toJSON(), names: [] });
 
+test('changing what was saved does not change the history', () => {
+  const history = spring();
+  const before = JSON.stringify(history);
+  const saved = history.toJSON();
+  saved.versions[0].label = 'Other';
+  saved.versions[0].pipeline.modules[0].parameters.other = 1;
+  assert.equal(JSON.stringify(history), before);
+});
+
 test('a history branches and never changes', () => {
   const first = spring();
   const summer = first.add(weeks(22).toJSON(), 'Summer');

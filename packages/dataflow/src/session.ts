@@ -13,7 +13,7 @@
  * The session holds a whole document, such as the contents of a project file, and only knows that
  * a history is part of it. The design follows the session of the VisTrails SDK.
  */
-import { History, type HistoryDescription, type Version } from './history.ts';
+import { describeHistory, History, type HistoryDescription, type Version } from './history.ts';
 import type { Available } from './package.ts';
 import { Pipeline, type PipelineDescription } from './pipeline.ts';
 
@@ -255,5 +255,5 @@ export class Session<Document extends Versioned> {
 }
 
 function withHistory<Document extends Versioned>(document: Document, change: (history: History) => History): Document {
-  return { ...document, history: change(new History(document.history)).toJSON() };
+  return { ...document, history: describeHistory(change(new History(document.history))) };
 }

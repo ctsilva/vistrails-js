@@ -133,10 +133,9 @@ export class History {
     return this.with({ preferred: id });
   }
 
-  /** Used by `JSON.stringify`. */
+  /** A copy, so changing it does not change the history. Used by `JSON.stringify`. */
   toJSON(): HistoryDescription {
-    const { versions, current, preferred } = this;
-    return { versions: [...versions], current: current.id, ...(preferred === undefined ? {} : { preferred }) };
+    return JSON.parse(JSON.stringify(describeHistory(this)));
   }
 
   /** Whether a version is another one, or was made from it. */
@@ -159,8 +158,13 @@ export class History {
   }
 
   private with(change: Partial<HistoryDescription>): History {
-    return new History({ ...this.toJSON(), ...change });
+    return new History({ ...describeHistory(this), ...change });
   }
+}
+
+/** Like `toJSON`, but the versions are those of the history. A session makes a pipeline once for each of them. */
+export function describeHistory({ versions, current, preferred }: History): HistoryDescription {
+  return { versions: [...versions], current: current.id, ...(preferred === undefined ? {} : { preferred }) };
 }
 
 function assertVersion({ uuid, label, created, note, picture }: Version): void {

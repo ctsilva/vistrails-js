@@ -25,6 +25,16 @@ test('content IDs depend on type and content only', async () => {
   assert.notEqual(await idOf('a', new Float64Array(1)), await idOf('a', new Uint32Array(2)));
 });
 
+test('changing what was saved does not change the pipeline', () => {
+  const pipeline = birdsPerHabitat.group('part', ['season']);
+  const before = JSON.stringify(pipeline);
+  const saved = pipeline.toJSON();
+  saved.modules.find(({ name }) => name === 'season').parameters.column = 'other';
+  saved.connections[0].from.module = 'other';
+  saved.groups[0].members.push('other');
+  assert.equal(JSON.stringify(pipeline), before);
+});
+
 test('a pipeline never changes, and survives saving', () => {
   const saved = JSON.parse(JSON.stringify(birdsPerHabitat));
   birdsPerHabitat.configure('season', { column: 'week' }).remove('join');

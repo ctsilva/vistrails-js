@@ -334,8 +334,13 @@ export class Pipeline {
     return hasComposites && computationsOf(this) === computationsOf(other);
   }
 
-  /** Used by `JSON.stringify`. */
+  /** A copy, so changing it does not change the pipeline. Used by `JSON.stringify`. */
   toJSON(): PipelineDescription {
+    return JSON.parse(JSON.stringify(this.describe()));
+  }
+
+  /** Shares everything with the pipeline. */
+  private describe(): PipelineDescription {
     const { modules, connections, groups } = this;
     return {
       modules: [...modules],
@@ -346,7 +351,7 @@ export class Pipeline {
   }
 
   private with(change: Partial<PipelineDescription>): Pipeline {
-    return new Pipeline(this.available, { ...this.toJSON(), ...change }, this.allowsUnknown);
+    return new Pipeline(this.available, { ...this.describe(), ...change }, this.allowsUnknown);
   }
 
   private assertGroup(name: string): void {
