@@ -8,7 +8,8 @@ What is done is in the [changelog](../CHANGELOG.md).
 ## Next, in order
 
 1. **Running a module once for each item of a list.**
-2. **Comparing two versions**, and exploring parameters in a grid of results.
+2. **Exploring parameters** in a grid of results, and comparing the data of two versions. The panel already compares their
+   settings.
 
 Faceta and birdvis-js still have file formats of their own, and could use the common one.
 

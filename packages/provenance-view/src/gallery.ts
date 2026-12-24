@@ -9,12 +9,14 @@ export interface GalleryOptions {
   detailOf(version: Version): string;
   select(id: number): void;
   isShown(version: Version): boolean;
+  /** The version that the current one is compared with. */
+  other?: number;
 }
 
 export function drawGallery(
   container: HTMLElement,
   { versions, current, preferred }: HistoryDescription,
-  { detailOf, select, isShown }: GalleryOptions,
+  { detailOf, select, isShown, other }: GalleryOptions,
 ): void {
   const cards = [...versions]
     .reverse()
@@ -28,6 +30,7 @@ export function drawGallery(
         create('b', {}, (id === preferred ? '★ ' : '') + label),
         create('small', {}, detailOf(version)),
       );
+      card.classList.toggle('pv-other', id === other);
       card.setAttribute('aria-current', String(id === current));
       return card;
     });

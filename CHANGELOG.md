@@ -15,6 +15,8 @@ The packages have no releases yet, so everything is in one list, with the newest
 
 ### Added
 
+- **Comparing two versions** in the panel, with their pictures and what differs in how they were made: `listDifferences`.
+- **Zooming** in the panel, and names of versions that can be changed on the tree.
 - **Modules made of modules**: `defineComposite`, `pipeline.compose` and `pipeline.expand`. The editor makes a composite
   from a group.
 - **Groups** of modules, in the pipeline, the panel and the editor: `pipeline.group`.

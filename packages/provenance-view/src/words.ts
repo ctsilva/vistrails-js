@@ -41,11 +41,19 @@ export function linesOf(pipeline: Pipeline, module: string): string[] {
 }
 
 function settingText([name, value]: [string, unknown]): string {
+  const text = valueText(name, value);
+  if (Array.isArray(value)) return text;
+  return text.endsWith(' lines') && value !== text ? `${name}: ${text}` : `${name} ${text}`;
+}
+
+/** The value of a parameter in a few words. Long ones only say how long they are. */
+export function valueText(name: string, value: unknown): string {
+  if (value === undefined) return 'not set';
   if (Array.isArray(value)) return `${value.length} ${name}`;
   const text = typeof value === 'string' ? value : JSON.stringify(value);
   const lines = text.trim().split('\n').length;
-  if (lines > 1) return `${name}: ${lines} lines`;
-  return `${name} ${text.length > MAX_LENGTH ? text.slice(0, MAX_LENGTH - 1) + '…' : text}`;
+  if (lines > 1) return `${lines} lines`;
+  return text.length > MAX_LENGTH ? text.slice(0, MAX_LENGTH - 1) + '…' : text;
 }
 
 /** What someone did to get from one pipeline to another, such as "Smooth: reach 10". Views do not count. */

@@ -9,6 +9,7 @@
  * variables that it uses.
  */
 export type { DataflowActions } from './dataflow-view.ts';
+export { listDifferences, type Difference } from './differences.ts';
 export { treeLayout } from './layout.ts';
 export {
   FRAME,

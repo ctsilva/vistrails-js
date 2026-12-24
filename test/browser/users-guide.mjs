@@ -99,6 +99,8 @@ export async function run(page) {
   assert.equal(await panel.locator('.pv-gallery button').count(), 3);
   await takePicture('gallery', panel);
 
+  await compareVersions(page, { panel, node, button, isCurrent, shows, takePicture });
+
   // Mark and hide
   await panel.locator('.pv-gallery button').filter({ hasText: 'Without spring' }).click();
   await button('☆ Prefer').click();
@@ -122,6 +124,43 @@ export async function run(page) {
   await button('Tree').click();
 
   await tryOtherApps(page, takePicture);
+}
+
+/** From the gallery, with "Choose weeks: min 23" as the current version. */
+async function compareVersions(page, { panel, node, button, isCurrent, shows, takePicture }) {
+  const comparison = panel.locator('.pv-comparison');
+  const names = () => comparison.locator('.pv-sides b').allInnerTexts();
+  const differences = async () =>
+    (await comparison.locator('li').allInnerTexts()).map((text) => text.split(/\s*\n\s*/));
+  await button('Tree').click();
+  await button('Compare').click();
+  assert.deepEqual(await names(), ['Start', 'Choose weeks: min 23'], 'it starts with the version before');
+  await node('Without spring').click();
+  await isCurrent('min 23');
+  assert.deepEqual(await names(), ['Without spring', 'Choose weeks: min 23']);
+  assert.deepEqual(await differences(), [
+    ['Choose weeks', 'min 22 → 23'],
+    ['Chart', 'color #106780 → #aa3311'],
+  ]);
+  assert.equal(await comparison.locator('img').count(), 2);
+  await takePicture('compare', panel);
+
+  await button('Swap').click();
+  await shows('grassland 7 woodland 8');
+  await isCurrent('Without spring');
+  assert.deepEqual(await names(), ['Choose weeks: min 23', 'Without spring']);
+
+  // Undo leads to another version, and it is compared then. If it is the same one, somebody has to choose.
+  await node('Start').click();
+  await button('Undo').click();
+  await comparison.getByText('Click another version').waitFor();
+  assert.ok(await button('Swap').isDisabled());
+  await button('Gallery').click();
+  await panel.locator('.pv-gallery button').filter({ hasText: 'min 23' }).click();
+  assert.deepEqual(await names(), ['Choose weeks: min 23', 'Start']);
+  await button('Done').click();
+  assert.ok(await comparison.isHidden());
+  assert.equal(await panel.locator('.pv-other').count(), 0);
 }
 
 /** The same app with a slow module, and one that opens a file without having all of its modules. */

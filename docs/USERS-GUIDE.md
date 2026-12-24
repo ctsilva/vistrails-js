@@ -42,7 +42,7 @@ The tree has a second version below **Start**. The one with the thick border is 
 The app called the version "Choose weeks: min 22". Below the tree, click that name, and type `Without spring` instead. In the
 field below it, write a note: `The two Wood Thrushes of week 19 are missing`.
 
-There is no button to confirm this. The version now says "note" in the tree, and you can read the note if you point at it.
+There is no button to confirm this. The version now says "note" in the tree. When you are at another version, point at this one to read its note.
 
 ### 4. Go back
 
@@ -81,7 +81,19 @@ Empty the field, and click **Gallery**. It shows the pictures of all versions, w
 
 <img src="pictures/gallery.png" width="424" alt="The gallery, with a picture of the chart for each of the three versions.">
 
-**You are done if** the panel says "Versions · 3", and you can go from one answer to the other with a click.
+### 8. Compare the two answers
+
+Click **Tree**, and then the version from week 23. Below its note, click **Compare**. The panel shows it on the right, and the version
+that it was made from on the left. Now click "Without spring" in the tree to compare with that one instead:
+
+<img src="pictures/compare.png" width="424" alt="Two pictures side by side, Without spring and Choose weeks: min 23. Below them is what differs: Choose weeks, min 22 → 23, and Chart, color.">
+
+Below the pictures is everything that differs in how they were made: the weeks, and the color from step 6.
+
+While you compare, a click on a version only puts it on the left. The app still shows the one on the right. **Swap** exchanges
+them, and **Done** ends the comparison.
+
+**You are done if** the panel says "Versions · 3", and you can say what differs between the two answers.
 
 ## The buttons of the panel
 
@@ -95,6 +107,7 @@ Empty the field, and click **Gallery**. It shows the pictures of all versions, w
 | **−**, **+**, **Fit** | Make the tree or the dataflow smaller or larger, or show all of it. A pinch, or the wheel with Ctrl or Cmd, does the same around the pointer. |
 | **Accept**, **Reject** | Keep a preview as a version, or forget it |
 | **☆ Prefer** | Marks the best version with a star. Only one can have it. |
+| **Compare** | Shows what differs from another version, with both pictures. Click a version to choose the other one. |
 | **Hide** | Hides a version and everything below it. Nothing is deleted. To see hidden versions, tick **Hidden** next to the search, and to bring one back, select it and click **Show again**. |
 
 Some apps also have these:
@@ -196,6 +209,7 @@ The editor and the panel both have **Undo**, and they do different things:
 | | Why, and what to do |
 | --- | --- |
 | I click a version and nothing happens. | There is a preview. Accept or reject it first. |
+| I click a version, and the app still shows another one. | You are comparing. Click **Done**, or **Swap** to go to it. |
 | Undo is gray. | There is a preview or a change that has not run, or you are at the first version. |
 | Redo is gray. | You have not been further down from here, or that version is hidden. Click the version in the tree. |
 | My last result is not there. | It was probably a preview that you did not accept. Set the same values again. |

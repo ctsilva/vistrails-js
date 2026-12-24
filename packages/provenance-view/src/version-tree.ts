@@ -17,6 +17,8 @@ export interface TreeOptions {
   showsHidden: boolean;
   /** The current version is a preview. */
   isPreview: boolean;
+  /** The version that the current one is compared with. It is always shown. */
+  other?: number;
 }
 
 export class VersionTree {
@@ -29,14 +31,17 @@ export class VersionTree {
   }
 
   draw(history: HistoryDescription, options: TreeOptions): void {
-    const { found, showsHidden } = options;
-    const outline = outlineVersions(history, { expanded: this.expanded, found, showsHidden });
     this.diagram.update(
-      outline.map((node) => ({
+      this.outline(history, options).map((node) => ({
         ...describeNode(node, history, options),
         box: this.describeBox(node, history, options),
       })),
     );
+  }
+
+  private outline(history: HistoryDescription, { found, showsHidden, other }: TreeOptions): OutlineNode[] {
+    const expanded = other === undefined ? this.expanded : new Set([...this.expanded, other]);
+    return outlineVersions(history, { expanded, found, showsHidden });
   }
 
   /** The box shows the versions that a line stands for, or hides them again. */
@@ -58,9 +63,9 @@ export class VersionTree {
         }
         this.draw(history, options);
         // The box that does the opposite is on the line above the first or after the last one.
-        const { found, showsHidden } = options;
-        const outline = outlineVersions(history, { expanded: this.expanded, found, showsHidden });
-        const opposite = outline.find((node) => [...node.skipped, ...node.collapsible].includes(run[0]));
+        const opposite = this.outline(history, options).find((node) =>
+          [...node.skipped, ...node.collapsible].includes(run[0]),
+        );
         if (opposite) this.diagram.focusBox(opposite.version.uuid);
       },
     };
@@ -70,7 +75,7 @@ export class VersionTree {
 function describeNode(
   { version, parent }: OutlineNode,
   { versions, current, preferred }: HistoryDescription,
-  { detailOf, select, rename, found, isPreview }: TreeOptions,
+  { detailOf, select, rename, found, isPreview, other }: TreeOptions,
 ): DiagramNode {
   const { id, uuid, label, note, isHidden } = version;
   const isCurrent = id === current;
@@ -83,6 +88,7 @@ function describeNode(
     'pv-proposed': isPreview && isCurrent,
     'pv-hidden': isHidden,
     'pv-dimmed': isDimmed,
+    'pv-other': id === other,
   };
   return {
     key: uuid,

@@ -20,9 +20,13 @@ export class VersionDetails {
     ariaLabel: 'Note on this version',
   });
   private readonly prefer = create('button', { type: 'button', className: 'pv-prefer' });
+  private readonly compare = create('button', { type: 'button' }, 'Compare');
   private readonly hide = create('button', { type: 'button', className: 'pv-hide' });
 
-  constructor() {
+  /** @param compare - Compare this version with another one. */
+  constructor(compare: () => void) {
+    this.compare.title = 'See what differs from another version';
+    this.compare.onclick = compare;
     this.element = create(
       'div',
       { className: 'pv-details' },
@@ -30,7 +34,7 @@ export class VersionDetails {
       create('div', {}, this.name, this.action, this.origin),
       this.missing,
       this.note,
-      create('div', { className: 'pv-marks' }, this.prefer, this.hide),
+      create('div', { className: 'pv-marks' }, this.prefer, this.compare, this.hide),
     );
   }
 
@@ -55,6 +59,7 @@ export class VersionDetails {
     this.hide.textContent = isHidden ? 'Show again' : 'Hide';
     this.hide.title = 'Hide this version and everything made from it. Nothing is deleted.';
     this.hide.hidden = parent === null;
+    this.compare.hidden = versions.length < 2;
     this.prefer.disabled = this.hide.disabled = isPreview;
     this.connect(session, current);
   }

@@ -7,6 +7,7 @@
  * app does that, and it also decides what happens after a preview is accepted or rejected.
  */
 import type { Session, Version, Versioned } from '@vistrails/dataflow';
+import { ComparisonView } from './comparison-view.ts';
 import { DataflowView, type DataflowActions } from './dataflow-view.ts';
 import { create } from './elements.ts';
 import { drawGallery } from './gallery.ts';
@@ -59,6 +60,9 @@ export class ProvenancePanel {
   private isLocked = false;
   private isRunning = false;
   private view: View = 'tree';
+  /** A click on a version then chooses the one to compare with. */
+  private isComparing = false;
+  private other: number | undefined;
 
   private readonly toggle = textButton('Versions', () => this.setOpen(!this.isOpen));
   private readonly currentName = create('span', { className: 'pv-current' });
@@ -81,7 +85,8 @@ export class ProvenancePanel {
   private readonly canvas = create('div', { className: 'pv-view' });
   private readonly zoom = new Zoom(this.canvas);
   private readonly tree = new VersionTree(this.canvas);
-  private readonly details = new VersionDetails();
+  private readonly details = new VersionDetails(() => this.compare(true));
+  private readonly comparison = new ComparisonView({ swap: () => this.swap(), end: () => this.compare(false) });
   private readonly dataflow: DataflowView | undefined;
   private readonly body: HTMLElement;
 
@@ -106,6 +111,7 @@ export class ProvenancePanel {
       create('div', { className: 'pv-tools' }, ...Object.values(this.tabs), this.query, this.hiddenLabel, this.verify),
       this.zoom.element,
       this.details.element,
+      this.comparison.element,
       ...(this.dataflow ? [this.dataflow.details] : []),
     );
     this.accept.className = 'pv-accept';
@@ -132,6 +138,8 @@ export class ProvenancePanel {
     this.session = session;
     this.stop = session?.subscribe(() => this.follow(session));
     this.query.value = '';
+    this.isComparing = false;
+    this.other = undefined;
     this.draw();
   }
 
@@ -174,6 +182,20 @@ export class ProvenancePanel {
   private setBefore(showsBefore: boolean): void {
     this.before.ariaPressed = String(showsBefore);
     this.actions.compare?.(showsBefore);
+  }
+
+  /** Start with the version that this one was made from. */
+  private compare(isComparing: boolean): void {
+    this.isComparing = isComparing;
+    this.other = isComparing ? (this.session?.current.parent ?? undefined) : undefined;
+    this.draw();
+  }
+
+  private swap(): void {
+    const { other, session } = this;
+    if (other === undefined || !session) return;
+    this.other = session.current.id;
+    this.select(other);
   }
 
   private go(id: number | null | undefined): void {
@@ -230,7 +252,9 @@ export class ProvenancePanel {
   private drawBody(session: Session<Versioned>): void {
     const showsDataflow = this.view === 'dataflow';
     for (const [view, tab] of Object.entries(this.tabs)) tab.setAttribute('aria-pressed', String(view === this.view));
-    this.query.hidden = this.details.element.hidden = showsDataflow;
+    this.query.hidden = showsDataflow;
+    this.details.element.hidden = showsDataflow || this.isComparing;
+    this.comparison.element.hidden = showsDataflow || !this.isComparing;
     this.verify.hidden = !showsDataflow || !this.actions.verify;
     this.verify.disabled = this.isLocked || session.isDraft;
     if (this.dataflow) this.dataflow.details.hidden = !showsDataflow;
@@ -248,15 +272,23 @@ export class ProvenancePanel {
       ? findVersions(history.versions, this.query.value, (version) => Object.values(this.describe(version)).join(' '))
       : undefined;
     const isLocked = this.isLocked || session.isPreview;
-    this.canvas.classList.toggle('pv-locked', isLocked);
+    const { isComparing } = this;
+    // Undo can lead to the other version, and one is not enough to compare.
+    const other = this.other === session.current.id ? undefined : this.other;
+    this.canvas.classList.toggle('pv-locked', isLocked && !isComparing);
     const options = {
       detailOf: (version: Version) => this.describe(version).detail,
       select: (id: number) => {
-        if (!isLocked) this.select(id);
+        if (isComparing) {
+          this.other = id;
+          this.draw();
+        } else if (!isLocked) this.select(id);
       },
+      other,
     };
     // With a draft, a click on the current version goes back to it.
-    const rename = isLocked || session.isDraft ? undefined : (id: number, label: string) => session.rename(id, label);
+    const rename =
+      isLocked || isComparing || session.isDraft ? undefined : (id: number, label: string) => session.rename(id, label);
     if (this.view === 'tree')
       this.tree.draw(history, { ...options, rename, found, showsHidden, isPreview: session.isPreview });
     else {
@@ -265,6 +297,13 @@ export class ProvenancePanel {
       const isShown = (version: Version) => (showsHidden || !isHidden(version)) && (!found || found.has(version.id));
       drawGallery(this.canvas, history, { ...options, isShown });
     }
-    this.details.draw(session, this.describe(session.current).action);
+    if (!isComparing) return this.details.draw(session, this.describe(session.current).action);
+    const sideOf = (version: Version) => ({
+      version,
+      pipeline: session.pipelineOf(version),
+      detail: this.describe(version).detail,
+    });
+    const chosen = other === undefined ? undefined : sideOf(history.versions[other]);
+    this.comparison.draw(chosen, sideOf(session.current), this.actions.dataflow?.steps, !isLocked);
   }
 }

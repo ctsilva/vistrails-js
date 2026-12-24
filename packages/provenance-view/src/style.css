@@ -460,6 +460,67 @@
   color: var(--text-preferred);
 }
 
+/* Two versions */
+.pv-diagram .pv-other,
+.pv-gallery .pv-other {
+  box-shadow: 0 0 0 2px var(--text-preferred);
+}
+.pv-comparison {
+  padding: 9px 10px 5px;
+  border-top: 1px solid var(--border-strong);
+  background: rgb(var(--glass-rgb) / 92%);
+}
+.pv-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.pv-sides :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pv-sides :is(img, .pv-no-picture) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 5px;
+  object-fit: contain;
+  border: 2px solid var(--text-preferred);
+  border-radius: 7px;
+  background: white;
+}
+/* The same colors as in the tree */
+.pv-sides > :last-child :is(img, .pv-no-picture) {
+  border-color: var(--selected-outline);
+}
+.pv-sides small {
+  color: var(--text-muted);
+}
+.pv-comparison p {
+  margin: 9px 0 0;
+}
+.pv-comparison ul {
+  max-height: 180px;
+  margin: 9px 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.pv-comparison li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.pv-comparison .pv-marks {
+  margin-top: 5px;
+}
+
 /* One module */
 .pv-module {
   padding: 9px 11px;

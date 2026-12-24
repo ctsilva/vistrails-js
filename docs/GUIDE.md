@@ -408,7 +408,7 @@ Everything that you give it is optional. By default, modules have the `title` of
 changed since the one before, and the buttons change the session directly. Set `select` or `settle` if the app has to do
 more then, such as loading data.
 
-It has the version tree, the gallery, search, details, undo and redo, previews, and the pipeline with
+It has the version tree, the gallery, search, details, a comparison of two versions, undo and redo, previews, and the pipeline with
 the state of each module. The page must load `@vistrails/provenance-view/style.css`, and either `theme.css`
 from the same package or its own values for these colors. `examples/birds` is a complete small example.
 
