@@ -16,7 +16,9 @@
   },
   "overrides": [
     {
-      "files": ["packages/{core,math,spatial,io,geometry,registration,reconstruction,project}/src/**/*.ts"],
+      "files": [
+        "packages/{core,math,spatial,io,geometry,registration,reconstruction,project,dataflow,operations}/src/**/*.ts"
+      ],
       "rules": {
         "no-nested-ternary": "error",
         "one-var": ["error", "never"],

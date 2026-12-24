@@ -1,0 +1,86 @@
+# Dataflow and provenance
+
+`@faceta/dataflow` is a small library without dependencies. It knows nothing about scans or
+meshes, so other projects can use it for their own data. `@faceta/operations` supplies
+Faceta's geometry. The app and `@faceta/project` do not use this model yet. They have their
+own records, described in [Workflows and provenance](WORKFLOWS.md).
+
+## Three questions
+
+| | Question | Here |
+| --- | --- | --- |
+| Dataflow | What should be computed? | `Dataflow`: operations, parameters and connections |
+| Provenance | What was computed, and from what? | `Provenance`: the steps that ran, and content IDs of their data |
+| History | How did the user get here? | Not in this package. `@faceta/project` has the version tree. |
+
+These are independent. A dataflow can exist without ever running, and one dataflow can run on
+many data sets. Provenance can record steps that were run one by one, with no dataflow.
+
+They also connect. Running a dataflow adds steps to a provenance record and returns a `Run`,
+which says which step each node became. A version in a history can keep a `Run`, and so point
+to both what was asked for and what came out.
+
+The two can hold different values for one parameter. If a default depends on the data, the
+dataflow leaves it open and the step has the value that was used.
+
+## Terms
+
+- **Data** is any value that never changes. Its `DataType` gives it a content ID, which is a
+  hash, and says how many elements it has. Element 12 of a set is simply the one at position 12.
+- **An operation** is a function from inputs and parameters to outputs. It has a name, a
+  version, typed ports, and a `resolve` function that checks the parameters and fills in defaults.
+- **A node** is an operation in a dataflow, and **a step** is one execution in the provenance.
+- **A relation** says which input elements became which output elements. It is optional.
+  Without it, a result can still be traced to steps, but not to elements.
+
+Faceta has four types: `cloud` (points), `mesh` (vertices and faces), `poses` (scans) and
+`report` (no elements).
+
+## Example
+
+```js
+import { Dataflow, Provenance, trace } from '@faceta/dataflow';
+import { mesh, simplifyMesh, smoothMesh } from '@faceta/operations';
+
+// What to compute
+const flow = new Dataflow([smoothMesh, simplifyMesh])
+  .source('surface', mesh)
+  .add('smooth', smoothMesh, { mesh: { source: 'surface' } }, { iterations: 5 })
+  .add('small', simplifyMesh, { mesh: { node: 'smooth', output: 'mesh' } }, { ratio: 0.1 });
+
+// What was computed
+const provenance = new Provenance();
+const surface = await provenance.import(mesh, bunny, 'bunny.off');
+const run = await flow.run(provenance, { surface });
+
+// Which vertices of bunny.off became vertex 100?
+trace(provenance, { step: run.steps.small, output: 'mesh' }, 'vertices', [100]);
+
+// Change a setting. Smoothing does not run again.
+const smaller = flow.change('small', { ratio: 0.01 });
+await smaller.run(provenance, { surface }, { previous: run });
+```
+
+To compute only what is needed, such as what is on screen, name the nodes in `targets`.
+
+## Randomness
+
+Equal deterministic computations run once, although each use gets its own step. Set
+`isDeterministic: false` on an operation that can give different results. Replay cannot repeat
+it, so it takes the saved output and continues from there. Later steps are identified by the
+data that they actually received, so they can still be verified. With `previous`, a random node
+keeps its result until its parameters or inputs change.
+
+Prefer to take a random seed as a parameter, which makes the operation deterministic.
+
+## Replay
+
+`JSON.stringify(provenance.steps)` is the whole record. It holds content IDs, not data, so save
+the data separately. `replay` computes the steps again and gives a verdict on each:
+
+| Verdict | Meaning |
+| --- | --- |
+| `verified` | The same result again |
+| `recorded` | Supplied from saved data: imports and random steps |
+| `different` | Another result |
+| `unverified` | Could not be checked: something is missing, or an earlier step was not reproduced |
