@@ -5,9 +5,41 @@ Provenance for web apps, after [VisTrails](https://www.vistrails.org/).
 An app built on it remembers how everything in it was made. People can go back to any version, continue from there in another
 direction, and ask where a result came from. The app gets this without writing it.
 
+## What provenance is
+
+For a painting, provenance is the record of where it came from and whose hands it passed through. A result on a computer has such
+a history too: the data that it started from, each step that led to it, and the people who chose those steps. It lets others
+understand a result, check it, and make it again.
+
+Scientists kept it in laboratory notebooks. On a computer, people try so many things so quickly that nobody writes them all
+down. Then simple questions become hard to answer:
+
+- Who made this, and when? Who changed it since?
+- What was done to get it, with which data and which settings?
+- Do these two results come from the same data?
+- One of the inputs was wrong. Which results depend on it?
+- What else was tried, and why was it given up?
+
+So the software should keep the record while people work. There are several kinds of it:
+
+| Kind | Says | Here |
+| --- | --- | --- |
+| Prospective | the recipe: what should be done | the pipeline, or any other state of an app |
+| Retrospective | the log: what ran, when, for whom, and whether it failed | runs |
+| Evolution | how the recipe itself changed, with everything that was tried | versions, in a tree |
+| Causality | what depends on what | the links between all of these |
+| Notes by people | why | labels and notes |
+
+VisTrails was built around the third one. Exploring data means going back and forth, so the way to a result is worth as much as
+the result. This project brings that to web apps, whether they compute something or not.
+
+These questions and kinds follow a survey, which is a good introduction: J. Freire, D. Koop, E. Santos and C. T. Silva,
+[Provenance for Computational Tasks: A Survey](https://doi.org/10.1109/MCSE.2008.79), _Computing in Science & Engineering_ 10(3),
+2008.
+
 ## The model
 
-There is one idea: **a step says that something led to something else.** Here Ana draws, and Ben tries something different:
+All of this fits in one idea: **a step says that something led to something else.** Here Ana draws, and Ben tries something different:
 
 ```js
 import { History } from '@vistrails/history';
