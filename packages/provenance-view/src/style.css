@@ -215,6 +215,9 @@
 .pv-panel .pv-diagram .pv-by-others {
   background: color-mix(in srgb, var(--version-others) calc(var(--pv-strength) * 100%), white);
 }
+.pv-panel .pv-diagram b {
+  font-weight: 700;
+}
 .pv-panel .pv-diagram .pv-node small {
   color: inherit;
 }
