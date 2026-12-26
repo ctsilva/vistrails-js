@@ -1,10 +1,12 @@
 // The tutorial that adds provenance to an app: every cell runs, and the app that it builds works.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { checkDiagrams } from './cell-code.mjs';
 
 export const path = 'tutorial/existing-app.html';
 
 export async function run(page) {
+  await checkDiagrams(page, 4);
   const cell = (title) => page.locator('.cell').filter({ has: page.getByText(title, { exact: true }) });
   const output = (title) => cell(title).locator('.out').innerText();
   const finish = (title) => page.locator('.cell[data-state=done]').filter({ hasText: title }).waitFor();

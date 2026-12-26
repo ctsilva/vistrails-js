@@ -42,6 +42,7 @@ The packages have no releases yet, so everything is in one list, with the newest
 
 - **Files with their data**: `app.pack()` makes a `.vt` file, which works for people who do not have the data. `openFile` reads it,
   and `pruneFile` removes data from it.
+- **The tutorials have pictures** of modules, pipelines, versions and relations. They are drawn from the code of the cells.
 - **Files of the original VisTrails open**, with their versions, tags, notes, pictures and logs.
 - The tree always shows versions that a person named, as VisTrails does with tags.
 - The settings in the editor stay on the right in smaller windows. Before, they went below.

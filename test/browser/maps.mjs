@@ -1,9 +1,11 @@
 // The maps tutorial: every cell runs, and the map, the chart and the trace agree.
 import assert from 'node:assert/strict';
+import { checkDiagrams } from './cell-code.mjs';
 
 export const path = 'tutorial/maps.html';
 
 export async function run(page) {
+  await checkDiagrams(page, 3);
   const cell = (title) => page.locator('.cell').filter({ has: page.getByText(title, { exact: true }) });
   const finish = (title) => page.locator('.cell[data-state=done]').filter({ hasText: title }).waitFor();
 

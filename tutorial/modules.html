@@ -73,6 +73,12 @@
         <section id="source">
           <h2>2. A source</h2>
           <p>A module without inputs is a source. This one makes an image to try things on.</p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(modules(pattern));
+            </script>
+            <figcaption>A source has no inputs. Everything that it makes depends on its parameters.</figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Make a pattern">
             <script type="text/plain">
               import { defineModule } from '@vistrails/dataflow';
@@ -133,6 +139,12 @@
         <section id="filter">
           <h2>3. A filter</h2>
           <p>This one takes an image, and gives another. Each new pixel is the mean of those around it.</p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(modules(blur));
+            </script>
+            <figcaption>A filter has an input and an output.</figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Blur">
             <script type="text/plain">
               const blur = defineModule({
@@ -182,6 +194,14 @@
             default. Such a parameter is only in <code>parameters</code>, and <code>resolve</code> chooses it if nobody
             else does.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(modules(threshold));
+            </script>
+            <figcaption>
+              From the outside, it looks like the blur. That its level can come from the image is its own business.
+            </figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Threshold">
             <script type="text/plain">
               const threshold = defineModule({
@@ -223,6 +243,12 @@
             Two images can only be compared if they have the same size. If something is wrong, throw an error that says
             what to do. People see its text.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(modules(mix));
+            </script>
+            <figcaption>Two inputs with different names, for the same type of data.</figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Mix">
             <script type="text/plain">
               const MIXES = {

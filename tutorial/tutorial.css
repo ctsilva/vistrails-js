@@ -246,3 +246,155 @@ nav .home {
   text-align: left;
   cursor: pointer;
 }
+
+/* Pictures of modules, pipelines, versions and relations */
+.diagram {
+  margin: 24px 0;
+}
+.diagram figcaption {
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.diagram .drawing {
+  width: auto;
+  overflow-x: auto;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--fill-inset);
+  box-shadow: none;
+}
+/* The names of the ports above and below the box of a module */
+.parts {
+  --ink: #333;
+  display: grid;
+  grid-template-rows: repeat(3, auto);
+  grid-template-columns: max-content repeat(var(--count), minmax(130px, 190px));
+  column-gap: 24px;
+  justify-content: center;
+  font-size: 13px;
+}
+.parts .part {
+  display: grid;
+  grid-row: 1 / 4;
+  grid-template-rows: subgrid;
+}
+.parts .caption {
+  grid-area: 2 / 1;
+  align-self: center;
+  color: var(--text-secondary);
+}
+.parts .caption:nth-of-type(1) {
+  grid-row: 1;
+  align-self: start;
+}
+.parts .caption:nth-of-type(3) {
+  grid-row: 3;
+  align-self: end;
+}
+.parts :is(b, .box small) {
+  display: block;
+}
+.parts small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.parts .box {
+  min-height: 72px;
+  padding: 14px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  background: #f5f5f5;
+  color: var(--ink);
+  text-align: center;
+}
+.parts ul {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0 7px;
+  list-style: none;
+}
+.parts .outputs {
+  justify-content: flex-end;
+}
+.parts .none {
+  padding: 0 7px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+.parts .outputs.none {
+  padding-top: 14px;
+  text-align: right;
+}
+.parts li {
+  position: relative;
+}
+.parts .inputs li {
+  padding-bottom: 14px;
+}
+.parts .outputs li {
+  padding-top: 14px;
+}
+/* From the name of a port to its square inside the box */
+.parts li::before {
+  position: absolute;
+  left: 3px;
+  bottom: -8px;
+  height: 20px;
+  border-left: 1.5px solid var(--ink);
+  content: '';
+}
+.parts li::after {
+  position: absolute;
+  bottom: -15px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  background: #666;
+  outline: 1px solid var(--ink);
+  outline-offset: -1px;
+  content: '';
+}
+.parts .outputs li::before {
+  top: -8px;
+  right: 3px;
+  left: auto;
+}
+.parts .outputs li::after {
+  top: -15px;
+  right: 0;
+  left: auto;
+}
+.relation {
+  display: block;
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
+  font-size: 13px;
+}
+.relation text {
+  fill: var(--text);
+  text-anchor: middle;
+}
+.relation .caption {
+  fill: var(--text-secondary);
+}
+.relation rect {
+  fill: white;
+  stroke: var(--border-control);
+}
+.relation line {
+  stroke: var(--border-control);
+  stroke-width: 1.5;
+}
+.relation rect.traced {
+  fill: var(--selected-fill);
+  stroke: var(--accent);
+}
+.relation line.traced {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}

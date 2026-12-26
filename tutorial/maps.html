@@ -42,6 +42,12 @@
             So far the data was a parameter. These files are larger, and every version would have a copy of them. So the
             parameter is the <em>address</em> of a file, and the module reads it. <code>run</code> can be async.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(modules(readCalls, readAreas));
+            </script>
+            <figcaption>Two sources. They give different types of data, so nobody can mix them up.</figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Two types of data, and a reader for each">
             <script type="text/plain">
               import { defineModule, listOf } from '@vistrails/dataflow';
@@ -79,6 +85,15 @@
         <section id="count">
           <h2>2. Choose and count</h2>
           <p>The first module keeps the calls of some hours. From 22 to 4 goes past midnight.</p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(modules(chooseHours, countCalls));
+            </script>
+            <figcaption>
+              The two modules of this step. The calls that the first one keeps go into the second, together with the
+              areas.
+            </figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Hours of the day">
             <script type="text/plain">
               import { NO_ELEMENT } from '@vistrails/dataflow';
@@ -147,6 +162,12 @@
             The map and the chart should have the same color, and mark the same area. What views share goes into a
             <em>settings</em> module. A view that is connected to it gets its parameters.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(flow(pipeline));
+            </script>
+            <figcaption>The whole pipeline. The dashed lines are the settings that both views share.</figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Two views with the same look">
             <script type="text/plain">
               import { createSettings, Pipeline } from '@vistrails/dataflow';

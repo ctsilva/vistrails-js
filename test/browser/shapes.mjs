@@ -1,9 +1,11 @@
 // The provenance tutorial: every cell runs, and the whole app remembers what people do.
 import assert from 'node:assert/strict';
+import { checkDiagrams } from './cell-code.mjs';
 
 export const path = 'tutorial/shapes.html';
 
 export async function run(page) {
+  await checkDiagrams(page, 2);
   const cell = (title) => page.locator('.cell').filter({ has: page.getByText(title, { exact: true }) });
   const output = (title) => cell(title).locator('.out').innerText();
   const finish = (title) => page.locator('.cell[data-state=done]').filter({ hasText: title }).waitFor();

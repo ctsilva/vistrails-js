@@ -139,6 +139,27 @@
             A <em>relation</em> says which row became which row or bar. We only need it in step 7, but the modules are
             the ones that know.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(modules(read, choose, count, view));
+            </script>
+            <figcaption>What each module type says about itself. The small squares are its ports.</figcaption>
+          </figure>
+          <figure class="diagram">
+            <script type="text/plain">
+              const all = readTable(text);
+              const totals = countBirds(all);
+              show(
+                relation({
+                  from: { title: 'Rows', items: all.map(({ species, week, birds }) => `${species}, week ${week}: ${birds}`) },
+                  to: { title: 'Bars', items: totals.map(({ habitat, birds }) => `${habitat} ${birds}`) },
+                  pairs: all.map(({ habitat }, i) => [i, totals.findIndex((bar) => bar.habitat === habitat)]),
+                  traced: 1,
+                }),
+              );
+            </script>
+            <figcaption>The relation of “Count birds”. The rows behind the woodland bar stand out.</figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Four module types">
             <script type="text/plain">
               import { defineModule } from '@vistrails/dataflow';
@@ -196,6 +217,12 @@
             The <code>update</code> function said in which order to call the others. A <em>pipeline</em> says the same
             as data:
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(flow(pipeline));
+            </script>
+            <figcaption>The same work as in <code>update</code>, from top to bottom.</figcaption>
+          </figure>
           <figure class="cell" data-app data-title="The pipeline">
             <script type="text/plain">
               import { Pipeline } from '@vistrails/dataflow';
@@ -214,6 +241,12 @@
             Before you go on, check that it computes the same as the old functions. This also shows which modules run
             for each week:
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(flow(pipeline, { changed: 'weeks' }));
+            </script>
+            <figcaption>With another week, the yellow modules have to run. The table is still there.</figcaption>
+          </figure>
           <figure class="cell" data-title="Is it the same as before?">
             <script type="text/plain">
               import { Engine } from '@vistrails/dataflow';

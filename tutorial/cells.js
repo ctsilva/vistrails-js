@@ -8,6 +8,8 @@
  *
  * Those with `data-yours` are for an exercise. They are only in that file if someone asks for their own changes.
  *
+ * A `<figure class="diagram">` is a picture of what the cells define, see `diagrams.js`.
+ *
  * Cells get two names from here: `out`, the element below the code, and `show(value)`, which writes a value there.
  */
 import { javascript } from '@codemirror/lang-javascript';
@@ -18,6 +20,7 @@ import * as history from '@vistrails/history';
 import * as editor from '@vistrails/editor';
 import * as provenanceView from '@vistrails/provenance-view';
 import * as runner from '@vistrails/runner';
+import { drawDiagrams } from './diagrams.js';
 
 /** What cells can import. Autark is large, so only pages that use it load it. */
 const PACKAGES = {
@@ -53,8 +56,8 @@ function namesIn(code) {
   return names.filter(Boolean);
 }
 
-/** Run code with the names of earlier cells, and keep the ones that it declares. */
-async function evaluate(code, out, show) {
+/** Run code with the names in `scope`, and add the ones that it declares. */
+async function evaluate(code, { scope, out, show }) {
   const body = code.replace(IMPORT, (_, names, name) => {
     if (!PACKAGES[name]) throw Error(`These pages only have ${Object.keys(PACKAGES).join(', ')}`);
     return `const ${names} = await packages['${name}']();`;
@@ -126,7 +129,8 @@ function setUp(figure, code) {
       finish('running', 'Running…');
       let isDone = true;
       try {
-        await evaluate(now, out, show);
+        await evaluate(now, { scope, out, show });
+        if ('app' in figure.dataset) await (await redraw)?.(scope);
         finish('done', 'Done');
       } catch (error) {
         isDone = false;
@@ -191,5 +195,8 @@ function yours() {
 }
 
 const figures = [...document.querySelectorAll('figure.cell')];
-const whole = assemble(figures.filter(({ dataset }) => 'app' in dataset).map(codeOf));
+const parts = figures.filter(({ dataset }) => 'app' in dataset).map(codeOf);
+const whole = assemble(parts);
+/** Draws the pictures again. The tutorial works without them too. */
+const redraw = drawDiagrams(parts, { evaluate, namesIn, codeOf }).catch((error) => console.error(error));
 for (const figure of figures) setUp(figure, 'whole' in figure.dataset ? whole : codeOf(figure));

@@ -47,6 +47,15 @@
             What flows between them has a type too. Here these are lists, of days and of months. Other kinds of data can
             have types of their own, which the guide explains.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(modules(readDays, smoothDays, countWarmDays));
+            </script>
+            <figcaption>
+              The three module types. The small squares are the <em>ports</em>: inputs at the top left, outputs at the
+              bottom right. An output fits into an input if both have the same type of data.
+            </figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Two data types and three module types">
             <script type="text/plain">
               import { defineModule, listOf } from '@vistrails/dataflow';
@@ -118,6 +127,15 @@
             The chart is a module too. It has no outputs, so it is a <em>view</em>: nothing computes it, and the app
             draws it.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(flow(pipeline));
+            </script>
+            <figcaption>
+              The pipeline that we describe here. Data flows from top to bottom, along the connections. The panel in
+              step 6 shows it in the same way.
+            </figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Describe the work">
             <script type="text/plain">
               import { Pipeline } from '@vistrails/dataflow';
@@ -164,6 +182,15 @@
             Pipelines never change. <code>configure</code> gives you a new one. The engine then runs only what it has
             not seen before.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(flow(pipeline, { changed: 'warm' }));
+            </script>
+            <figcaption>
+              After a change of the limit, only the yellow module has to run. The engine still has the results of the
+              others.
+            </figcaption>
+          </figure>
           <figure class="cell" data-title="Count from 20 degrees">
             <script type="text/plain">
               const ran = [];
@@ -257,6 +284,21 @@
             Accepting it makes a <em>version</em>, and rejecting it goes back. The panel has buttons for this, the tree
             of versions, a gallery, search, notes and the dataflow.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              import { History } from '@vistrails/history';
+              const settings = History.start('limit 18', { who: 'you' });
+              settings.change('Warm from 20', 'limit 20');
+              settings.change('Smooth more', 'limit 20, reach 10');
+              settings.undo();
+              settings.change('Smooth less', 'limit 20, reach 1');
+              show(versions(settings, ({ state }) => state));
+            </script>
+            <figcaption>
+              Someone accepted two changes, went back one version, and accepted another. Nothing is lost, so the
+              versions are a tree. The one with the yellow border is open.
+            </figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Show the versions">
             <script type="text/plain">
               app.panel.setOpen(true);
@@ -298,6 +340,21 @@
             With it, a number in the chart can be traced to the days behind it. Months count from 0, so 4 is May. This
             uses <code>app.engine</code> and <code>app.pipeline</code>, so it is about the chart that you see in step 4.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              show(
+                relation({
+                  from: { title: 'Days', items: ['April 29: 17°', 'April 30: 19°', 'May 1: 18°', 'May 2: 16°', 'May 3: 21°'] },
+                  to: { title: 'Warm days per month', items: ['April: 1', 'May: 2'] },
+                  pairs: [[1, 0], [2, 1], [4, 1]],
+                  traced: 1,
+                }),
+              );
+            </script>
+            <figcaption>
+              A relation, for five days and a limit of 18°. To trace the number for May is to follow its lines back.
+            </figcaption>
+          </figure>
           <figure class="cell" data-title="Which days made May warm?">
             <script type="text/plain">
               import { trace } from '@vistrails/dataflow';

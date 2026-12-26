@@ -1,10 +1,11 @@
 // The tutorial on modules: every cell runs, and what it suggests to try works.
 import assert from 'node:assert/strict';
-import { readCells } from './cell-code.mjs';
+import { checkDiagrams, readCells } from './cell-code.mjs';
 
 export const path = 'tutorial/modules.html';
 
 export async function run(page) {
+  await checkDiagrams(page, 4);
   const cell = (title) => page.locator('.cell').filter({ has: page.getByText(title, { exact: true }) });
   const output = (title) => cell(title).locator('.out').innerText();
   const finish = (title) => page.locator('.cell[data-state=done]').filter({ hasText: title }).waitFor();

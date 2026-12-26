@@ -103,6 +103,19 @@
             An action gives the history a new state. That makes a <em>version</em>. The first argument is its name, for
             people. <code>how</code> is optional, and says what was done, for programs.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              import { History } from '@vistrails/history';
+              const sketch = History.start([], { who: 'Ana' });
+              sketch.change('Add box', ['box']);
+              sketch.change('Add triangle', ['box', 'triangle']);
+              show(versions(sketch, ({ state }) => state.join(', ') || 'empty'));
+            </script>
+            <figcaption>
+              Two actions, and three versions. Below the name of each is its state, which is always the whole drawing.
+              The one with the yellow border is open.
+            </figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Buttons that add a shape, and go back">
             <script type="text/plain">
               function add(kind) {
@@ -208,6 +221,20 @@
             know: a picture of each version, and a few words to show below its name. Here these are who made it, if that
             was someone else.
           </p>
+          <figure class="diagram">
+            <script type="text/plain">
+              import { History } from '@vistrails/history';
+              const sketch = History.start([], { who: 'Ana' });
+              sketch.change('Add box', ['box']);
+              sketch.change('Add triangle', ['box', 'triangle']);
+              sketch.undo();
+              sketch.change('Add box', ['box', 'box']);
+              show(versions(sketch, ({ state }) => state.join(', ') || 'empty'));
+            </script>
+            <figcaption>
+              The same drawing, after an undo and another box. The triangle is still there, in its own branch.
+            </figcaption>
+          </figure>
           <figure class="cell" data-app data-title="Show the versions">
             <script type="text/plain">
               import { ProvenancePanel } from '@vistrails/provenance-view';

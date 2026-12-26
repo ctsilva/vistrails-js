@@ -1,13 +1,24 @@
 // Every cell of the tutorial runs and shows what the text says, and the app that it builds works.
 import assert from 'node:assert/strict';
-import { readCells } from './cell-code.mjs';
+import { checkDiagrams, readCells } from './cell-code.mjs';
 
 export const path = 'tutorial/first-app.html';
 
 export async function run(page) {
+  await checkDiagrams(page, 5);
   const cell = (title) => page.locator('.cell').filter({ has: page.getByText(title, { exact: true }) });
   const output = (title) => cell(title).locator('.out').innerText();
   const finish = (title) => page.locator('.cell[data-state=done]').filter({ hasText: title }).waitFor();
+
+  // A picture has what the code says, also after someone changed it.
+  const types = cell('Two data types and three module types');
+  const boxes = page.locator('.diagram').first().locator('.box b');
+  assert.deepEqual(await boxes.allInnerTexts(), ['Read days', 'Smooth', 'Count warm days']);
+  const code = (await readCells(path))('Two data types and three module types');
+  await types.locator('.cm-content').fill(code.replace("'Smooth'", "'Soften'"));
+  await types.locator('.run').click();
+  await boxes.getByText('Soften').waitFor();
+  await types.getByText('Reset code').click();
 
   const last = 'Is May still the same?';
   await cell(last).locator('.all').click();
