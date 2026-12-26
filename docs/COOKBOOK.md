@@ -19,6 +19,7 @@ In an app made with `startApp`, use `app.engine` and `app.pipeline` instead.
 - [Why did everything run again?](#why-did-everything-run-again)
 - [Why didn't a color make a version?](#why-didnt-a-color-make-a-version)
 - [Why did my trace stop early?](#why-did-my-trace-stop-early)
+- [What came from this data?](#what-came-from-this-data)
 - [Which method changes the pipeline?](#which-method-changes-the-pipeline)
 - [A group or a composite?](#a-group-or-a-composite)
 - [When does a module type need a new version?](#when-does-a-module-type-need-a-new-version)
@@ -115,6 +116,23 @@ with a solution.
 
 In the other direction, `follow` returns `isComplete`. If it is false, a module on the way did not say what became of the
 elements, so there can be more results than it found.
+
+## What came from this data?
+
+A trace follows elements in one pipeline. The history knows about modules, but across all versions. For example, if the table of
+species was wrong, this finds what it led to. An app made with `startApp` has the first three lines already, and calls it
+`app.session.history`:
+
+```js
+const history = History.start(birdsPerHabitat.toJSON(), { who: 'Ana' });
+const session = new Session(birdModules, history);
+session.recordRun(engine.steps);
+
+const runOf = (name) => history.steps.find(({ how }) => how?.module === name);
+const modules = (steps) => steps.flatMap(({ how }) => how?.module ?? []);
+console.log(modules(history.usesOf(runOf('species')))); // ['join','season','count']
+console.log(modules(history.trace(runOf('join')))); // ['sightings','species','join']
+```
 
 ## Which method changes the pipeline?
 

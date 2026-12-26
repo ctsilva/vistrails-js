@@ -37,6 +37,10 @@ missing:
 - In files from before the record had relations, `verify` can only compare the output values.
 - Every version has its whole pipeline, so files of large pipelines grow quickly. With 50 versions of 500 modules, a file
   has about 3 MB without any results, and saving takes about 0.2 seconds.
+- The panel shows the versions, but not when each module ran or what failed. It also has no button to put two files together.
+  `history.steps` and `history.merge` have both.
+- If two people wrote different notes on one version, merging keeps the one that is here, and does not say so.
+- A change that fails before it becomes a version is not recorded.
 - The packages are not on npm, so an app has to be next to this repository.
 - Changes of views, such as zooming or colors, can only be undone in the editor.
 - Ports are fixed. A view of any number of inputs has to declare them all.
@@ -48,5 +52,5 @@ missing:
 ## Later
 
 - Read and write `.vt` files. The version tree can carry over, but the modules only run with packages that match.
-- Merge histories. Versions have unique IDs for this.
+- Show in the panel who else works on something, and what they suggest
 - Playback of a history

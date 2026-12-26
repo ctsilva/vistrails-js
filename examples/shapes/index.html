@@ -8,7 +8,7 @@
       body {
         margin: 24px;
         display: grid;
-        grid-template-columns: minmax(0, 640px) 240px;
+        grid-template-columns: minmax(0, 640px) 260px;
         gap: 12px 24px;
         font:
           15px/1.5 system-ui,
@@ -36,6 +36,9 @@
         color: inherit;
         cursor: pointer;
       }
+      input {
+        font: inherit;
+      }
       .versions button {
         display: block;
         border: 0;
@@ -50,7 +53,10 @@
   <body>
     <header>
       <button id="box">Add box</button> <button id="triangle">Add triangle</button> <button id="undo">Undo</button>
-      <button id="redo">Redo</button> <button id="picture">Make a picture</button>
+      <button id="redo">Redo</button> <button id="picture">Make a picture</button> <button id="save">Save</button>
+      <button id="open">Open</button>
+      <input id="file" type="file" accept=".json" aria-label="File" hidden />
+      <label>Your name <input id="who" value="Ana" size="8" /></label>
     </header>
     <svg viewBox="0 0 480 300" xmlns="http://www.w3.org/2000/svg" aria-label="Drawing"></svg>
     <aside aria-label="Versions"></aside>

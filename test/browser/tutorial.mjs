@@ -24,6 +24,8 @@ export async function run(page) {
   const [days, isSource] = (await output('Which days made May warm?')).trim().split(/\n+/);
   assert.equal(JSON.parse(days).length, months[4]);
   assert.equal(isSource, 'false');
+  assert.match(await output('Every count so far'), /^Limit \d+: \d+ ms, done at .*\n+.*Limit 22: /s);
+  assert.match(await output('What came from the temperatures?'), /Smooth .*Count warm days .*22/s);
   assert.match(await output(last), /Start, 2 versions/);
 
   // The trace is about the chart as it is now, not as it was at first.

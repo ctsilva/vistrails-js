@@ -1,8 +1,10 @@
 # Guide
 
-`@vistrails/dataflow` describes computations, runs them, and records what they did. It has no dependencies,
-and it works on any kind of data. `@vistrails/runner` runs it in a Web Worker, and `@vistrails/provenance-view`
-shows it.
+`@vistrails/dataflow` describes computations, runs them, and records what they did. It works on any kind of data.
+`@vistrails/history` remembers the versions and what ran. `@vistrails/runner` runs it all in a Web Worker, and
+`@vistrails/provenance-view` shows it.
+
+If your app computes nothing and only needs versions, read [Apps without a pipeline](#apps-without-a-pipeline). That is all.
 
 This is for people who make apps or modules. For those who use an app, there is a [user's guide](USERS-GUIDE.md).
 
@@ -13,7 +15,7 @@ This is for people who make apps or modules. For those who use an app, there is 
 | What should be computed? | `Pipeline`: modules, their parameters and connections |
 | How does it run? | `Engine`: runs what has not run yet, and keeps the results |
 | What was computed, and from what? | `Step`: the record of one module that ran |
-| How did the user get here? | `History`: a tree of versions, each with its whole pipeline |
+| How did the user get here? | `History`: a tree of versions, each with its whole pipeline, and what ran for them |
 
 A `Session` joins them for an app. There is always one current pipeline. The user changes it, it
 runs, and the result becomes a version if the user accepts it.
@@ -242,6 +244,8 @@ app.session.accept();
 const text = app.save(); // give it to `startApp` as `saved` to continue
 ```
 
+With the option `who`, such as `who: 'Ana'`, each version and run says who made it, and the panel shows it.
+
 In some apps every action counts, and nobody wants to accept each one. There, `perform` makes a version at once:
 
 ```js
@@ -385,12 +389,27 @@ note on the same version, the one that is here stays.
 arrays. An app that needs only versions, undo and a file does not need the rest of this guide:
 
 ```js
+import { History } from '@vistrails/history';
+
 const drawing = History.start([], { who: 'Ana' });
 drawing.subscribe(() => draw(drawing.state));
 drawing.change('Add box', [...drawing.state, { kind: 'box', x: 20, y: 20 }]);
 drawing.undo();
 const saved = drawing.save(); // and later, History.open(saved)
 ```
+
+| | |
+| --- | --- |
+| `state`, `current`, `versions`, `steps` | What is there |
+| `change(label, state, { how })` | A new version. `how` is optional, and says for programs what was done. |
+| `go(version)`, `undo()`, `redo()` | Open another version |
+| `annotate(version, { note })` | Say something about it, which can change later |
+| `record({ from, to, how })` | Something else was made, such as a picture from a version |
+| `trace(step)`, `usesOf(step)` | What led to it, and what it led to |
+| `fork({ who })`, `merge(other)` | Work apart, and put it together |
+
+The tutorial [Provenance with shapes](../tutorial/shapes.html) uses all of them, and [examples/shapes](../examples/shapes) is a
+page to start from.
 
 ## Running in a worker
 

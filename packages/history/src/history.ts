@@ -326,7 +326,7 @@ export class History<State = any> {
 
   private find(id: string): Step<State> {
     const step = this.byId.get(id);
-    if (!step) throw Error('There is no such step');
+    if (!step) throw Error('A step is missing, or was changed');
     return step;
   }
 

@@ -3,7 +3,7 @@
 Dataflow and provenance for web apps, after [VisTrails](https://www.vistrails.org/).
 
 An app built on it describes its work as a **pipeline** of modules. An engine runs what changed, records what
-each module did, and keeps the versions that the user accepted as a tree. So an app gets caching, undo, a history
+each module did and who asked for it, and keeps the versions that the user accepted as a tree. So an app gets caching, undo, a history
 with notes, and an answer to "where does this come from?" without writing them.
 
 ## A question to start with
@@ -99,7 +99,7 @@ The page of `npm run dev` has all tutorials and examples. In the tutorials, you 
 - **Just enough JavaScript**: what the other tutorials use, for people who know another language
 - **Your first app**: modules, a pipeline, a form and versions, step by step
 - **An app that you have**: adds versions, files and tracing to an app that works, step by step
-- **Provenance with shapes**: a drawing app in which every action becomes a version
+- **Provenance with shapes**: a drawing app that remembers everything, without a pipeline
 - **Your own modules**: modules for images, and the editor in which people connect them
 - **Maps with Autark**: a map linked with a chart, and the data behind each number
 
@@ -112,7 +112,7 @@ Also:
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel
 - [examples/tables](examples/tables): the editor, with modules for tables
-- [examples/shapes](examples/shapes): a drawing app with versions, and no pipeline
+- [examples/shapes](examples/shapes): a drawing app with versions and no pipeline, whose files can be merged
 - [Changelog](CHANGELOG.md): what is new
 - [Roadmap](docs/ROADMAP.md): what is next, and known gaps
 
@@ -145,6 +145,18 @@ Either run `npm run build:libs` here after each change, or use the sources direc
 `vistrails-source`: in Vite as `resolve.conditions`, in TypeScript as `customConditions`, and in Node as
 `--conditions=vistrails-source`.
 
+An app that computes nothing needs only one package:
+
+```js
+import { History } from '@vistrails/history';
+
+const history = History.start([], { who: 'Ana' }); // any JSON data
+history.subscribe(() => draw(history.state));
+history.change('Add box', [...history.state, box]); // a new version
+history.undo();
+const file = history.save();
+```
+
 ## Apps
 
 - **Faceta** aligns range scans and reconstructs surfaces. This code started there.
@@ -154,7 +166,7 @@ Either run `npm run build:libs` here after each change, or use the sources direc
 
 - A pipeline is a specification, the engine always gets all of it, and results are found by signature, as there.
 - The dataflow is drawn as there, with ports and the same colors for modules that have to run or cannot.
-- A history has one version per accepted result, not one per action.
+- A history has one version per accepted result, not one per action, unless the app asks for that.
 - Users change a pipeline through the interface of an app. The editor is optional.
 - It does not read or write `.vt` files.
 

@@ -13,6 +13,9 @@ Written on December 26, 2026, from the code and documentation of these commits:
 | [GeoJupyter Trail](https://github.com/geojupyter/prototype-trail) | `1f61fdec8` | A prototype that logs what happens to the files of a project, across Jupyter tools |
 | [JupyterGIS](https://github.com/geojupyter/jupytergis) | `11900652` | A map editor in Jupyter, in which several people edit a map together |
 
+This describes vistrails-js before `@vistrails/history`. Since then, versions and runs say who, when and what failed, histories can be
+merged, and apps without a pipeline can keep versions too.
+
 Only the unit tests of vistrails-js were run. Everything about the others comes from reading.
 
 ## In short

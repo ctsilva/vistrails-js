@@ -18,7 +18,7 @@ export function versionTree(history) {
       ...rows.map(([version, level]) => {
         const { label, note, who, when, how } = version;
         const button = document.createElement('button');
-        button.textContent = label;
+        button.textContent = who === history.who ? label : `${label} · ${who}`;
         button.title = [who, when.toLocaleString(), how && JSON.stringify(how), note].filter(Boolean).join('\n');
         button.style.marginLeft = `${level * 20}px`;
         button.ariaCurrent = String(version === history.current);

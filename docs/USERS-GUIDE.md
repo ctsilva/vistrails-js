@@ -146,7 +146,7 @@ change that has not run. So accept what you want to keep, and then save.
 
 Many files do not have the results, and some do not have the data. The app computes the results again. Before you send a file
 to someone, ask whoever made the app if the data is in it, or has to be sent as well. Also remember that the other person can read
-all your notes and see all versions, including the hidden ones.
+all your notes and see all versions, including the hidden ones, when you made them, and your name if the app knows it.
 
 ### If a module is missing
 

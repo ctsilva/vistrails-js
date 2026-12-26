@@ -12,14 +12,18 @@
       <nav aria-label="On this page">
         <a class="home" href="../index.html">← All tutorials</a>
         <ol>
-          <li><a href="#scene">The scene</a></li>
+          <li><a href="#state">The state</a></li>
           <li><a href="#draw">Draw it</a></li>
           <li><a href="#actions">Actions</a></li>
           <li><a href="#mouse">Move and delete</a></li>
           <li><a href="#tree">The version tree</a></li>
           <li><a href="#difference">What happened?</a></li>
           <li><a href="#replay">Play it again</a></li>
+          <li><a href="#picture">Where is it from?</a></li>
+          <li><a href="#apart">Working apart</a></li>
+          <li><a href="#save">Save and open</a></li>
           <li><a href="#whole">The whole app</a></li>
+          <li><a href="#compute">If it computes</a></li>
           <li><a href="#sdk">Then and now</a></li>
         </ol>
       </nav>
@@ -31,55 +35,41 @@
         </p>
         <p>
           This is the <em>shapes</em> example of the VisTrails SDK, which gave the same abilities to desktop programs.
-          If you have not used this library before, start with <a href="./first-app.html">Your first app</a>. The code
-          on this page runs in the page. Change it, and press <strong>Run</strong>. Later cells use the names of earlier
-          ones, so run them in order.
+          The app computes nothing, so it needs no modules and no pipeline, only <code>@vistrails/history</code>. You
+          can start here, or with <a href="./first-app.html">Your first app</a>, which is about computations.
+        </p>
+        <p>
+          The code on this page runs in the page. Change it, and press <strong>Run</strong>. Later cells use the names
+          of earlier ones, so run them in order.
         </p>
 
-        <section id="scene">
-          <h2>1. The scene</h2>
+        <section id="state">
+          <h2>1. The state</h2>
           <p>
-            What should be remembered? Here it is the list of shapes. Everything that is remembered is a parameter of a
-            module, so one module has this list, and gives it to a view that draws it.
+            What should be remembered? Here it is the list of shapes. This is the <em>state</em> of the app. It can be
+            any JSON data, and also have typed arrays. We start with an empty list, and say who works:
           </p>
-          <figure class="cell" data-app data-title="One module and one view">
+          <figure class="cell" data-app data-title="A history that starts with an empty drawing">
             <script type="text/plain">
-              import { defineModule, listOf, Pipeline } from '@vistrails/dataflow';
+              import { History } from '@vistrails/history';
 
-              const shapeList = listOf('shapes');
-
-              const scene = defineModule({
-                name: 'scene',
-                title: 'Scene',
-                outputs: { shapes: shapeList },
-                defaults: { shapes: [] },
-                run: (_, { shapes }) => ({ outputs: { shapes } }),
-              });
-
-              const drawing = defineModule({ name: 'drawing', title: 'Drawing', inputs: { shapes: shapeList } });
-
-              const pipeline = new Pipeline([scene, drawing])
-                .add('scene', scene, { shapes: [] })
-                .add('drawing', drawing)
-                .connect('scene.shapes', 'drawing.shapes');
+              const history = History.start([], { who: 'Ana' });
             </script>
           </figure>
           <p>
-            This is a very small pipeline, and that is fine. An app that only needs versions uses the same parts as one
-            that computes a lot. If you later want to compute something from the shapes, add a module.
+            <code>history.state</code> is the state now. Nobody can change it, only replace it. So what is remembered
+            stays as it was.
           </p>
         </section>
 
         <section id="draw">
           <h2>2. Draw it</h2>
           <p>
-            The view makes an SVG element with one polygon per shape. It returns a copy as a picture, for the gallery of
-            versions.
+            The app draws its state, and does it again whenever the history changes. It does not matter why: someone
+            added a shape, went back, or opened a file.
           </p>
-          <figure class="cell" data-app data-title="Draw the shapes, and start">
+          <figure class="cell" data-app data-title="Draw the shapes">
             <script type="text/plain">
-              import { startApp } from '@vistrails/app';
-
               const POINTS = { box: '0,0 50,0 50,50 0,50', triangle: '25,0 50,50 0,50' };
 
               function create(tag, attributes) {
@@ -91,20 +81,16 @@
               const canvas = create('svg', { viewBox: '0 0 480 300' });
               canvas.style.cssText = 'display: block; background: #f1f6fa; touch-action: none; user-select: none';
 
-              function draw({ shapes }) {
+              function draw(shapes) {
                 canvas.replaceChildren(
                   ...shapes.map(({ id, kind, x, y, color }) =>
                     create('polygon', { 'data-id': id, points: POINTS[kind], transform: `translate(${x} ${y})`, fill: color }),
                   ),
                 );
-                return 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(canvas));
               }
 
-              const app = await startApp({
-                pipeline,
-                views: { drawing: draw },
-                describe: (pipeline) => `Shapes: ${pipeline.find('scene').parameters.shapes.length}`,
-              });
+              history.subscribe(() => draw(history.state));
+              draw(history.state);
               out.append(canvas);
             </script>
           </figure>
@@ -113,41 +99,43 @@
         <section id="actions">
           <h2>3. Actions</h2>
           <p>
-            In the first tutorial, a change was a preview until someone accepted it. That is right for settings, which
-            people try out. Here every action counts, so <code>perform</code> makes a version at once. It gets a name
-            for the version, the module, and a function from the old parameters to the new ones.
+            An action gives the history a new state. That makes a <em>version</em>. The first argument is its name, for
+            people. <code>how</code> is optional, and says what was done, for programs.
           </p>
-          <figure class="cell" data-app data-title="Buttons that add a shape">
+          <figure class="cell" data-app data-title="Buttons that add a shape, and go back">
             <script type="text/plain">
               function add(kind) {
+                const place = 20 + 25 * history.state.length;
                 const color = `hsl(${Math.floor(360 * Math.random())} 60% 55%)`;
-                return app.perform(`Add ${kind}`, 'scene', ({ shapes }) => {
-                  const place = 20 + 25 * shapes.length;
-                  const shape = { id: crypto.randomUUID(), kind, x: place % 430, y: place % 250, color };
-                  return { shapes: [...shapes, shape] };
-                });
+                const shape = { id: crypto.randomUUID(), kind, x: place % 430, y: place % 250, color };
+                history.change(`Add ${kind}`, [...history.state, shape], { how: { add: shape.id } });
               }
 
-              for (const kind of ['box', 'triangle']) {
-                const button = document.createElement('button');
-                button.textContent = `Add ${kind}`;
-                button.onclick = () => add(kind);
-                out.append(button);
-              }
+              const buttons = {
+                'Add box': () => add('box'),
+                'Add triangle': () => add('triangle'),
+                Undo: () => history.undo(),
+                Redo: () => history.redo(),
+              };
+              for (const [text, onclick] of Object.entries(buttons))
+                out.append(Object.assign(document.createElement('button'), { textContent: text, onclick }));
             </script>
           </figure>
           <p>
-            The color is random, but it is chosen <em>before</em> the action and becomes part of the scene. If
-            <code>run</code> or <code>draw</code> chose it, going back to a version would not bring back the same
-            picture.
+            Nobody has to write how to undo an action. The version before has its whole state, so <code>undo</code> just
+            opens it.
           </p>
-          <p>Code can perform the same actions:</p>
+          <p>
+            The color is random, but it is chosen <em>before</em> the change and becomes part of the state. If
+            <code>draw</code> chose it, going back would not bring back the same picture.
+          </p>
+          <p>Code can do the same as the buttons:</p>
           <figure class="cell" data-title="Add three shapes">
             <script type="text/plain">
-              await add('triangle');
-              await add('box');
-              await add('triangle');
-              show(app.session.versions.map(({ label }) => label));
+              add('triangle');
+              add('box');
+              add('triangle');
+              show(history.versions.map(({ label }) => label));
             </script>
           </figure>
         </section>
@@ -155,16 +143,12 @@
         <section id="mouse">
           <h2>4. Move and delete</h2>
           <p>
-            A drag has many positions, and only the last one matters. <code>adjust</code> shows each of them without
-            remembering it, and <code>perform</code> at the end makes one version.
+            A drag has many positions, and only the last one matters. So the app draws each of them itself, and calls
+            <code>change</code> once at the end.
           </p>
           <figure class="cell" data-app data-title="Drag to move, double-click to delete">
             <script type="text/plain">
-              const shapeWith = (id) => app.pipeline.find('scene').parameters.shapes.find((shape) => shape.id === id);
-              const move = (id, x, y) => ({ shapes }) => ({
-                shapes: shapes.map((shape) => (shape.id === id ? { ...shape, x, y } : shape)),
-              });
-              const remove = (id) => ({ shapes }) => ({ shapes: shapes.filter((shape) => shape.id !== id) });
+              const moved = (id, x, y) => history.state.map((shape) => (shape.id === id ? { ...shape, x, y } : shape));
 
               // From the screen to the coordinates of the drawing
               const pointAt = ({ clientX, clientY }) =>
@@ -174,35 +158,41 @@
               let drag;
 
               canvas.onpointerdown = (event) => {
-                pressed = shapeWith(event.target.dataset.id);
+                pressed = history.state.find(({ id }) => id === event.target.dataset.id);
                 if (!pressed) return;
-                const { id, x, y } = pressed;
+                const { x, y } = pressed;
                 const start = pointAt(event);
                 drag = (event) => {
                   const point = pointAt(event);
-                  return move(id, Math.round(x + point.x - start.x), Math.round(y + point.y - start.y));
+                  return [Math.round(x + point.x - start.x), Math.round(y + point.y - start.y)];
                 };
                 canvas.setPointerCapture(event.pointerId);
               };
               canvas.onpointermove = (event) => {
-                if (drag) app.adjust('scene', drag(event));
+                if (drag) draw(moved(pressed.id, ...drag(event)));
               };
               canvas.onpointerup = (event) => {
-                if (drag) app.perform(`Move ${pressed.kind}`, 'scene', drag(event));
+                if (!drag) return;
+                const { id, kind } = pressed;
+                const to = drag(event);
                 drag = undefined;
+                history.change(`Move ${kind}`, moved(id, ...to), { how: { move: id, to } });
               };
               canvas.onpointercancel = () => {
                 drag = undefined;
-                app.session.revert();
+                draw(history.state);
               };
               canvas.ondblclick = () => {
-                if (pressed) app.perform(`Delete ${pressed.kind}`, 'scene', remove(pressed.id));
+                if (!pressed) return;
+                const { id, kind } = pressed;
+                const others = history.state.filter((shape) => shape.id !== id);
+                history.change(`Delete ${kind}`, others, { how: { delete: id } });
               };
             </script>
           </figure>
           <p>
             Go back to the drawing in step 2, and move something. A click that moves nothing makes no version, because
-            the scene stays the same.
+            the state stays the same.
           </p>
           <p>
             <code>pressed</code> and <code>drag</code> are ordinary variables. They say what the mouse is doing, and
@@ -212,50 +202,78 @@
 
         <section id="tree">
           <h2>5. The version tree</h2>
+          <p>
+            Each version knows its <code>parent</code>, the one that it was made from. That is enough to draw them all.
+            A click opens a version with <code>go</code>:
+          </p>
           <figure class="cell" data-app data-title="Show the versions">
             <script type="text/plain">
-              app.panel.setOpen(true);
-              out.append(app.panel.element);
+              const tree = document.createElement('div');
+              tree.className = 'versions';
+
+              function drawTree() {
+                const children = Map.groupBy(history.versions, ({ parent }) => parent);
+                const rows = [];
+                // A line of versions stays in its column. Only branches are indented.
+                const visit = (version, level) => {
+                  const { label, who, when } = version;
+                  const row = document.createElement('button');
+                  row.textContent = who === history.who ? label : `${label} · ${who}`;
+                  row.title = `${who}, ${when.toLocaleString()}`;
+                  row.style.marginLeft = `${20 * level}px`;
+                  row.ariaCurrent = version === history.current;
+                  row.onclick = () => history.go(version);
+                  rows.push(row);
+                  const [first, ...others] = children.get(version) ?? [];
+                  for (const other of others) visit(other, level + 1);
+                  if (first) visit(first, level);
+                };
+                for (const version of children.get(undefined)) visit(version, 0);
+                tree.replaceChildren(...rows);
+              }
+
+              history.subscribe(drawTree);
+              drawTree();
+              out.append(tree);
             </script>
           </figure>
           <p class="try">
-            <strong>Try it.</strong> Click an older version, and add a box there. The tree gets a second branch, and the
-            shapes that you added before are still in the first one. An ordinary undo list would have dropped them.
+            <strong>Try it.</strong> Click an older version, and add a box in step 3. The tree gets a second branch, and
+            the shapes that you added before are still in the first one. An ordinary undo list would have dropped them.
           </p>
           <p>
-            The tree folds long chains of versions, and the + button shows them. Look at the gallery too, write a note
-            on a version, and mark the one that you like best. Undo in the panel goes to the version above, and Redo
-            returns to where you were last.
+            People can also say something about a version:
+            <code>history.annotate(version, { label: 'Best one', note: 'Why' })</code>. This changes nothing that was
+            recorded.
           </p>
         </section>
 
         <section id="difference">
           <h2>6. What happened?</h2>
+          <p>If the app said <code>how</code>, it is in the version:</p>
+          <figure class="cell" data-title="What each version says">
+            <script type="text/plain">
+              for (const { label, how } of history.versions.slice(1)) show(`${label}: ${JSON.stringify(how)}`);
+            </script>
+          </figure>
           <p>
-            Names such as “Move box” are only for people. A version has the whole pipeline, so what someone did can
-            always be found by comparing it with the version that it was made from:
+            If it did not, nothing is lost. A version has the whole state, so what someone did can always be found by
+            comparing it with its parent:
           </p>
           <figure class="cell" data-title="Compare each version with its parent">
             <script type="text/plain">
-              const shapesOf = (version) => app.session.pipelineOf(version).find('scene').parameters.shapes;
               const has = (shapes) => (shape) => shapes.some(({ id }) => id === shape.id);
 
-              for (const version of app.session.versions.slice(1)) {
-                const before = shapesOf(version.parent);
-                const after = shapesOf(version);
-                const added = after.filter((shape) => !has(before)(shape)).length;
-                const deleted = before.filter((shape) => !has(after)(shape)).length;
-                const moved = after.filter(({ id, x, y }) =>
-                  before.some((old) => old.id === id && (old.x !== x || old.y !== y)),
+              for (const { label, parent, state } of history.versions.slice(1)) {
+                const added = state.filter((shape) => !has(parent.state)(shape)).length;
+                const deleted = parent.state.filter((shape) => !has(state)(shape)).length;
+                const moved = state.filter(({ id, x, y }) =>
+                  parent.state.some((old) => old.id === id && (old.x !== x || old.y !== y)),
                 ).length;
-                show(`${version.parent.label} → ${version.label}: ${added} added, ${deleted} deleted, ${moved} moved`);
+                show(`${parent.label} → ${label}: ${added} added, ${deleted} deleted, ${moved} moved`);
               }
             </script>
           </figure>
-          <p class="try">
-            <strong>Try it.</strong> Compare two versions of different branches instead. This works as well, because a
-            version does not depend on how someone got there.
-          </p>
         </section>
 
         <section id="replay">
@@ -264,11 +282,11 @@
           <figure class="cell" data-title="Show how this drawing was made">
             <script type="text/plain">
               const path = [];
-              for (let version = app.session.current; version; version = version.parent) path.unshift(version);
+              for (let version = history.current; version; version = version.parent) path.unshift(version);
 
               canvas.scrollIntoView({ block: 'center', behavior: 'smooth' });
               for (const version of path) {
-                app.select(version);
+                history.go(version);
                 await new Promise((resolve) => setTimeout(resolve, 400));
               }
               show(path.map(({ label }) => label).join(' → '));
@@ -276,19 +294,110 @@
           </figure>
         </section>
 
+        <section id="picture">
+          <h2>8. Where is it from?</h2>
+          <p>
+            An app also makes things that are no version, such as a picture for a paper. <code>record</code> says what
+            it was made <em>from</em>, and what it was made <em>to</em>. Later, <code>trace</code> finds everything that
+            led to it:
+          </p>
+          <figure class="cell" data-title="Make a picture, and ask where it is from">
+            <script type="text/plain">
+              const svg = new XMLSerializer().serializeToString(canvas);
+              const picture = history.record({ from: { shapes: history.current }, to: { svg }, label: 'Picture' });
+              show(history.trace(picture).map(({ label }) => label).join(' → '));
+            </script>
+          </figure>
+          <p>
+            The other direction works too. <code>usesOf</code> finds everything that was made from something. Is the
+            first version wrong? Then all of these are:
+          </p>
+          <figure class="cell" data-title="What was made from the first shape?">
+            <script type="text/plain">
+              const [, first] = history.versions;
+              show(history.usesOf(first).map(({ label }) => label));
+            </script>
+          </figure>
+          <p>
+            In both lists, versions and pictures are together. Everything in a history is a <em>step</em>, from
+            something to something, and a version is just a step to a new state.
+          </p>
+        </section>
+
+        <section id="apart">
+          <h2>9. Working apart</h2>
+          <p>Ben gets a copy, and works on it while Ana goes on. Then they put it together:</p>
+          <figure class="cell" data-title="Ana and Ben">
+            <script type="text/plain">
+              const bens = history.fork({ who: 'Ben' });
+              bens.change('Remove everything', []);
+
+              add('box');
+              const suggested = history.merge(bens);
+              show(`${suggested.who} made “${suggested.label}” from “${suggested.parent.label}”`);
+            </script>
+          </figure>
+          <p>
+            Look at the tree in step 5. It has a new branch, and Ana's own drawing is still open. There can be no
+            conflict, because both only added something. Ana can click Ben's version, or ignore it.
+          </p>
+          <p>Ben can also be an assistant that suggests a change. Nobody sees it in the history until it is merged.</p>
+        </section>
+
+        <section id="save">
+          <h2>10. Save and open</h2>
+          <p><code>save</code> returns everything as text, for a file or the storage of the browser:</p>
+          <figure class="cell" data-title="Close the drawing, and open it again">
+            <script type="text/plain">
+              const file = history.save();
+              const opened = History.open(file, { who: 'Cleo' });
+              show(`${opened.current.label}, ${opened.versions.length} versions`);
+            </script>
+          </figure>
+          <p>The name of each step is a hash of what it says, so a file that someone changed does not open:</p>
+          <figure class="cell" data-title="Pretend that somebody else did it">
+            <script type="text/plain">
+              try {
+                History.open(file.replaceAll('Ana', 'Eve'));
+              } catch (error) {
+                show(error.message);
+              }
+            </script>
+          </figure>
+          <p>This finds mistakes and simple tricks. It is no signature: someone could make a whole new file.</p>
+        </section>
+
         <section id="whole">
-          <h2>8. The whole app</h2>
+          <h2>11. The whole app</h2>
           <p>
             These are the cells that belong to the app, as one file. To use it in a page of your own, add
-            <code>const out = document.body;</code> after the imports, and the styles of the panel, as in
-            <a href="./first-app.html#versions">the first tutorial</a>. Saving and opening also works as
-            <a href="./first-app.html#save">described there</a>.
+            <code>const out = document.body;</code> after the import. <code>examples/shapes</code> is a similar app as a
+            page, which can also open files and put them together.
           </p>
           <figure class="cell" data-whole data-title="shapes.js"></figure>
         </section>
 
+        <section id="compute">
+          <h2>12. If it computes</h2>
+          <p>
+            Suppose that the app also counts the shapes, or finds the area that they cover, and that this takes long.
+            Then it helps to describe the computation as a <a href="./first-app.html">pipeline</a>. The list of shapes
+            is a parameter of its first module, and the state of the history is the whole pipeline. You also get the
+            panel, with a gallery and search.
+          </p>
+          <p>
+            There, a change is usually a preview until someone accepts it. That is right for settings, which people try
+            out. In a drawing every action counts, so <code>perform</code> makes a version at once:
+          </p>
+          <pre><code>await app.perform('Add box', 'scene', ({ shapes }) =&gt; ({ shapes: [...shapes, box] }));</code></pre>
+          <p>
+            The history is the same as here. So <code>app.session.history</code> has <code>trace</code>,
+            <code>usesOf</code>, <code>fork</code> and <code>merge</code> too.
+          </p>
+        </section>
+
         <section id="sdk">
-          <h2>9. Then and now</h2>
+          <h2>13. Then and now</h2>
           <p>The original does the same with other means:</p>
           <table>
             <thead>
@@ -302,28 +411,28 @@
               <tr>
                 <th>A version is</th>
                 <td>an action, such as “move shape 3”, and its inverse</td>
-                <td>the whole pipeline</td>
+                <td>the whole state, and if you like what was done</td>
               </tr>
               <tr>
                 <th>Going to a version</th>
                 <td>performs the actions or inverses on the way there</td>
-                <td>shows its pipeline</td>
+                <td>opens its state</td>
               </tr>
               <tr>
                 <th>For each action, you write</th>
                 <td>a class that can be performed, saved and loaded, and how to invert it</td>
-                <td>a function from the old parameters to the new ones</td>
+                <td>nothing. You give the new state</td>
               </tr>
               <tr>
                 <th>Long histories</th>
                 <td>need checkpoints, so that there are not too many actions to perform</td>
-                <td>take more space, because every version has all shapes</td>
+                <td>take more space, because every version has the whole state</td>
               </tr>
             </tbody>
           </table>
           <p>
-            Whole versions are simpler, and no inverse can be wrong. Actions need less space. If your scene has
-            thousands of shapes, keep them in a file or a database, and only its name and the changes in the parameters.
+            Whole versions are simpler, and no inverse can be wrong. Actions need less space. Large typed arrays, such
+            as the points of a mesh, are an exception here: versions share what is the same in them.
           </p>
         </section>
       </main>

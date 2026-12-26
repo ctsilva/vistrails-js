@@ -14,6 +14,7 @@ const NAMES =
         'editor',
         'groups',
         'shapes',
+        'shapes-example',
         'modules-page',
         'maps',
         'start',

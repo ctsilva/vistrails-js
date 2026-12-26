@@ -5,9 +5,17 @@
 import { History } from '@vistrails/history';
 import { versionTree } from './version-tree.js';
 
+const name = document.getElementById('who');
+name.value = localStorage.getItem('shapes-who') ?? name.value;
+
 const saved = localStorage.getItem('shapes');
-const history = saved ? History.open(saved, { who: 'Ana' }) : History.start([], { who: 'Ana' });
+const history = saved ? History.open(saved, { who: name.value }) : History.start([], { who: name.value });
 history.subscribe(() => localStorage.setItem('shapes', history.save()));
+
+name.onchange = () => {
+  history.who = name.value;
+  localStorage.setItem('shapes-who', name.value);
+};
 
 // The drawing. Nothing here knows about versions
 
@@ -69,13 +77,37 @@ canvas.ondblclick = (event) => {
 const pointAt = ({ clientX, clientY }) =>
   new DOMPoint(clientX, clientY).matrixTransform(canvas.getScreenCTM().inverse());
 
+const say = (text) => (document.querySelector('output').textContent = text);
+
 /** A picture is not a version, but it is made from one. */
 function makePicture() {
   const svg = new XMLSerializer().serializeToString(canvas);
   const step = history.record({ from: { shapes: history.current }, to: { svg }, label: 'Picture' });
   const labels = history.trace(step).map(({ label }) => label);
-  document.querySelector('output').textContent = `This picture comes from: ${labels.slice(0, -1).join(' → ')}`;
+  say(`This picture comes from: ${labels.slice(0, -1).join(' → ')}`);
 }
+
+function saveFile() {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([history.save()], { type: 'application/json' }));
+  link.download = 'shapes.json';
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+/** Add what is in a file, for example of someone who continued this drawing. Nothing here is replaced. */
+document.getElementById('file').onchange = async ({ target }) => {
+  const [file] = target.files;
+  target.value = '';
+  if (!file) return;
+  try {
+    const count = history.versions.length;
+    history.go(history.merge(History.open(await file.text())));
+    say(`${file.name} had ${history.versions.length - count} new versions`);
+  } catch (error) {
+    say(`${file.name} could not be opened. ${error.message}`);
+  }
+};
 
 const buttons = {
   box: () => add('box'),
@@ -83,6 +115,8 @@ const buttons = {
   undo: () => history.undo(),
   redo: () => history.redo(),
   picture: makePicture,
+  save: saveFile,
+  open: () => document.getElementById('file').click(),
 };
 for (const [id, onclick] of Object.entries(buttons)) document.getElementById(id).onclick = onclick;
 document.querySelector('aside').append(versionTree(history));

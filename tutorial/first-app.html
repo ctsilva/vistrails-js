@@ -19,6 +19,7 @@
           <li><a href="#form">A form</a></li>
           <li><a href="#versions">Versions</a></li>
           <li><a href="#trace">Where from?</a></li>
+          <li><a href="#record">What ran?</a></li>
           <li><a href="#save">Save and open</a></li>
           <li><a href="#whole">The whole app</a></li>
         </ol>
@@ -358,8 +359,41 @@ const smoothDays = defineModule({
           </details>
         </section>
 
+        <section id="record">
+          <h2>8. What ran, and when?</h2>
+          <p>
+            Each time that a module ran is in the history too, next to the versions: with its parameters, when it
+            started, and when it was done.
+          </p>
+          <figure class="cell" data-title="Every count so far">
+            <script type="text/plain">
+              const { history } = app.session;
+              const runsOf = (name) => history.steps.filter(({ how }) => how?.module === name);
+
+              for (const { how, when } of runsOf('warm'))
+                show(`Limit ${how.parameters.limit}: ${when - new Date(how.start)} ms, done at ${when.toLocaleTimeString()}`);
+            </script>
+          </figure>
+          <p>
+            Suppose that the thermometer was broken. Then everything that came from its data is wrong.
+            <code>usesOf</code> finds it, in all versions:
+          </p>
+          <figure class="cell" data-title="What came from the temperatures?">
+            <script type="text/plain">
+              const [read] = runsOf('read');
+              for (const { label, how } of history.usesOf(read))
+                if (how.module) show(`${label} ${JSON.stringify(how.parameters)}`);
+            </script>
+          </figure>
+          <p>
+            <code>history.trace</code> goes the other way, from a result to all that led to it. If you give
+            <code>startApp</code> the name of the person as <code>who</code>, it is in every version and run, and the
+            panel shows it.
+          </p>
+        </section>
+
         <section id="save">
-          <h2>8. Save and open</h2>
+          <h2>9. Save and open</h2>
           <p>
             <code>app.save()</code> gives you all versions and the record of what ran, as text for a file. The file
             format is described in <code>docs/FILE-FORMAT.md</code>. The results are not in it. They are computed again
@@ -375,7 +409,7 @@ const smoothDays = defineModule({
         </section>
 
         <section id="whole">
-          <h2>9. The whole app</h2>
+          <h2>10. The whole app</h2>
           <p>
             These are the cells that belong to the app, as one file. To use it in a page of your own, add
             <code>const out = document.body;</code> after the imports. The
@@ -396,7 +430,7 @@ const smoothDays = defineModule({
             </li>
             <li>If several views share something, such as a color scale, see “Settings that views share”.</li>
             <li>
-              In a drawing app, every action counts, and nobody wants to accept each one. See
+              A drawing app computes nothing, but should remember everything. It needs only the history. See
               <a href="./shapes.html">Provenance with shapes</a>.
             </li>
             <li>

@@ -57,7 +57,7 @@ test('a saved history opens as it was, and shows if someone changed it', () => {
     [['box'], 'A box', 'The first one', true],
   );
   assert.throws(() => History.open(text.replace('"box"', '"bat"')), /data was changed/);
-  assert.throws(() => History.open(text.replace(/"when": "20/, '"when": "19')), /no such step/);
+  assert.throws(() => History.open(text.replace(/"when": "20/, '"when": "19')), /missing, or was changed/);
 });
 
 test('the state is safe from changes that nobody recorded', () => {

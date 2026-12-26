@@ -106,7 +106,7 @@ test('other files are refused, and say why', () => {
   );
   assert.throws(
     damaged((file) => (file.steps[0].who = 'Ben'), JSON.parse(text)),
-    /damaged: There is no such step/,
+    /damaged: A step is missing, or was changed/,
   );
   assert.throws(
     damaged((file) => delete file.version),

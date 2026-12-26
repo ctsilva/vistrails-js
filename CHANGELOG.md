@@ -33,6 +33,7 @@ The packages have no releases yet, so everything is in one list, with the newest
 - **Failures** are in the record, with their message.
 - **What came from what**, across versions and runs: `history.trace` and `history.usesOf`.
 - **Histories that were made apart** can be put together: `history.fork` and `history.merge`.
+- The shapes tutorial and `examples/shapes` show an app that needs only `@vistrails/history`.
 
 - **Checking relations**: the record has a hash of them, so `verify` notices if a result now comes from other rows. There are
   two new verdicts, `other-relations` and `values-only`, which is for older files. `trace` and `follow` refuse relations that

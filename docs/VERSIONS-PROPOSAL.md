@@ -1,9 +1,7 @@
 # Proposal: who made a version, and versions without a dataflow
 
-Status: a draft to decide on. Nothing is built or tried.
-
-A later draft, the [proposal for a model](MODEL-PROPOSAL.md), says what a version is in general. Decide on that one first, because it
-would change what is stored here.
+Status: replaced. The [proposal for a model](MODEL-PROPOSAL.md) went further, and `@vistrails/history` is built after it: versions say who
+made them, and need no dataflow. This stays as the reasoning behind it.
 
 This has two parts. **The stamp** is small, useful at once, and does not depend on the rest. **The split** changes the boundaries
 of the packages, and needs a trial first.

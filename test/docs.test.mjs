@@ -109,7 +109,7 @@ test('the code of the cookbook runs, and prints what it says', async (context) =
     assert.deepEqual(printed.splice(0), promised, code);
     count += promised.length;
   }
-  assert.equal(count, 13);
+  assert.equal(count, 15);
 });
 
 test('everything that the documentation links to is there', () => {
