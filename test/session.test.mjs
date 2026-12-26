@@ -174,6 +174,21 @@ test('how a version is shown cannot change what it computes', async () => {
   }
 });
 
+test('a composite can be made and taken apart without a new version', () => {
+  const history = History.start(birdsPerHabitat.toJSON());
+  const session = new Session(birdModules, history);
+  const made = session.pipeline.group('part', ['join', 'season']).compose('part', { name: 'own.part', title: 'Part' });
+  session.edit(made);
+  assert.ok(session.pipeline.find('part'));
+  session.edit(session.pipeline.expand('part'));
+  // The modules have other names than in the version.
+  assert.ok(session.pipeline.find('part/season'));
+  assert.deepEqual([session.versions.length, session.isDraft], [1, false]);
+  const opened = openDocument(saveDocument({ history })).history;
+  const others = birdModules.filter(({ name }) => name !== 'table.chart');
+  for (const types of [birdModules, others]) assert.ok(new Session(types, opened).pipeline.find('part/season'));
+});
+
 test('a preview that nobody keeps leaves nothing behind', () => {
   const session = newSession();
   for (let min = 1; min <= 20; min++) {

@@ -18,6 +18,7 @@ import type { Available } from './package.ts';
 import { Pipeline, type PipelineDescription } from './pipeline.ts';
 import type { Steps } from './provenance.ts';
 import { recordRun, type PipelineHistory, type RunRecordOptions, type Version } from './record.ts';
+import { computationsOf } from './signatures.ts';
 
 /** Anything with the ID of a version. */
 type VersionId = Pick<Version, 'id'>;
@@ -273,7 +274,9 @@ export class Session {
   }
 }
 
-/** Whether what can run here is the same in both. The rest gives no results without the types that are missing. */
+/** Whether what can run here is the same in both, whatever the modules are called: taking a composite apart gives them
+ * other names. The rest gives no results without the types that are missing. */
 function isArrangementOf(arranged: Pipeline, original: Pipeline): boolean {
-  return arranged.computesLike(original) || arranged.expanded.runnable.computesLike(original.expanded.runnable);
+  const computed = (pipeline: Pipeline) => computationsOf(pipeline.expanded.runnable);
+  return arranged.computesLike(original) || computed(arranged) === computed(original);
 }
