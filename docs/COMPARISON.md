@@ -6,17 +6,18 @@ Written on December 26, 2026, from the code and documentation of these commits:
 | --- | --- | --- |
 | [Curio](https://github.com/urban-toolkit/curio) | `221541bf5` | A web app for urban visual analytics, in which several people edit a dataflow together |
 | VisTrailsJL | `cc873d839` | VisTrails in Julia. The repository also has the original Python VisTrails |
-| vistrails-js | `06cea22` | Libraries that add dataflow and provenance to web apps |
+| vistrails-js | `b6e97ff` | Libraries that add versions, dataflow and provenance to web apps |
 | [MeshLab2](https://github.com/cnr-isti-vclab/meshlab2) | `d29a1d2b` | A desktop app to process and edit meshes and point clouds. It has no dataflow |
 | [VisFlow](https://github.com/yubowenok/visflow) | `bbfc19c` | A web app for visual data exploration with a dataflow |
 | [VisTrails SDK](https://github.com/VisTrails/sdk) | `b5549d4` | Version trees for any desktop app, without a dataflow. VisTrails, Inc. developed it from 2009 to 2011 |
 | [GeoJupyter Trail](https://github.com/geojupyter/prototype-trail) | `1f61fdec8` | A prototype that logs what happens to the files of a project, across Jupyter tools |
 | [JupyterGIS](https://github.com/geojupyter/jupytergis) | `11900652` | A map editor in Jupyter, in which several people edit a map together |
 
-This describes vistrails-js before `@vistrails/history`. Since then, versions and runs say who, when and what failed, histories can be
-merged, and apps without a pipeline can keep versions too.
+The parts about vistrails-js were updated for `@vistrails/history`, which keeps versions and runs in one history. The others are as they
+were at the commits above.
 
-Only the unit tests of vistrails-js were run. Everything about the others comes from reading.
+The unit tests of vistrails-js were run. The two C++ examples of the SDK were run too, after a port to Qt 6, because at this commit it needs Qt 4.
+Everything about the others comes from reading.
 
 ## In short
 
@@ -27,23 +28,25 @@ They record different things.
 - **VisTrailsJL** keeps the model of VisTrails and has the most capable engine, but cannot save a version tree yet.
 - **MeshLab2** has a version tree without a workflow: its versions are states of the data.
 - **VisFlow** follows selected rows through a dataflow, and logs what the user does, but has no versions.
+- **The VisTrails SDK** has versions for any app, as `@vistrails/history` does, but stores actions instead of states.
 
 The version tree with an action behind each step comes from VisTrails. See [Change-based provenance](#change-based-provenance).
 
 ## Side by side
 
-The systems that are closest to vistrails-js. [MeshLab2](#meshlab2) and [VisFlow](#visflow) are below.
+The systems that are closest to vistrails-js. [MeshLab2](#meshlab2), [VisFlow](#visflow) and
+the [VisTrails SDK](#vistrails-sdk) are below.
 
 | | Curio | VisTrailsJL | vistrails-js |
 | --- | --- | --- | --- |
-| **What makes a version** | Adding or removing nodes and connections, a pause in typing, an agent's edit, a save, going back | An action from a `.vt` file, a commit, or a change of a live input | A result that the user accepts |
+| **What makes a version** | Adding or removing nodes and connections, a pause in typing, an agent's edit, a save, going back | An action from a `.vt` file, a commit, or a change of a live input | A result that the user accepts. Without a pipeline, whatever the app calls a change |
 | **Version tree** | Yes, shared live by all editors | Yes, drawn as SVG | Yes, with notes, pictures, search and hiding |
-| **Author of a version** | A person or an agent | A user name | Not recorded |
-| **Record of a run** | Per node: code, times, and the _types_ of inputs and outputs | Per module: times, errors, cache hits, machine and user | Per module: resolved parameters, inputs and hashes of outputs. No times or failures |
+| **Author of a version** | A person or an agent | A user name | A name that the app gives, for a person or an assistant |
+| **Record of a run** | Per node: code, times, and the _types_ of inputs and outputs | Per module: times, errors, cache hits, machine and user | Per module: resolved parameters, inputs, hashes of outputs, start, end and failures |
 | **Reusing results** | The latest result of each node | By signature, in memory | By signature, across versions, and optionally in a persistent cache |
 | **Lineage** | From a dataset to its node and dataflow, across projects | None by row | By row or other element, backward and forward |
 | **Checking a result** | No | No | `verify` computes it again and compares |
-| **Comparing versions** | No. Scenarios are compared side by side in one dataflow | Not in Julia | Settings and structure, but not data |
+| **Comparing versions** | No. Scenarios are compared side by side in one dataflow | Not in Julia | Settings and structure, or the states of an app without a pipeline. Not the computed data |
 | **How it is saved** | A log on the server that grows with each change | `save_vistrail` is not implemented. Workflows in notebooks can be saved, and versioned with git | A JSON file, with a whole pipeline for each version |
 
 ## Curio
@@ -92,10 +95,15 @@ by example, and export to PROV and OPM. It is the best reference when we design 
 - `verify` checks outputs and relations, and says how far each result can be trusted.
 - Results belong to signatures, so going back to a version runs nothing if its results are still kept.
 - Only accepted results become versions, so the tree stays readable.
+- Versions and runs say who and when, and a failed run says why.
+- Steps and data are named by the hash of their content. So a change of what was recorded is noticed when a file is opened, and histories that
+  were made apart can be merged.
+- An app without a pipeline can use the versions and the panel alone.
 
 **Gaps**
 
-- It does not say who made a version, when a module ran, how long it took, or what failed.
+- The panel does not show when a module ran or what failed, and has no button to merge. The history has both.
+- A name is only what the app wrote. It proves nothing.
 - Every version has its whole pipeline. As the [roadmap](ROADMAP.md) says, 50 versions of 500 modules take about 3 MB.
 - A signature has the version of a module type, not its code. If someone changes the code and forgets the version, this
   only shows when a result is computed again. Curio records the code itself.
@@ -141,6 +149,53 @@ made it, with its parameters, and a snapshot of all layers and of the view.
 - Nodes that make a new table, such as scripts, break the link to the rows before them.
 - There is no record of runs, and nothing to check a result with.
 
+## VisTrails SDK
+
+It is the closest to `@vistrails/history`. The session here follows that of the SDK, and [examples/shapes](../examples/shapes) is its shapes
+example, written again.
+
+| | VisTrails SDK | `@vistrails/history` and the panel |
+| --- | --- | --- |
+| **For** | C++, with a GUI in Qt. Bindings for Python and Java, made with SWIG | JavaScript and TypeScript, in browsers and Node |
+| **A version has** | The actions that led to it, and optionally their inverses and a checkpoint | The state, and optionally a note of the action, in `how` |
+| **Going to a version** | The SDK gives the path, and the app performs or inverts each action on it | The app draws `history.state` |
+| **What an app writes** | A class for each action, and code that saves, loads, performs and inverts it | One call of `history.change` for each change |
+| **Files grow with** | The size of the changes | The size of the state. Equal states are stored once, and typed arrays share the blocks that did not change |
+| **Opening a file** | Needs the app's code for the actions | Needs no code of the app |
+| **ID of a version** | Random | A hash of the content |
+| **Merging** | `update` and `commit` take a handler, but never call it. New versions are attached to the updated tree | `merge` adds everything that the other history has |
+| **Removing versions** | `prune` deletes them | They are hidden |
+| **Results made from a version** | Not recorded | `record`, `trace` and `usesOf` |
+
+**Strengths**
+
+- A small change of a large document costs little, whatever the document is.
+- An action says exactly what the user did.
+- The GUI plays back a part of the history.
+- Storage is an interface, so an app can use something else than an XML file.
+
+**Gaps**
+
+- The app has to get every inverse right. If one is wrong, a version shows something that it never was, and nothing notices.
+- It is not maintained, and has no tests.
+
+### Which is easier for an app
+
+`@vistrails/history`, unless the app is in C++. Its shapes example has 139 lines of JavaScript. That of the SDK has about 1,400 lines of C++, and
+2,500 more for storing shapes and actions. They do not do exactly the same, but the difference is mostly the actions.
+
+What it asks for is **one value that has the whole document**. That is easy if the app already draws from such a value. Many apps do not have
+one: a position is in a shape object, the color in a form, and the order in the page. Then a version cannot be complete until the app has two
+functions, one that collects everything into JSON data and one that sets everything from it:
+
+```js
+history.change('Move box', collect());
+history.subscribe(() => restore(history.state));
+```
+
+An app that can save and open its documents usually has both already. If collecting is hard, or the document is too large to repeat, but each change
+is small and can be undone, the way of the SDK fits better.
+
 ## Change-based provenance
 
 VisTrails, which began in 2005, introduced change-based provenance for workflows: the system records the actions that turn one
@@ -158,7 +213,7 @@ After more than 20 years, much of this has become common. The systems in this ta
 | **Curio** | The dataflow, with its code | A log of changes, with a state for each day | Tree |
 | **MeshLab2** | The data | The action and the resulting state | Tree |
 | **VisFlow** | The dataflow | Events that can be undone | Stack, and a log |
-| **vistrails-js** | The pipeline | The resulting pipeline. The change is computed from two of them | Tree |
+| **vistrails-js** | The pipeline, or any state of an app | The resulting state, and optionally a note of the action | Tree |
 
 **The SDK took the version tree out of the workflow system.** It has versions, a session with undo and redo, storage, search,
 playback and a gallery, but no modules and no engine. An app defines its own actions, and how to save, load and perform them. So
@@ -171,7 +226,8 @@ states with the same geometry, and selection, colors and scalars are layers of t
 change of colors costs a layer, and not a copy of the mesh. Moving vertices costs a new copy of the geometry.
 
 **vistrails-js is the least change-based of them in what it stores.** It can say what differs between two versions, but not in
-which order the user did it, or what they tried on the way. That follows from having a version for each accepted result.
+which order the user did it, or what they tried on the way. That follows from having a version for each accepted result. An app without a pipeline can make a
+version for each change instead, and say in `how` what was done. But this is only a description, and is never performed.
 
 This table is about what the systems do. Whether one took an idea from another is a different question, and the code does not answer
 it. We found no mention of VisTrails in the code or documentation of MeshLab2.
@@ -208,29 +264,24 @@ content IDs of the data. Then the log of the project would lead to a version tha
 
 ## Versions without a dataflow
 
-The history and the session here follow the SDK, but with one difference: a version is always a pipeline. An app that only wants
-versions puts its state in the parameters of a single module, as the [shapes tutorial](../tutorial/shapes.html) does. That works, and
-a computation can be added later. But it has costs:
+The SDK suggested this cut, and it is now made: `@vistrails/history` has the versions, for which a state is any JSON data. The dataflow is one user of it,
+and the panel shows any history. Before, an app that only wanted versions had to put its state in a parameter of a module. The
+[proposal for a model](MODEL-PROPOSAL.md) explains the result.
 
-- People who only want versions have to learn about modules and pipelines first.
-- Every version has the whole state, so a large document, such as a mesh, cannot simply be a parameter.
-- Edits that belong together, such as the strokes of a brush, have no action that says what the user did.
-
-The SDK suggests another cut: a package with only the tree, the session and the panel, for which a version is any JSON data or an action
-that the app defines. The dataflow would be one user of it. It would also be a test of the rules below. The
-[proposal for versions](VERSIONS-PROPOSAL.md) says how this could work.
+One cost stays: every version has the whole state. Typed arrays share the blocks that did not change, but other data does not. An app with a large
+document can keep it elsewhere, and put only its content ID in the state.
 
 ## Provenance and execution
 
 The version tree should not depend on how things run. MeshLab2 shows this from one side: its tree records which filter ran, but not how, and
 a filter that is cancelled is simply rolled back. VisTrailsJL shows it from the other: four engines run the same pipelines.
 
-In vistrails-js, the boundary is the signature and the step. The history has pipelines, and an engine gives a finished step for each
-signature. Three rules keep it that way:
+In vistrails-js, the boundary is the signature and the run of a module. The history has pipelines, and an engine gives a finished run for each
+signature. `@vistrails/history` knows nothing about either. Three rules keep it that way:
 
-1. **The history never refers to an engine**, or to how a result was computed.
-2. **Only complete results become steps.** A partial or interrupted one is not what the signature promises.
-3. **What an engine knows about a run**, such as its duration, goes to a log of its own.
+1. **The history package never refers to an engine.** How a result was computed is JSON data in `how`, which only the dataflow reads.
+2. **Only complete results are recorded as results.** A run that failed is a step too, but one that made nothing.
+3. **When a run started and ended** is not in its signature, so it never decides whether a result is used again.
 
 Then an engine that can be interrupted, or that shows partial results as ProgressiVis does, can take the place of the present one,
 and old files stay valid.
@@ -249,17 +300,17 @@ versions needs something new.
 
 ## What vistrails-js could take from the others
 
-In this order:
+Two of the first four are done, and versions and runs are now in one history instead of two logs:
 
-1. **An author for each version**, a person or an agent. This can be a small, optional field. It helps with two things in
-   the roadmap: upgrades that an assistant proposes, and merging histories.
-2. **A log of runs**, with start, duration, failures and the version. It has to be separate from `Step`, because versions
-   share steps by signature, and the same step can be computed several times. `WorkflowExec` in VisTrailsJL is a good
-   model.
+1. **An author for each version**, a person or an agent. Done: `who`.
+2. **A record of runs**, with start, end, failures and the version. Done: `session.recordRun`. In the end it is not separate from the history, but
+   each run is a step that uses its version.
 3. **A history of each module**, such as all versions in which a filter changed. `changesFrom` already finds the changes
    between two versions, so the file format stays as it is.
 4. **Saving changes instead of whole pipelines**, for large pipelines. Curio's log shows that this works. It is the
    largest change, and makes files harder to read, so it should wait until an app needs it.
+
+From the SDK, **playback** of a part of the history is still missing. It is on the [roadmap](ROADMAP.md).
 
 Two more ideas come from MeshLab2, and need no change of the file format:
 
@@ -271,13 +322,12 @@ What it should not take:
 - **A version for every change.** Accepting a result is what keeps the tree readable.
 - **Scenarios in the dataflow.** The version tree already holds alternatives.
 
-## To decide
+## Decided since
 
-1. **Where does the author's name come from?** The library has no accounts, so the app would have to give it.
-2. **Is the log of runs part of the file?** It answers questions about old results, but grows with every run, and tells
-   others who worked when.
-3. **Does the log include runs that nobody accepted?** They show what was tried, but `saveDocument` now leaves out
-   everything that no version uses.
+1. **Where does the author's name come from?** The app gives it. The library has no accounts.
+2. **Is the record of runs part of the file?** Yes. So a file also tells others who worked when.
+3. **Does it include runs that nobody accepted?** No. The runs of a preview are only kept if the user accepts it, and nothing is recorded for a
+   draft.
 
 ## Note
 
