@@ -28,6 +28,17 @@ export async function run(page) {
     };
   });
 
+  // The observations behind a bar
+  const observations = page.locator('#observations li');
+  const lists = (...expected) =>
+    page.waitForFunction(
+      (text) => [...document.querySelectorAll('#observations li')].map((item) => item.textContent).join() === text,
+      expected.join(),
+    );
+  await page.locator('#observations').getByText('woodland').click();
+  await lists('Week 19: 2 Wood Thrush', 'Week 23: 3 Indigo Bunting', 'Week 24: 5 Wood Thrush');
+  assert.equal(await observations.count(), 3);
+
   // Try something. Without a limit, the field shows the first week of the table.
   await shows('grassland 11 woodland 10');
   await chooseWeek('19');
@@ -42,6 +53,7 @@ export async function run(page) {
   // Keep it
   await chooseWeek('22');
   await shows('grassland 7 woodland 8');
+  await lists('Week 23: 3 Indigo Bunting', 'Week 24: 5 Wood Thrush');
   await button('Accept').click();
   await isCurrent('min 22');
 
@@ -76,6 +88,8 @@ export async function run(page) {
   await button('Accept').click();
   await shows('woodland 8');
   await nodes.nth(2).waitFor();
+  await page.locator('#observations').getByText('grassland').click();
+  await lists('None');
   await takePicture('branches', panel);
 
   // The color belongs to the version, and does not make one.

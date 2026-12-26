@@ -44,8 +44,8 @@ woodland 10
 └── week 24  Wood Thrush     5
 ```
 
-So two Wood Thrushes of week 19 disappeared. The example has no buttons for this last question, but `npm run example` prints
-the answer. A colleague needs the saved file and the modules. The file has the tables, all versions, and a record that can be
+So two Wood Thrushes of week 19 disappeared. In the example, click **woodland** below the chart to see this list, and it
+follows when you change the weeks. A colleague needs the saved file and the modules. The file has the tables, all versions, and a record that can be
 [checked](docs/GUIDE.md#checking-a-record).
 
 ## Packages

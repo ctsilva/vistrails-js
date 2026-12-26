@@ -253,7 +253,17 @@ await app.perform('Add box', 'scene', ({ shapes }) => ({ shapes: [...shapes, box
 ```
 
 A view is drawn when its inputs are there and something changed for it. If its function returns a picture as a data URL,
-the versions keep it for the gallery. An app that needs more control can use `app.engine`, `app.session`, `app.runner`
+the versions keep it for the gallery.
+
+The function can be `async`, for example to load a map. Then return only when everything is drawn, because the app waits for
+that before it calls the function again. What changes meanwhile is not lost: the newest of it is drawn next. So an old
+drawing cannot end up over a newer one, as long as nothing draws after the function has returned. If it never returns, the
+view stays as it is.
+
+`bind` returns a function that disconnects the form. Call it before you bind the form to another app, for example when
+someone opens a file.
+
+An app that needs more control can use `app.engine`, `app.session`, `app.runner`
 and `app.panel`, or connect these parts itself, as Faceta and birdvis-js do.
 
 `defineModule` and `listOf` are short ways to write types. They make plain objects like those that the packages use
@@ -383,6 +393,11 @@ session.select(suggested);
 
 The ID of a step is a hash of what it says, so two people can also merge the files that they changed apart. If both wrote a
 note on the same version, the one that is here stays.
+
+Merging brings the versions and the record, but not the results. An engine that is running does not learn what the other
+person's engine computed, so it computes that again when someone goes to such a version. For most modules this gives the same. A
+[random](#randomness) one can give something else than what the other person saw. So take the seed as a parameter if that
+matters. If you save the merged history and open the file, the engine knows the whole record.
 
 ### Apps without a pipeline
 
@@ -550,10 +565,14 @@ const reopenedEngine = new Engine(types, { steps });
 const reopenedSession = new Session(types, history);
 ```
 
+**Look at what is in a file before you share it.** The engine leaves out what modules computed. But data that is in a parameter
+is in the file, such as the text of a table, and so are all notes, names and pictures, and the summaries of your data
+types. See [What a file keeps](#what-a-file-keeps).
+
 [File format](FILE-FORMAT.md) describes the file. For a single pipeline,
 `JSON.stringify(pipeline)` is enough, and `new Pipeline(types, description)` reads it.
 
-There is no bulk data in a file. If a new `Engine` gets saved steps, it runs nothing that is in the record.
+If a new `Engine` gets saved steps, it runs nothing that is in the record.
 When something needs the data of a step, the engine makes it again, and accepts only the recorded
 result.
 

@@ -6,6 +6,8 @@
  * `data-app` make up the app, and `<figure class="cell" data-whole>` shows them as that file. The other cells only
  * look at something.
  *
+ * Those with `data-yours` are for an exercise. They are only in that file if someone asks for their own changes.
+ *
  * Cells get two names from here: `out`, the element below the code, and `show(value)`, which writes a value there.
  */
 import { javascript } from '@codemirror/lang-javascript';
@@ -64,48 +66,89 @@ async function evaluate(code, out, show) {
   Object.assign(scope, await run(...Object.values(given)));
 }
 
+const button = (text, onclick, className = '') => create('button', { type: 'button', onclick, className }, text);
+
+/** Run cells in their order, up to the first one that fails. */
+async function runAll(several) {
+  for (const cell of several) if (!(await cell.execute())) return;
+}
+
 function setUp(figure, code) {
   const title = figure.dataset.title;
+  const isWhole = 'whole' in figure.dataset;
   const out = create('div', { className: 'out' });
   const state = create('span', { className: 'state', role: 'status' });
   const editorElement = create('div', { className: 'editor' });
+  /** The code that made the output, and how that went. */
+  let ran;
+  let verdict = '';
   const editor = new EditorView({
     doc: code,
     parent: editorElement,
-    extensions: [basicSetup, javascript(), EditorView.contentAttributes.of({ 'aria-label': `Code: ${title}` })],
+    extensions: [
+      basicSetup,
+      javascript(),
+      EditorView.contentAttributes.of({ 'aria-label': `Code: ${title}` }),
+      EditorView.updateListener.of(({ docChanged }) => {
+        if (docChanged && ran !== undefined) tell(currentCode() === ran ? '' : 'The code changed. Run it again');
+      }),
+    ],
   });
+  const currentCode = () => editor.state.doc.toString();
+  const replaceCode = (insert) => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert } });
 
+  /** @param problem - Why the output is not to be trusted. */
+  function tell(problem = '') {
+    figure.toggleAttribute('data-stale', problem !== '');
+    state.textContent = problem || verdict;
+  }
+  function finish(name, text) {
+    figure.dataset.state = name;
+    verdict = text;
+    tell();
+  }
   const show = (value) => {
     const text = typeof value === 'string' ? value : JSON.stringify(value);
     out.append(value instanceof Node ? value : create('pre', {}, text ?? String(value)));
   };
-  async function execute() {
-    out.replaceChildren();
-    figure.dataset.state = 'running';
-    state.textContent = 'Running…';
-    try {
-      await evaluate(editor.state.doc.toString(), out, show);
-      figure.dataset.state = 'done';
-      state.textContent = 'Done';
-    } catch (error) {
-      console.error(error);
-      out.append(create('pre', { className: 'error' }, String(error)));
-      figure.dataset.state = 'failed';
-      state.textContent = 'Failed';
-    }
-  }
-  const run = () => (queue = queue.then(execute));
-  const index = cells.push(run) - 1;
-  const button = (text, onclick, className = '') => create('button', { type: 'button', onclick, className }, text);
-  const reset = () => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: code } });
-  const buttons = [button('Run', run, 'run'), button('Reset', reset)];
+
+  const cell = {
+    figure,
+    currentCode,
+    /** An earlier cell is different now. */
+    expire: () => ran !== undefined && !isWhole && tell('A cell above changed. Run this again'),
+    /** @returns Whether it worked. */
+    async execute() {
+      const now = currentCode();
+      const isOther = ran !== undefined && ran !== now;
+      ran = now;
+      out.replaceChildren();
+      finish('running', 'Running…');
+      let isDone = true;
+      try {
+        await evaluate(now, out, show);
+        finish('done', 'Done');
+      } catch (error) {
+        isDone = false;
+        console.error(error);
+        out.append(create('pre', { className: 'error' }, String(error)));
+        finish('failed', 'Failed');
+      }
+      // Someone can type while it runs.
+      if (currentCode() !== now) tell('The code changed. Run it again');
+      if (!isWhole && (isOther || !isDone)) for (const later of cells.slice(cells.indexOf(cell) + 1)) later.expire();
+      return isDone;
+    },
+  };
+  cells.push(cell);
+  const ask = (several) => (queue = queue.then(() => runAll(several)));
+  const run = () => ask([cell]);
+  const buttons = [button('Run', run, 'run')];
   // The whole app needs nothing from the cells before it.
-  if (index && !('whole' in figure.dataset))
-    buttons.splice(
-      1,
-      0,
-      button('Run all up to here', () => cells.slice(0, index + 1).forEach((each) => each()), 'all'),
-    );
+  if (isWhole) buttons.push(button('Use my changes', () => replaceCode(assemble(yours()))));
+  else if (cells.length > 1)
+    buttons.push(button('Run all up to here', () => ask(cells.slice(0, cells.indexOf(cell) + 1)), 'all'));
+  buttons.push(button('Reset code', () => replaceCode(code)));
   editorElement.addEventListener(
     'keydown',
     (event) => {
@@ -135,9 +178,18 @@ function codeOf(figure) {
     .join('\n');
 }
 
+/** Put cells together as one file, with the imports at the top. */
+function assemble(codes) {
+  const imports = codes.flatMap((code) => code.match(IMPORT) ?? []).join('\n');
+  return [imports, ...codes.map((code) => code.replace(IMPORT, '').trim())].join('\n\n');
+}
+
+/** The code of the app as it is in the cells now, with the exercises. */
+function yours() {
+  const isPart = ({ figure: { dataset } }) => 'app' in dataset || 'yours' in dataset;
+  return cells.filter(isPart).map((cell) => cell.currentCode());
+}
+
 const figures = [...document.querySelectorAll('figure.cell')];
-const appCells = figures.filter(({ dataset }) => 'app' in dataset).map(codeOf);
-// Imports go to the top of a file.
-const imports = appCells.flatMap((code) => code.match(IMPORT) ?? []).join('\n');
-const whole = [imports, ...appCells.map((code) => code.replace(IMPORT, '').trim())].join('\n\n');
+const whole = assemble(figures.filter(({ dataset }) => 'app' in dataset).map(codeOf));
 for (const figure of figures) setUp(figure, 'whole' in figure.dataset ? whole : codeOf(figure));

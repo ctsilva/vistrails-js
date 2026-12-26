@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Cancelled } from '@vistrails/runner';
+import { promisify } from 'node:util';
 import { Engine, History, Pipeline, Session, trace } from '@vistrails/dataflow';
 import * as birds from '../examples/birds/birds.mjs';
 import { above, read as readDays, types } from './example-types.mjs';
@@ -96,20 +96,24 @@ test('the solution of the tutorial leads the trace to the source', async () => {
   assert.deepEqual(await originOf(types.replace(old, () => solution)), [[28, 126, 153, true]]);
 });
 
-test('the code of the cookbook runs, and prints what it says', async (context) => {
+test('the code of the cookbook runs as it is printed, and prints what it says', async () => {
   const [setup, ...entries] = [...read('docs/COOKBOOK.md').matchAll(/```js\n(.*?)```/gs)].map(([, code]) => code);
-  const printed = [];
-  context.mock.method(console, 'log', (value) => printed.push(value));
-  let count = 0;
-  for (const code of entries) {
-    await runGuide(code, { ...birds, ...(await runGuide(setup, birds, 'engine')), Cancelled });
-    const promised = [...code.matchAll(/console\.log\(.*\/\/ (.*)$/gm)].map(([, text]) =>
-      JSON.parse(text.replaceAll("'", '"')),
-    );
-    assert.deepEqual(printed.splice(0), promised, code);
-    count += promised.length;
-  }
-  assert.equal(count, 15);
+  // Node and the text use other quotes and spaces.
+  const plain = (text) => text.replace(/[\s'"]/g, '');
+  const cwd = new URL('..', import.meta.url).pathname;
+  const counts = await Promise.all(
+    entries.map(async (code) => {
+      const options = ['--conditions=vistrails-source', '--input-type=module', '--eval', `${setup}\n${code}`];
+      const { stdout } = await promisify(execFile)(process.execPath, options, { cwd });
+      const promised = [...code.matchAll(/console\.log\(.*\/\/ (.*)$/gm)].map(([, text]) => text);
+      assert.equal(plain(stdout), plain(promised.join('')), code);
+      return promised.length;
+    }),
+  );
+  assert.equal(
+    counts.reduce((sum, count) => sum + count),
+    15,
+  );
 });
 
 test('everything that the documentation links to is there', () => {

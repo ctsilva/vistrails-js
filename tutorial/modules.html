@@ -17,8 +17,8 @@
           <li><a href="#filter">A filter</a></li>
           <li><a href="#choose">Let the data choose</a></li>
           <li><a href="#refuse">Two inputs, and errors</a></li>
-          <li><a href="#editor">The editor</a></li>
           <li><a href="#yours">Your turn</a></li>
+          <li><a href="#editor">The editor</a></li>
           <li><a href="#versions">New versions</a></li>
           <li><a href="#share">Share a package</a></li>
           <li><a href="#whole">The whole app</a></li>
@@ -256,8 +256,43 @@
           </p>
         </section>
 
+        <section id="yours">
+          <h2>6. Your turn</h2>
+          <p>Here is the start of a module. It gives back the same image, so it does nothing yet.</p>
+          <figure class="cell" data-yours data-title="Invert">
+            <script type="text/plain">
+              const invert = defineModule({
+                name: 'image.invert',
+                title: 'Invert',
+                category: 'Filters',
+                inputs: { image },
+                outputs: { image },
+                run: ({ image }) => ({
+                  outputs: { image: { ...image, pixels: image.pixels.map((value) => value) } },
+                }),
+              });
+            </script>
+          </figure>
+          <figure class="cell" data-title="Is it inverted?">
+            <script type="text/plain">
+              show(paint(invert.run({ image: smooth }, {}).outputs.image));
+            </script>
+          </figure>
+          <p class="try">
+            <strong>Try it.</strong> Make black white, and white black, and run both cells. When the picture is right,
+            add <code>invert</code> to the <code>modules</code> of the package in the next step, before you run that.
+            Your module is then in the list of the editor, with a plain picture because it has no <code>icon</code>.
+            Later, give it a parameter for how much it inverts.
+          </p>
+          <details class="solution">
+            <summary>A solution</summary>
+            <p>Black is 0 and white is 1, so this is the line that changes:</p>
+            <pre><code>outputs: { image: { ...image, pixels: image.pixels.map((value) =&gt; 1 - value) } },</code></pre>
+          </details>
+        </section>
+
         <section id="editor">
-          <h2>6. The editor</h2>
+          <h2>7. The editor</h2>
           <p>
             To see an image, we need a view, which is a module without outputs. All our modules together are a
             <em>package</em>, and the pipeline can use everything in it. Then we start an app as before, with two
@@ -319,32 +354,6 @@
           <p>
             Accept what you want to keep, as in the other tutorials. The Undo of the editor takes back single edits, and
             the versions are the results that you accepted.
-          </p>
-        </section>
-
-        <section id="yours">
-          <h2>7. Your turn</h2>
-          <p>Here is the start of a module. It gives back the same image, so it does nothing yet.</p>
-          <figure class="cell" data-title="Invert">
-            <script type="text/plain">
-              const invert = defineModule({
-                name: 'image.invert',
-                title: 'Invert',
-                category: 'Filters',
-                inputs: { image },
-                outputs: { image },
-                run: ({ image }) => ({
-                  outputs: { image: { ...image, pixels: image.pixels.map((value) => value) } },
-                }),
-              });
-              show(paint(invert.run({ image: smooth }, {}).outputs.image));
-            </script>
-          </figure>
-          <p class="try">
-            <strong>Try it.</strong> Make black white, and white black. When the picture is right, add
-            <code>invert</code> to the <code>modules</code> of the package in step 6, and run that cell again. Your
-            module is now in the list, with a plain picture because it has no <code>icon</code>. Then give it a
-            parameter for how much it inverts.
           </p>
         </section>
 
@@ -446,7 +455,8 @@
           <h2>10. The whole app</h2>
           <p>
             These are the cells that belong to the app, as one file. To use it in a page of your own, add
-            <code>const out = document.body;</code> after the imports, and these styles to its CSS file:
+            <code>const out = document.body;</code> after the imports, and these styles to its CSS file. If you made
+            Invert, press <strong>Use my changes</strong>, and it is in the file too.
           </p>
           <pre><code>@import '@vistrails/provenance-view/theme.css';
 @import '@vistrails/provenance-view/style.css';

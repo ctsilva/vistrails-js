@@ -3,17 +3,33 @@
 Questions that come up when you build an app, with a way to find the answer. The [guide](GUIDE.md) explains the concepts.
 
 The code uses the pipeline of [examples/birds](../examples/birds), which joins two tables, chooses weeks, and counts birds
-for a chart. A test runs all of it, starting each time with this:
+for a chart. To try an answer, put this into a file `try.mjs` in the folder of this repository, and the code of the answer
+below it:
 
 ```js
-import { Engine } from '@vistrails/dataflow';
-import { birdModules, birdsPerHabitat } from './examples/birds/birds.mjs';
+import { Engine, History, Pipeline, Session, statusOf, trace } from '@vistrails/dataflow';
+import { Cancelled } from '@vistrails/runner';
+import {
+  birdModules,
+  birdsPerHabitat,
+  chart,
+  filter,
+  join,
+  readTable,
+  sum,
+} from './examples/birds/birds.mjs';
 
 const engine = new Engine(birdModules);
 await engine.run(birdsPerHabitat);
 ```
 
-In an app made with `startApp`, use `app.engine` and `app.pipeline` instead.
+Then run it:
+
+```sh
+node --conditions=vistrails-source try.mjs
+```
+
+A test does the same with every answer. In an app made with `startApp`, use `app.engine` and `app.pipeline` instead.
 
 - [Why didn't my module run?](#why-didnt-my-module-run)
 - [Why did everything run again?](#why-did-everything-run-again)

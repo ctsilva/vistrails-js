@@ -28,3 +28,7 @@ button {
 #chart {
   margin: 16px 0;
 }
+#observations [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--selected-fill);
+}

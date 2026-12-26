@@ -1,5 +1,6 @@
 // Every cell of the tutorial runs and shows what the text says, and the app that it builds works.
 import assert from 'node:assert/strict';
+import { readCells } from './cell-code.mjs';
 
 export const path = 'tutorial/first-app.html';
 
@@ -8,7 +9,7 @@ export async function run(page) {
   const output = (title) => cell(title).locator('.out').innerText();
   const finish = (title) => page.locator('.cell[data-state=done]').filter({ hasText: title }).waitFor();
 
-  const last = 'Close the app, and open it again';
+  const last = 'Is May still the same?';
   await cell(last).locator('.all').click();
   await finish(last);
   assert.equal(await page.locator('.cell[data-state=done]').count(), (await page.locator('.cell').count()) - 1);
@@ -26,7 +27,8 @@ export async function run(page) {
   assert.equal(isSource, 'false');
   assert.match(await output('Every count so far'), /^Limit \d+: \d+ ms, done at .*\n+.*Limit 22: /s);
   assert.match(await output('What came from the temperatures?'), /Smooth .*Count warm days .*22/s);
-  assert.match(await output(last), /Start, 2 versions/);
+  assert.match(await output('Close the app, and open it again'), /Start, 2 versions/);
+  assert.equal(await output(last), '22 warm days in May, from 22 days');
 
   // The trace is about the chart as it is now, not as it was at first.
   const tracing = cell('Which days made May warm?');
@@ -76,4 +78,35 @@ export async function run(page) {
   await slide('chart.color', '#3366aa');
   assert.ok(await app.locator('.pv-preview').isHidden(), 'a color needs no decision');
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT, fullPage: true });
+  await breakAndRepair(page, { cell, output, finish });
+}
+
+/** The exercise, a mistake on the way, and what the page says about output of older code. */
+async function breakAndRepair(page, { cell, output, finish }) {
+  const last = 'Is May still the same?';
+  const types = cell('Two data types and three module types');
+  const write = (code) => types.locator('.cm-content').fill(code);
+  const original = (await readCells(path))('Two data types and three module types');
+  const state = (title) => cell(title).locator('.state');
+
+  // This mistake is on purpose, so it should not count as an error of the page.
+  await page.evaluate(() => (console.error = () => {}));
+  await write(original.replace('// The mean', 'nothing.like.this;\n// The mean'));
+  await types.getByText('The code changed. Run it again').waitFor();
+  await cell(last).locator('.all').click();
+  await types.locator('.error').waitFor();
+  assert.equal(await state(last).innerText(), 'A cell above changed. Run this again');
+  await types.getByText('Reset code').click();
+  assert.equal(await state('Two data types and three module types').innerText(), 'The code changed. Run it again');
+
+  const solution = await page.locator('.solution pre code').textContent();
+  await write(original.replace(/\/\/ The mean.*?\n\}\);\n/s, () => solution));
+  await cell(last).locator('.all').click();
+  await page.waitForFunction(() => !document.querySelector('.cell[data-stale]:not([data-whole])'));
+  await finish(last);
+  assert.equal(await output(last), '22 warm days in May, from 28 days');
+  const whole = cell('app.js');
+  await whole.getByText('Use my changes').click();
+  await whole.locator('.run').click();
+  await whole.locator('.out .pv-panel').waitFor();
 }

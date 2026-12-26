@@ -19,12 +19,15 @@ This takes about ten minutes, in the Birds example. Someone has to start it for 
 [README](../README.md#start) and choose **Birds** on the first page. It shows how many birds were seen in each habitat, and at the
 start it says grassland 11 and woodland 10.
 
+Click **woodland** below the chart. The list shows the three observations that make up the 10 birds. It stays there, and
+follows what you do next.
+
 ### 1. Try something, and reject it
 
 Type 19 in **From week**, and press Tab. The chart changes to woodland 10 and grassland 7. At the bottom of the panel, a bar
 says that this is a **preview**:
 
-<img src="pictures/preview.png" width="600" alt="The Birds example. The chart shows woodland 10 and grassland 7. At the bottom of the panel, it says Preview, Choose weeks: min 19, with the buttons Reject and Accept.">
+<img src="pictures/preview.png" width="600" alt="The Birds example. The chart shows woodland 10 and grassland 7, and below it are the three observations in woodland. At the bottom of the panel, it says Preview, Choose weeks: min 19, with the buttons Reject and Accept.">
 
 A preview is a result that you have not decided about. Until you do, you cannot go to other versions. If you change the weeks
 again, the new preview takes the place of this one.
@@ -33,7 +36,8 @@ Click **Reject**. The chart is as before, and the field says 18 again, which is 
 
 ### 2. Accept a result
 
-Type 22, and press Tab. Now it is grassland 7 and woodland 8. Click **Accept**.
+Type 22, and press Tab. Now it is grassland 7 and woodland 8. The list says why: the 2 Wood Thrushes of week 19 are gone.
+Click **Accept**.
 
 The tree has a second version below **Start**. The one with the golden border is the one that you see in the chart.
 Your versions are blue, and those that somebody else made are orange. The newer a version is, the stronger its color.
@@ -58,7 +62,8 @@ Click **Start** in the tree. Type 23, press Tab, and accept. Now there are two b
 
 <img src="pictures/branches.png" width="424" alt="The tree. Two versions are below Start: Without spring, with a note, and Choose weeks: min 23.">
 
-Woodland has 8 birds in both. The difference is grassland, which has none from week 23 on.
+Woodland has 8 birds in both. The difference is grassland, which has none from week 23 on. Click **grassland** below the
+chart, and then the two versions, to see it.
 
 A new version always goes below the one that you were looking at. So to try an alternative, first go back to where it should start.
 

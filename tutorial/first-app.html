@@ -406,6 +406,34 @@ const smoothDays = defineModule({
               show(`${reopened.session.current.label}, ${reopened.session.versions.length} versions`);
             </script>
           </figure>
+          <p>
+            So the versions are there. But is the result? Before you run the next cell, look at the bar of May in step
+            4, and say how many warm days it will find, and from how many days they come.
+          </p>
+          <figure class="cell" data-title="Is May still the same?">
+            <script type="text/plain">
+              const counts = reopened.pipeline.output('warm.months');
+              const months = await reopened.engine.value(counts);
+              const [source] = await trace(reopened.engine, counts, 'months', [4]);
+              show(`${months[4]} warm days in May, from ${source?.elements.length ?? 0} days`);
+            </script>
+          </figure>
+          <p>
+            With the settings of the start, it is 22 warm days from 22 days. If you did the exercise of step 7, it is
+            still 22 warm days, but from 28 days of the thermometer. The new app had only the file and the modules, and
+            it would have refused a count that differs from the record.
+          </p>
+          <p class="try">
+            <strong>Try it.</strong> Move a slider in step 5, do not accept the preview, and run the last two cells
+            again. They still find the old number, because a preview is not in the file. Accept it, and run them once
+            more.
+          </p>
+          <p>
+            To check everything in a file at once, use <code>verify</code>.
+            <a href="./existing-app.html#save">An app that you have</a> does that, and
+            <a href="https://github.com/ctsilva/vistrails-js/blob/main/docs/GUIDE.md#checking-a-record">the guide</a>
+            says what each answer means.
+          </p>
         </section>
 
         <section id="whole">
@@ -414,7 +442,7 @@ const smoothDays = defineModule({
             These are the cells that belong to the app, as one file. To use it in a page of your own, add
             <code>const out = document.body;</code> after the imports. The
             <a href="https://github.com/ctsilva/vistrails-js/blob/main/README.md#use-it-in-an-app">README</a> has a
-            starter project with this file.
+            starter project with this file. <strong>Use my changes</strong> puts in what you changed in the cells above.
           </p>
           <figure class="cell" data-whole data-title="app.js"></figure>
           <h2>Next</h2>

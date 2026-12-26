@@ -1,5 +1,6 @@
 // The tutorial on modules: every cell runs, and what it suggests to try works.
 import assert from 'node:assert/strict';
+import { readCells } from './cell-code.mjs';
 
 export const path = 'tutorial/modules.html';
 
@@ -104,4 +105,26 @@ export async function run(page) {
   await node('mix').getByText('The images need the same size').waitFor();
   await node('mix').locator('b').click();
   await app.locator('.vt-problem', { hasText: '64 and 128 wide' }).waitFor();
+
+  await invert(page, { cell, finish });
+}
+
+/** The exercise, with its cells in order from a page that has run nothing. The file with the changes has it too. */
+async function invert(page, { cell, finish }) {
+  await page.reload();
+  const codeOf = await readCells(path);
+  const edit = (title, change) =>
+    cell(title)
+      .locator('.cm-content')
+      .fill(change(codeOf(title)));
+  await edit('Invert', (code) => code.replace('(value) => value', '(value) => 1 - value'));
+  await edit('A workbench for images', (code) => code.replace('mix, picture]', 'mix, invert, picture]'));
+  await cell('A workbench for images').locator('.all').click();
+  await finish('A workbench for images');
+  await cell('A workbench for images').locator('.vt-items button', { hasText: 'Invert' }).waitFor();
+  const whole = cell('images.js');
+  await whole.getByText('Use my changes').click();
+  await whole.locator('.run').click();
+  await finish('images.js');
+  await whole.locator('.vt-items button', { hasText: 'Invert' }).waitFor();
 }
