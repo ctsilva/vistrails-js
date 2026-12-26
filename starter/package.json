@@ -10,6 +10,7 @@
   "dependencies": {
     "@vistrails/app": "file:../vistrails-js/packages/app",
     "@vistrails/dataflow": "file:../vistrails-js/packages/dataflow",
+    "@vistrails/history": "file:../vistrails-js/packages/history",
     "@vistrails/provenance-view": "file:../vistrails-js/packages/provenance-view",
     "@vistrails/runner": "file:../vistrails-js/packages/runner"
   },

@@ -191,7 +191,10 @@ async function tryOtherApps(page, takePicture) {
   await slow.getByRole('button', { name: 'Run', exact: true }).click();
   await slow.getByText('Preview · Choose weeks: min 22').waitFor();
   // A preview is not in a file.
-  assert.equal(await page.evaluate(() => JSON.parse(globalThis.slowApp.save()).history.versions.length), 1);
+  assert.equal(
+    await page.evaluate(() => JSON.parse(globalThis.slowApp.save()).steps.filter(({ to }) => to?.state).length),
+    1,
+  );
 
   const missing = page.locator('#missing');
   await missing.getByText('Not everything can run, because this app does not have table.filter/1.').waitFor();

@@ -13,7 +13,10 @@ export async function run(page) {
   await finish(last);
   assert.equal(await page.locator('.cell[data-state=done]').count(), (await page.locator('.cell').count()) - 1);
   assert.equal(await output('Add three shapes'), '["Start","Add triangle","Add box","Add triangle"]');
-  assert.match(await output('Compare each version with its parent'), /2 → 3: 1 added, 0 deleted, 0 moved/);
+  assert.match(
+    await output('Compare each version with its parent'),
+    /Add box → Add triangle: 1 added, 0 deleted, 0 moved/,
+  );
   assert.equal(await output(last), 'Start → Add triangle → Add box → Add triangle');
 
   // The whole app, as one file

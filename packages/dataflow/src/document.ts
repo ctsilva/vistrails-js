@@ -1,71 +1,68 @@
 /**
  * @module Document
- * The file format: all versions of a pipeline and the record of what they computed, as JSON text.
+ * The file format: the history of a pipeline with everything that it computed, as JSON text.
  *
- * It plays the part of a `.vt` file in VisTrails. `docs/FILE-FORMAT.md` describes it for other programs.
+ * It plays the part of a `.vt` file in VisTrails. `docs/FILE-FORMAT.md` describes it for other programs. A program that
+ * knows only `@vistrails/history` can open it too.
  */
+import { History, type SavedHistory } from '@vistrails/history';
 import type { Datum } from './data.ts';
-import { History, type HistoryDescription } from './history.ts';
+import type { PipelineDescription } from './description.ts';
 import { Pipeline } from './pipeline.ts';
 import type { Step } from './provenance.ts';
+import { stepsOf, type PipelineHistory } from './record.ts';
+import { readVersion1 } from './version-1.ts';
 
 const FORMAT = 'vistrails-js';
 /** Increase this if older programs could misunderstand a file. */
-const VERSION = 1;
+const VERSION = 2;
 
-/** What a file says. */
-export interface SavedDocument {
-  history: HistoryDescription;
-  /** What the versions computed. Every step comes after those that it uses. */
-  steps: Step[];
+/** What to save. */
+export interface DocumentParts {
+  history: PipelineHistory;
   /** Anything else that the app saves, as JSON data. */
   extra?: unknown;
 }
 
-/** What to save. `steps` can have more than the versions need, such as those of an engine. */
-export interface DocumentParts extends Omit<SavedDocument, 'steps'> {
-  steps: ReadonlyMap<string, Step>;
+/** What a file says. */
+export interface SavedDocument extends DocumentParts {
+  /** What the versions computed, for an engine. Every step comes after those that it uses. */
+  steps: Step[];
 }
 
-/** Write a file. Steps that no version uses are left out. */
-export function saveDocument({ history, steps, extra }: DocumentParts): string {
-  const used = new Map<string, Step>();
-  const types = new Set<string>();
-  for (const { pipeline: description } of history.versions) {
-    // Signatures do not depend on what the types do, so they are not needed here.
-    const pipeline = Pipeline.open([], description).expanded;
-    for (const { name, type } of pipeline.modules) {
-      types.add(type);
-      const step = steps.get(pipeline.signatures.get(name)!);
-      if (step) used.set(step.signature, step);
-    }
-  }
-  const file = {
-    format: FORMAT,
-    version: VERSION,
-    types: [...types].sort(),
-    history,
-    steps: [...used.values()],
-    extra,
-  };
-  return JSON.stringify(file);
+/** Write a file. What ran is only in it if the session or `recordRun` recorded it. */
+export function saveDocument({ history, extra }: DocumentParts): string {
+  const types = new Set(
+    history.versions.flatMap(({ state }) => Pipeline.open([], state).expanded.modules.map(({ type }) => type)),
+  );
+  const app = { name: FORMAT, version: VERSION, types: [...types].sort() };
+  return JSON.stringify({ ...history.toJSON(), app, extra }, null, 1);
 }
 
 /**
  * Read a file. Nothing runs, and unknown module types are no problem.
  *
+ * @param who - Who works with it from now on.
  * @throws If it is something else, comes from a newer program, or is damaged.
  */
-export function openDocument(text: string): SavedDocument {
+export function openDocument(text: string, { who }: { who?: string } = {}): SavedDocument {
   const file = parse(text);
-  if (file?.format !== FORMAT) throw Error('This is not a vistrails-js file');
-  if (!Number.isInteger(file.version) || file.version < 1) throw Error('The file is damaged: it has no version');
-  if (file.version > VERSION) throw Error('This file comes from a newer version of the program');
+  const isOld = file?.format === FORMAT;
+  if (!isOld && file?.app?.name !== FORMAT) throw Error('This is not a vistrails-js file');
+  const { version } = isOld ? file : file.app;
+  if (!Number.isInteger(version) || version < 1) throw Error('The file is damaged: it has no version');
+  if (version > VERSION) throw Error('This file comes from a newer version of the program');
   try {
-    const history = new History(file.history).toJSON();
-    for (const { pipeline } of history.versions) Pipeline.open([], pipeline);
-    assertSteps(file.steps);
-    return { history, steps: file.steps, ...(file.extra === undefined ? {} : { extra: file.extra }) };
+    if (isOld) assertSteps(file.steps);
+    const history = isOld ? readVersion1(file) : History.open<PipelineDescription>(file as SavedHistory);
+    history.who = who;
+    for (const { state, annotations } of history.versions) {
+      Pipeline.open([], state);
+      if (annotations.arrangement) Pipeline.open([], annotations.arrangement as PipelineDescription);
+    }
+    const steps = stepsOf(history);
+    assertSteps(steps);
+    return { history, steps, ...(file.extra === undefined ? {} : { extra: file.extra }) };
   } catch (error) {
     throw Error(`The file is damaged: ${(error as Error).message}`, { cause: error });
   }

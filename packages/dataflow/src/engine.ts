@@ -10,7 +10,7 @@
  * some, and makes them again when something needs them.
  */
 import type { CachedStep, ResultCache } from './cache.ts';
-import type { ContentId } from './content-id.ts';
+import type { ContentId } from '@vistrails/history';
 import { describe, sizeOf, type DataType } from './data.ts';
 import { isView, type ModuleType, type Result } from './module-type.ts';
 import { indexTypes, type Available } from './package.ts';
@@ -197,11 +197,13 @@ export class Engine {
       return cached.step;
     }
     const parameters: object = type.resolve(module.parameters, values);
+    const start = new Date().toISOString();
     const result = await type.run(values, parameters, progress);
+    const end = new Date().toISOString();
     const outputs = await describeOutputs(type, result.outputs);
     const { relations: given = [] } = result;
     const relations = await identifyRelations(given, { inputs, outputs }, this.record);
-    const step: Step = { signature, type: module.type, parameters, inputs, outputs, relations };
+    const step: Step = { signature, type: module.type, parameters, inputs, outputs, relations, start, end };
     this.checked.set(result, given);
     this.record.set(signature, step);
     this.store(step, result);

@@ -6,7 +6,7 @@
  * module gave, so an engine does not keep such results, or any that depend on them. A cache may lose or damage its
  * contents. Then the module simply runs.
  */
-import type { ContentId } from './content-id.ts';
+import type { ContentId } from '@vistrails/history';
 import type { Result } from './module-type.ts';
 import type { Step } from './provenance.ts';
 

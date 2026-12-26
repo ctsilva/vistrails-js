@@ -1,194 +1,159 @@
+/** node --test history.test.mjs */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { History, Session } from '@vistrails/dataflow';
-import { birdModules, birdsPerHabitat } from '../examples/birds/birds.mjs';
+import { History } from '@vistrails/history';
 
-const save = (value) => JSON.parse(JSON.stringify(value));
-const weeks = (min) => birdsPerHabitat.configure('season', { column: 'week', min });
-const spring = () => History.start(birdsPerHabitat.toJSON(), 'Spring');
-const newSession = () =>
-  new Session(birdModules, { history: spring().add(weeks(22).toJSON(), 'Summer').select(0).toJSON(), names: [] });
+const labels = (steps) => steps.map(({ label }) => label);
 
-test('changing what was saved does not change the history', () => {
-  const history = spring();
-  const before = JSON.stringify(history);
-  const saved = history.toJSON();
-  saved.versions[0].label = 'Other';
-  saved.versions[0].pipeline.modules[0].parameters.other = 1;
-  assert.equal(JSON.stringify(history), before);
+test('going back and continuing makes a branch, and loses nothing', () => {
+  const history = History.start([], { who: 'Ana' });
+  history.change('Add box', ['box']);
+  const two = history.change('Add triangle', ['box', 'triangle']);
+  history.undo();
+  assert.deepEqual(history.state, ['box']);
+  history.redo();
+  assert.equal(history.current, two);
+  history.undo();
+  history.change('Add star', ['box', 'star']);
+  assert.deepEqual(labels(history.versions), ['Start', 'Add box', 'Add triangle', 'Add star']);
+  // Redo goes to where the user was last
+  history.undo();
+  history.redo();
+  assert.deepEqual(history.state, ['box', 'star']);
+  history.go(two);
+  assert.deepEqual(labels(history.trace(two)), ['Start', 'Add box', 'Add triangle']);
+  assert.equal(two.who, 'Ana');
 });
 
-test('a history branches and never changes', () => {
-  const first = spring();
-  const summer = first.add(weeks(22).toJSON(), 'Summer');
-  const branch = summer.select(0).add(weeks(30).toJSON(), 'Autumn');
-  assert.equal(first.versions.length, 1);
+test('the same state is no change, but going there again is a version', () => {
+  const history = History.start({ x: 1 });
+  const first = history.current;
+  assert.equal(history.change('Nothing', { x: 1 }), first);
+  history.change('Right', { x: 2 });
+  assert.notEqual(history.change('Left', { x: 1 }), first);
+  assert.equal(history.versions.length, 3);
+});
+
+test('a result that is no version leads back to one', () => {
+  const history = History.start([1, 2]);
+  const version = history.change('More', [1, 2, 3]);
+  const sum = history.record({ from: { numbers: version }, to: { sum: 6, count: 3 }, how: 'sum', label: 'Sum' });
+  const mean = history.record({ from: { sum: sum.to.sum, count: sum.to.count }, to: { mean: 2 }, label: 'Mean' });
+  assert.equal(history.versions.length, 2);
+  assert.deepEqual(labels(history.trace(mean)), ['Start', 'More', 'Sum', 'Mean']);
+  assert.throws(() => history.record({ from: { sum } }), /Which result/);
+  assert.throws(() => history.go(sum), /not a version/);
+});
+
+test('a saved history opens as it was, and shows if someone changed it', () => {
+  const history = History.start([]);
+  const version = history.change('Add box', ['box']);
+  history.annotate(version, { label: 'A box', note: 'The first one' });
+  const text = history.save();
+  const opened = History.open(text, { who: 'Ben' });
+  assert.equal(opened.save(), text);
   assert.deepEqual(
-    branch.versions.map(({ parent }) => parent),
-    [null, 0, 0],
+    [opened.state, opened.current.label, opened.current.note, opened.canUndo],
+    [['box'], 'A box', 'The first one', true],
   );
-  assert.equal(new Set(branch.versions.map(({ uuid }) => uuid)).size, 3);
-  assert.equal(branch.rename(2, 'Fall').annotate(2, ' why ').versions[2].note, 'why');
-  assert.equal(branch.annotate(2, 'why').annotate(2, ' ').current.note, undefined);
-  assert.deepEqual(new History(save(branch.prefer(1))).toJSON(), save(branch.prefer(1)));
-  assert.deepEqual(branch.versions[1].pipeline.modules.find(({ name }) => name === 'season').parameters, {
-    column: 'week',
-    min: 22,
+  assert.throws(() => History.open(text.replace('"box"', '"bat"')), /data was changed/);
+  assert.throws(() => History.open(text.replace(/"when": "20/, '"when": "19')), /no such step/);
+});
+
+test('the state is safe from changes that nobody recorded', () => {
+  const shapes = [{ x: 1 }];
+  const history = History.start(shapes);
+  shapes[0].x = 5;
+  assert.equal(history.state[0].x, 1);
+  assert.throws(() => (history.state[0].x = 5), TypeError);
+});
+
+test('versions share arrays, and blocks of them', () => {
+  const positions = new Float32Array(9000).map((_, i) => i);
+  const history = History.start({ positions, colors: new Uint8Array(3000) }, { blockSize: 1024 });
+  const start = history.arrayBytes;
+  positions[0] = 99;
+  assert.equal(history.state.positions[0], 0);
+  assert.equal(history.change('Nothing', { ...history.state }), history.current);
+  history.change('Paint', { ...history.state, colors: new Uint8Array(3000).fill(7) });
+  assert.equal(history.arrayBytes, start + 3000);
+  const moved = history.state.positions.slice();
+  moved[5000] = -1;
+  history.change('Move one', { ...history.state, positions: moved });
+  assert.equal(history.arrayBytes, start + 3000 + 1024);
+
+  const text = history.save();
+  const opened = History.open(text);
+  assert.deepEqual([opened.state.positions, opened.arrayBytes], [moved, history.arrayBytes]);
+  opened.undo();
+  assert.deepEqual([opened.state.positions[5000], opened.state.colors[0]], [5000, 7]);
+  assert.equal(opened.save().length, text.length);
+  // The names do not depend on the blocks
+  const whole = History.start({ positions: history.state.positions }, { blockSize: Infinity });
+  const cut = History.start({ positions: moved }, { blockSize: 8 });
+  assert.equal(whole.current.record.to.state, cut.current.record.to.state);
+
+  history.state.positions[1] = 5;
+  assert.throws(() => history.save(), /Change a copy/);
+});
+
+test('a change can say how it was made, and by whom', () => {
+  const history = History.start([1], { who: 'Ana' });
+  const plain = history.change('Add 2', [1, 2]);
+  const version = history.change('Double', [2, 4], { how: { multiply: 2 }, who: 'Assistant' });
+  assert.deepEqual([plain.how, plain.who], [undefined, 'Ana']);
+  assert.deepEqual(
+    [version.how, version.who, version.parent, version.parent.state],
+    [{ multiply: 2 }, 'Assistant', plain, [1, 2]],
+  );
+  assert.equal(history.change('More', [5]).who, 'Ana');
+  assert.throws(() => history.go(History.start([1]).current), /not in this history/);
+});
+
+test('results can be found again, and what they led to', () => {
+  const history = History.start([1, 2]);
+  const stats = history.record({
+    from: { numbers: history.current },
+    to: { sum: 3, count: 2 },
+    how: { module: 'Stats' },
   });
+  const report = history.record({ from: { sum: stats.to.sum }, to: { text: 'It is 3' } });
+  const page = history.record({ from: { report }, to: { html: '<p>It is 3' } });
+  assert.deepEqual(history.usesOf(stats), [report, page]);
+  assert.deepEqual(history.usesOf(stats.to.count), []);
+  assert.deepEqual(history.usesOf(history.current), [stats, report, page]);
+
+  const opened = History.open(history.save());
+  const [found] = opened.steps.filter(({ how }) => how?.module === 'Stats');
+  assert.equal(found.to.sum.value, 3);
+  assert.equal(opened.usesOf(found).length, 2);
 });
 
-test('hiding a version hides what was made from it, and deletes nothing', () => {
-  const history = spring().add(weeks(22).toJSON(), 'Summer').add(weeks(30).toJSON(), 'Autumn');
-  const hidden = history.hide(1);
-  assert.equal(hidden.current.id, 0);
-  assert.deepEqual(
-    [0, 1, 2].map((id) => hidden.isHidden(id)),
-    [false, true, true],
-  );
-  assert.deepEqual(save(hidden.reveal(1).select(2)), save(history));
-  assert.throws(() => history.hide(0), /first version/);
+test('a result can be an array, or a list of them', () => {
+  const history = History.start(0);
+  const [one, two] = [Float32Array.of(1, 2), Uint8Array.of(3)];
+  history.record({ to: { one, list: [one, two] } });
+  const { to } = History.open(history.save()).steps[1];
+  assert.deepEqual([to.one.value, to.list.value], [one, [one, two]]);
 });
 
-test('a damaged history is refused', () => {
-  const saved = spring().add(weeks(22).toJSON(), 'Summer').toJSON();
-  for (const change of [
-    ({ versions }) => (versions[1].parent = 1),
-    ({ versions }) => (versions[1].id = 5),
-    ({ versions }) => (versions[1].uuid = versions[0].uuid),
-    ({ versions }) => (versions[1].label = ' '),
-    ({ versions }) => (versions[1].created = 'then'),
-    ({ versions }) => (versions[1].picture = 'https://example.com/a.png'),
-    (history) => (history.current = 9),
-    (history) => (history.preferred = -1),
-  ]) {
-    const damaged = save(saved);
-    change(damaged);
-    assert.throws(() => new History(damaged));
-  }
-});
+test('two people can work apart, and put it together', () => {
+  const history = History.start({ list: [] }, { who: 'Ana' });
+  const fork = history.fork({ who: 'Ben' });
+  const theirs = fork.change('Theirs', { list: [Float32Array.of(1)] });
+  fork.annotate(theirs, { hidden: true });
+  const mine = history.change('Mine', { list: [2] });
+  assert.equal(history.steps.length, 2);
 
-test('an edit is a draft, then a preview, then a version', () => {
-  const session = newSession();
-  let changes = 0;
-  session.subscribe(() => changes++);
-  session.edit(weeks(30));
-  assert.deepEqual([session.isDraft, session.isPreview, session.current.label], [true, false, 'Spring']);
-  assert.equal(session.pipeline.find('season').parameters.min, 30);
-  assert.equal(session.undoTarget, null);
-  session.propose('Autumn');
-  assert.deepEqual([session.isDraft, session.isPreview, session.current.label], [false, true, 'Autumn']);
-  assert.throws(() => session.select(0), /preview/);
-  // Changing a preview makes it a draft again.
-  session.edit(weeks(31));
-  assert.deepEqual([session.isDraft, session.isPreview, session.current.label], [true, false, 'Spring']);
-  session.propose('Late autumn');
-  session.accept();
-  assert.deepEqual([session.current.id, session.current.parent, session.isPreview], [2, 0, false]);
-  assert.equal(changes, 5);
-});
-
-test('returning to the settings of the version leaves no draft', () => {
-  const session = newSession();
-  session.edit(weeks(30));
-  session.edit(birdsPerHabitat);
-  assert.equal(session.isDraft, false);
-  session.edit(weeks(30));
-  session.propose('Autumn');
-  session.edit(birdsPerHabitat);
-  assert.deepEqual([session.isDraft, session.isPreview, session.current.id], [false, false, 0]);
-});
-
-test('rejecting a preview keeps what did not belong to it', () => {
-  const session = newSession();
-  const before = session.document.history;
-  session.edit(weeks(30));
-  session.propose('Autumn');
-  session.annotate(2, 'Not good');
-  session.annotate(0, 'Kept');
-  session.update((document) => ({ ...document, names: ['A'] }));
-  session.reject();
-  assert.deepEqual(session.document, { history: save(new History(before).annotate(0, 'Kept')), names: ['A'] });
-  session.edit(weeks(30));
-  session.reject();
-  assert.equal(session.isDraft, false);
-});
-
-test('a change of a view belongs to the version that is shown', () => {
-  const session = newSession();
-  const colorOf = ({ pipeline }) => pipeline.modules.find(({ name }) => name === 'chart').parameters.color;
-  const paint = (color) => session.edit(session.pipeline.configure('chart', { color }));
-  paint('red');
-  const { document } = session;
-  paint('red');
-  assert.equal(session.document, document);
-  assert.deepEqual([session.isDraft, colorOf(session.current)], [false, 'red']);
-  session.edit(session.pipeline.configure('season', { column: 'week', min: 30 }));
-  session.propose('Autumn');
-  paint('blue');
-  assert.deepEqual([session.isPreview, colorOf(session.current)], [true, 'blue']);
-  session.reject();
-  assert.equal(colorOf(session.current), 'red');
-});
-
-test('a session remembers where redo goes', () => {
-  const session = newSession();
-  session.select(1);
-  session.undo();
-  assert.deepEqual([session.current.id, session.redoTarget], [0, 1]);
-  session.edit(weeks(30));
-  assert.equal(session.redoTarget, null);
-  // Nothing was computed for the draft, so it can be left.
-  session.select(0);
-  assert.equal(session.isDraft, false);
-  session.edit(weeks(30));
-  session.propose('Autumn');
-  session.accept();
-  session.undo();
-  assert.equal(session.redoTarget, 2);
-  session.hide(2);
-  assert.equal(session.redoTarget, null);
-  session.redo();
-  assert.equal(session.current.id, 0);
-});
-
-test('an adjustment is shown, and then kept or dropped', () => {
-  const session = newSession();
-  const min = () => session.pipeline.find('season').parameters.min;
-  const { document } = session;
-  let changes = 0;
-  session.subscribe(() => changes++);
-  session.adjust(weeks(25));
-  session.adjust(weeks(26));
-  assert.deepEqual([min(), changes], [26, 2]);
-  assert.deepEqual([session.isAdjusting, session.isDraft, session.undoTarget], [true, false, null]);
-  assert.equal(session.settled.find('season').parameters.min, undefined);
-  assert.equal(session.document, document);
-  session.revert();
-  assert.deepEqual([session.isAdjusting, min()], [false, undefined]);
-
-  session.adjust(weeks(27));
-  // Notes and pictures can arrive meanwhile.
-  session.annotate(0, 'Why');
-  assert.equal(min(), 27);
-  session.commit();
-  assert.deepEqual([session.isAdjusting, session.isDraft, min()], [false, true, 27]);
-  session.commit();
-  session.adjust(weeks(28));
-  session.propose('Summer');
-  assert.deepEqual([session.isPreview, session.isAdjusting, min()], [true, true, 28]);
-  session.reject();
-  assert.deepEqual([session.isPreview, session.isAdjusting, min()], [false, false, undefined]);
-});
-
-test('an adjustment that ends where it started changes nothing', () => {
-  const session = newSession();
-  const { document } = session;
-  session.adjust(weeks(25));
-  session.adjust(birdsPerHabitat);
-  session.commit();
-  assert.deepEqual([session.isAdjusting, session.isDraft], [false, false]);
-  assert.equal(session.document, document);
-  session.adjust(weeks(25));
-  session.select(1);
-  assert.equal(session.pipeline.find('season').parameters.min, 22);
+  const merged = history.merge(fork);
+  assert.equal(history.current, mine);
+  assert.deepEqual([merged.who, merged.parent, merged.annotations.hidden], ['Ben', mine.parent, true]);
+  history.go(theirs);
+  assert.equal(history.state.list[0][0], 1);
+  assert.equal(history.current, merged);
+  history.annotate(merged, { hidden: undefined });
+  assert.equal(history.merge(fork), merged);
+  assert.deepEqual(merged.annotations, { label: 'Theirs' });
+  assert.throws(() => (merged.label = 'Other'), TypeError);
+  assert.equal(History.open(history.save()).versions.length, 3);
 });

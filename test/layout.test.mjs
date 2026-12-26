@@ -53,17 +53,17 @@ test('tree layout handles a long history and rejects a broken one', () => {
 });
 
 /** A history with the given parents. Only what the outline reads is filled in. */
-const historyOf = (parents, current, changes = {}) => ({
-  current,
-  versions: parents.map((parent, id) => ({
-    id,
-    parent,
-    label: 'V' + id,
-    created: '2026-01-01T12:00:00Z',
-    ...changes[id],
-  })),
-});
-const shown = (nodes) => nodes.map(({ version, parent, skipped }) => [version.id, parent, skipped]);
+function historyOf(parents, current, changes = {}) {
+  const versions = [];
+  const when = new Date('2026-01-01T12:00:00Z');
+  parents.forEach((parent, id) => {
+    const { label = 'V' + id, note = '', ...annotations } = changes[id] ?? {};
+    versions.push({ id, parent: versions[parent], label, note, when, annotations });
+  });
+  return { versions, current: versions[current] };
+}
+const idsOf = (versions) => versions.map(({ id }) => id);
+const shown = (nodes) => nodes.map(({ version, parent, skipped }) => [version.id, parent, idsOf(skipped)]);
 
 test('an outline collapses long runs of routine versions', () => {
   const chain = [null, 0, 1, 2, 3, 4];
@@ -75,7 +75,7 @@ test('an outline collapses long runs of routine versions', () => {
   // An open run can be closed again, from the line above its first version.
   const opened = outlineVersions(historyOf(chain, 5), { expanded: new Set([1, 2, 3, 4]) });
   assert.deepEqual(
-    opened.map(({ collapsible }) => collapsible),
+    opened.map(({ collapsible }) => idsOf(collapsible)),
     [[], [1, 2, 3, 4], [], [], [], []],
   );
   // A note splits the run, and what remains is too short to collapse.
@@ -89,7 +89,7 @@ test('an outline collapses long runs of routine versions', () => {
 });
 
 test('hidden branches are left out, along with what follows them', () => {
-  const history = historyOf([null, 0, 1, 0], 3, { 1: { isHidden: true } });
+  const history = historyOf([null, 0, 1, 0], 3, { 1: { hidden: true } });
   assert.deepEqual(shown(outlineVersions(history)), [
     [0, null, []],
     [3, 0, []],

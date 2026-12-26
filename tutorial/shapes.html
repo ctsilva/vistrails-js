@@ -147,7 +147,7 @@
               await add('triangle');
               await add('box');
               await add('triangle');
-              show(app.session.document.history.versions.map(({ label }) => label));
+              show(app.session.versions.map(({ label }) => label));
             </script>
           </figure>
         </section>
@@ -240,16 +240,15 @@
               const shapesOf = (version) => app.session.pipelineOf(version).find('scene').parameters.shapes;
               const has = (shapes) => (shape) => shapes.some(({ id }) => id === shape.id);
 
-              const { versions } = app.session.document.history;
-              for (const version of versions.slice(1)) {
-                const before = shapesOf(versions[version.parent]);
+              for (const version of app.session.versions.slice(1)) {
+                const before = shapesOf(version.parent);
                 const after = shapesOf(version);
                 const added = after.filter((shape) => !has(before)(shape)).length;
                 const deleted = before.filter((shape) => !has(after)(shape)).length;
                 const moved = after.filter(({ id, x, y }) =>
                   before.some((old) => old.id === id && (old.x !== x || old.y !== y)),
                 ).length;
-                show(`${version.parent} → ${version.id}: ${added} added, ${deleted} deleted, ${moved} moved`);
+                show(`${version.parent.label} → ${version.label}: ${added} added, ${deleted} deleted, ${moved} moved`);
               }
             </script>
           </figure>
@@ -264,16 +263,15 @@
           <p>The parents of a version tell how it was made, from the start. Watch the drawing while this runs:</p>
           <figure class="cell" data-title="Show how this drawing was made">
             <script type="text/plain">
-              const { history } = app.session.document;
               const path = [];
-              for (let id = history.current; id !== null; id = history.versions[id].parent) path.unshift(id);
+              for (let version = app.session.current; version; version = version.parent) path.unshift(version);
 
               canvas.scrollIntoView({ block: 'center', behavior: 'smooth' });
-              for (const id of path) {
-                app.select(id);
+              for (const version of path) {
+                app.select(version);
                 await new Promise((resolve) => setTimeout(resolve, 400));
               }
-              show(path.map((id) => history.versions[id].label).join(' → '));
+              show(path.map(({ label }) => label).join(' → '));
             </script>
           </figure>
         </section>

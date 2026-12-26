@@ -109,12 +109,12 @@ test('a group has the ports that lead outside, and those that are free', () => {
 });
 
 test('groups are saved, and need no new version', () => {
-  const session = new Session([node], { history: History.start(chain.toJSON(), 'Start').toJSON() });
+  const session = new Session([node], History.start(chain.toJSON()));
   session.edit(session.settled.group('middle', ['b', 'c']).changeGroup('middle', { isOpen: true, title: 'Mid' }));
   assert.ok(!session.isDraft);
-  assert.equal(session.document.history.versions.length, 1);
-  const text = saveDocument({ history: session.document.history, steps: new Map() });
-  const opened = new Session([node], { history: openDocument(text).history });
+  assert.equal(session.versions.length, 1);
+  const text = saveDocument({ history: session.history });
+  const opened = new Session([node], openDocument(text).history);
   assert.deepEqual(opened.pipeline.groups, [{ name: 'middle', members: ['b', 'c'], isOpen: true, title: 'Mid' }]);
   // Without the module types, the groups are still there.
   assert.equal(Pipeline.open([], opened.pipeline.toJSON()).groups.length, 1);

@@ -5,7 +5,7 @@
  * - A `Pipeline` says what to compute: modules with parameters, and connections between them.
  * - `defineComposite` makes a module type from a pipeline.
  * - An `Engine` runs pipelines, and records a `Step` for each module that ran.
- * - A `History` has the versions of a pipeline, as a tree.
+ * - A `History` has the versions of a pipeline, as a tree, and what ran for them. It is that of `@vistrails/history`.
  * - `saveDocument` and `openDocument` write and read a file with the versions and the record.
  * - A `Session` is what an app holds while someone works: the current pipeline and the history.
  *
@@ -19,14 +19,13 @@ export {
   type CompositeInfo,
   type Inside,
 } from './composite.ts';
-export { contentId, digest, type ContentId } from './content-id.ts';
+export { contentId, digest, History, isHidden, type ContentId } from '@vistrails/history';
 export { describe, type DataType, type Datum } from './data.ts';
 export { defineModule, listOf, type ModuleDefinition } from './define.ts';
 export { openDocument, saveDocument, type DocumentParts, type SavedDocument } from './document.ts';
 export { Engine, type EngineOptions, type RunOptions } from './engine.ts';
 export { knownParameters } from './expand.ts';
 export type { Group, OuterPorts } from './groups.ts';
-export { History, type HistoryDescription, type Version } from './history.ts';
 export { loadInputs, type Results } from './inputs.ts';
 export {
   isView,
@@ -57,9 +56,10 @@ export {
   type Step,
   type Steps,
 } from './provenance.ts';
+export { recordRun, type PipelineHistory, type RunRecordOptions, type Version } from './record.ts';
 export { NO_ELEMENT, type ElementMap, type Relation } from './relation.ts';
 export { RunError, type Failure } from './run-error.ts';
-export { Session, type Versioned } from './session.ts';
+export { Session } from './session.ts';
 export { createSettings } from './settings.ts';
 export { follow, trace, type Descendants, type Origin } from './trace.ts';
 export { verify, type Verdict } from './verify.ts';

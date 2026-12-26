@@ -269,9 +269,9 @@ under its hash. A small file and a complete one then differ only in which data i
 
 # What the API showed
 
-`experiments/history` has an API with this model, and the shapes example of the VisTrails SDK on top of it. The app knows only its
-state, and calls `change`, `undo`, `go` and `save`. It needs no modules. With `record`, it can also say that a picture came from
-a version. The page of the other trials opens its files.
+`@vistrails/history` has an API with this model. `examples/shapes` is the shapes example of the VisTrails SDK on top of it. The app
+knows only its state, and calls `change`, `undo`, `go` and `save`. It needs no modules. With `record`, it can also say that a
+picture came from a version. The page of the other trials opens its files.
 
 ## Large states
 
@@ -279,7 +279,7 @@ A state can have typed arrays. Each is kept once, by its hash, so versions share
 is also cut into blocks of 4 KB, and shares those that are the same in the version before. This is only a way to store:
 the hash is that of the whole array, and there are no chains of differences to follow.
 
-`measure.mjs` has a mesh with a million vertices, which takes 40 MB:
+`experiments/history/measure.mjs` has a mesh with a million vertices, which takes 40 MB:
 
 | | Added to the history |
 | --- | --- |
@@ -299,21 +299,28 @@ the hash is that of the whole array, and there are no chains of differences to f
 
 ## vistrails-js on the same API
 
-`dataflow.mjs` puts the engine on a `History`, without changes to the packages. The state is the pipeline. Each module that ran is
-a `record`, from the version and the results that it used, to its own results. `warm-days.html` is the starter app on top of it.
+The packages now use this model. The state is the pipeline. Each module that ran is a `record`, from the version and the
+results that it used, to its own results. [File format](FILE-FORMAT.md) has all names.
 
-- **It fits.** `record`, `trace` and `usesOf` needed nothing for dataflow. Versions share runs, and a saved history has all results,
-  so nothing runs again when it opens. The engine then has the same record as before.
+- **It fits.** Versions share runs, and nothing runs again when a saved history opens.
+- **The result of a module is a description of its data**: its type, hash, number of elements and summary. So files stay small, and
+  an engine in a worker can keep the data. When something needs it, the engine makes it again and checks the hash.
 - **`how` is free for a dataflow**, because pipelines can be compared. The app does not have to say what changed.
-- **Names for runs**, in `how`: `module`, `type`, `parameters`, `start`, and `error` if it failed. `when` is the end. A run that failed
-  has no results.
 - **A run belongs to the version that it first ran for.** A later version can use the same result. So there is one more step for each
-  version that runs, with all its results in `from`, and in `how` the names of the modules that `ran`. The others were reused. This is
-  like the execution log of VisTrails. A program that knows only the model can use it, and does not need signatures.
-- **All results are in the file.** Our own file keeps only summaries, and makes the data again. The model allows a result
-  without its data, but the API does not yet.
-- **Results have to be JSON data or typed arrays.** A `DataType` can take a value apart, but not put it together again.
-- **Not tried:** composites, modules that are random, an engine in a worker, previews, and the editor.
+  version that runs, with all its results in `from`, and in `how` the names of the modules that `ran`. This is like the execution
+  log of VisTrails. A program that knows only the model can use it, and does not need signatures.
+- **A preview is a fork.** To accept it, the session merges it. To reject it, the session forgets it. Two people can use the same
+  calls to put their work together.
+- **How a version is shown is an annotation**, because a version cannot change. This is for colors and the places of modules.
+- **Files of version 1 open**, and become the same steps every time. They do not say who made a version, or when a module ran.
+
+What is still open:
+
+- **Random results** cannot be made again, so a file has only their description. It could keep the data of these. This is
+  also what a file with its data inside would need.
+- **If two people annotate the same step**, `merge` keeps what was here. Nobody is told.
+- **A failure is only recorded for a version.** A change that fails before anyone accepts it leaves no trace.
+- **The panel shows no runs yet**, and has no way to merge two files.
 
 # How to try the rest
 

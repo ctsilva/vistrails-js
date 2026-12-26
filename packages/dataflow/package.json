@@ -8,5 +8,8 @@
     "vistrails-source": "./src/index.ts",
     "default": "./dist/index.js"
   },
-  "types": "./dist/index.d.ts"
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@vistrails/history": "0.1.0"
+  }
 }

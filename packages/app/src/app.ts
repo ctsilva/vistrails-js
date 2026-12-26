@@ -12,8 +12,8 @@ import {
   RunError,
   saveDocument,
   Session,
-  type HistoryDescription,
   type Pipeline,
+  type Version,
   type Results,
 } from '@vistrails/dataflow';
 import { describeChange, ProvenancePanel } from '@vistrails/provenance-view';
@@ -38,6 +38,8 @@ export interface AppOptions {
   describe?(pipeline: Pipeline): string;
   /** What `save` returned, to continue from there. */
   saved?: string;
+  /** Who works now. New versions say so. */
+  who?: string;
   /** By default, a new `Engine`. An `EngineClient` has to be open, with the saved steps if there are any. */
   engine?: AppEngine;
   /** Something could not run or be drawn. By default, it goes to the console. */
@@ -57,8 +59,8 @@ export type ParameterChange = object | ((parameters: any) => object);
 
 export class App {
   readonly engine: AppEngine;
-  readonly session: Session<{ history: HistoryDescription }>;
-  readonly runner: Runner<{ history: HistoryDescription }>;
+  readonly session: Session;
+  readonly runner: Runner;
   readonly panel: ProvenancePanel;
   private readonly drawer: ViewDrawer;
   private readonly listeners = new Set<() => void>();
@@ -73,15 +75,15 @@ export class App {
 
   /** Use `startApp`, which also runs the pipeline. */
   constructor(options: AppOptions) {
-    const { pipeline, views = {}, viewTypes = {}, describe = () => '', saved, isEditable = false } = options;
+    const { pipeline, views = {}, viewTypes = {}, describe = () => '', saved, who, isEditable = false } = options;
     const { available } = pipeline;
     const { history, steps } = saved
-      ? openDocument(saved)
-      : { history: History.start(pipeline.toJSON(), 'Start').toJSON(), steps: [] };
+      ? openDocument(saved, { who })
+      : { history: History.start(pipeline.toJSON(), { who }), steps: [] };
     this.fail = options.failed ?? console.error;
     this.isEditable = isEditable;
     this.engine = options.engine ?? new Engine(available, { steps });
-    this.session = new Session(available, { history });
+    this.session = new Session(available, history);
     this.drawer = new ViewDrawer(this.engine, views, viewTypes);
     this.runner = new Runner(this.engine, {
       nameVersion: (after, before) => (this.label ?? describeChange(after, before)) || 'Change',
@@ -92,7 +94,7 @@ export class App {
     });
     this.panel = new ProvenancePanel({
       describe: (version) => ({ detail: describe(this.session.pipelineOf(version)) }),
-      select: (id) => this.select(id),
+      select: (version) => this.select(version),
       run: () => void this.runner.edit(this.session.settled, { isAsked: true }),
       dataflow: { steps: this.engine.steps },
     });
@@ -130,7 +132,7 @@ export class App {
     const act = async () => {
       const { session } = this;
       const { settled } = session;
-      const count = session.acceptedDocument.history.versions.length;
+      const count = session.history.versions.length;
       this.label = label;
       try {
         await this.runner.edit(this.configured(module, change), { isAsked: true, isDecided: true });
@@ -138,7 +140,7 @@ export class App {
         this.label = undefined;
       }
       if (session.isDraft && !this.isEditable) session.edit(settled);
-      return session.acceptedDocument.history.versions.length > count;
+      return session.history.versions.length > count;
     };
     const action = this.actions.then(act);
     this.actions = action.catch(() => {});
@@ -151,8 +153,8 @@ export class App {
   }
 
   /** Go to another version. If it comes from a file, its results can be missing, so this runs what is needed. */
-  select(id: number): void {
-    this.session.select(id);
+  select(version: Pick<Version, 'id'>): void {
+    this.session.select(version);
     this.refresh().catch((error) => this.report(error));
   }
 
@@ -187,16 +189,22 @@ export class App {
   /** All versions and the record of what they computed, as text for a file. A preview is not part of it. The results are not either, because
    * they can be computed again. */
   save(): string {
-    const { history } = this.session.acceptedDocument;
-    return saveDocument({ history, steps: this.engine.steps });
+    return saveDocument({ history: this.session.history });
   }
 
   /** Run what the current pipeline needs, and draw the views. */
   async refresh(): Promise<void> {
+    const { session, pipeline } = this;
+    const record = (failures?: RunError['failures']) => {
+      if (session.settled === pipeline) session.recordRun(this.engine.steps, { failures });
+    };
     try {
-      if (!(await this.engine.run(this.pipeline))) return;
+      if (!(await this.engine.run(pipeline))) return;
+      record();
     } catch (error) {
-      if (!this.isEditable || !(error instanceof RunError)) throw error;
+      if (!(error instanceof RunError)) throw error;
+      record(error.failures);
+      if (!this.isEditable) throw error;
       this.report(error);
     }
     await this.draw();
@@ -216,7 +224,8 @@ export class App {
     const picture = await this.drawer.draw(pipeline, () => this.pipeline);
     const isDecided = session.pipeline === pipeline && !session.isAdjusting && !session.isDraft;
     // This tells everybody again, and then the picture is the same.
-    if (picture && isDecided && session.current.picture !== picture) session.setPicture(session.current.id, picture);
+    if (picture && isDecided && session.current.annotations.picture !== picture)
+      session.setPicture(session.current, picture);
   }
 
   private notify(): void {

@@ -43,8 +43,7 @@ export class EditHistory {
   }
 
   private get acceptedVersion(): string {
-    const { versions, current } = this.app.session.acceptedDocument.history;
-    return versions[current].uuid;
+    return this.app.session.history.current.id;
   }
 
   private follow(): void {

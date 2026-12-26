@@ -2,7 +2,7 @@
  * @module Signatures
  * Finds out which modules can run, and by which name an engine keeps their results.
  */
-import { contentId, type ContentId } from './content-id.ts';
+import { contentId, type ContentId } from '@vistrails/history';
 import { isView } from './module-type.ts';
 import type { Pipeline } from './pipeline.ts';
 

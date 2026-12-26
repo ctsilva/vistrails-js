@@ -8,7 +8,7 @@
  *
  * `adjust` is for changes that follow the pointer. They run too, but only `commit` makes an edit of the last one.
  */
-import { isView, statusOf, type Pipeline, type Session, type Steps, type Versioned } from '@vistrails/dataflow';
+import { isView, statusOf, type Pipeline, type Session, type Steps } from '@vistrails/dataflow';
 import { Cancelled } from './engine-client.ts';
 
 /** What runs the pipelines, such as an `EngineClient`. */
@@ -19,8 +19,9 @@ export interface Executor {
 }
 
 export interface RunnerActions {
-  /** Name the version that turns one pipeline into another. */
-  nameVersion(after: Pipeline, before: Pipeline, id: number): string;
+  /** Name the version that turns one pipeline into another.
+   * @param count - How many versions there are. */
+  nameVersion(after: Pipeline, before: Pipeline, count: number): string;
   failed(error: unknown): void;
   /** Leave a change that fails, so that the user can go on with it. Otherwise, a quick one is taken back. */
   keepsFailures?: boolean;
@@ -42,10 +43,10 @@ export interface EditOptions {
 /** An `asked` run can take long, so an app should lock its forms meanwhile. */
 type State = 'idle' | 'quick' | 'asked';
 
-export class Runner<Document extends Versioned> {
+export class Runner {
   private readonly engine: Executor;
   private readonly actions: RunnerActions;
-  private session: Session<Document> | undefined;
+  private session: Session | undefined;
   private stopFollowing: (() => void) | undefined;
   private state: State = 'idle';
   private work: Promise<void> = Promise.resolve();
@@ -61,7 +62,7 @@ export class Runner<Document extends Versioned> {
   }
 
   /** Work on another session, or on none. */
-  open(session?: Session<Document>): void {
+  open(session?: Session): void {
     this.stopFollowing?.();
     this.session = session;
     this.state = 'idle';
@@ -116,7 +117,7 @@ export class Runner<Document extends Versioned> {
     return this.session?.isAdjusting ? this.edit(this.session.pipeline) : this.work;
   }
 
-  private async runAdjustment(session: Session<Document>, pipeline: Pipeline): Promise<void> {
+  private async runAdjustment(session: Session, pipeline: Pipeline): Promise<void> {
     const isShown = () => this.session === session && session.isAdjusting && session.pipeline.computesLike(pipeline);
     try {
       if ((await this.engine.run(pipeline)) && isShown()) this.actions.adjusted?.();
@@ -128,7 +129,7 @@ export class Runner<Document extends Versioned> {
     }
   }
 
-  private async run(session: Session<Document>): Promise<void> {
+  private async run(session: Session): Promise<void> {
     let problem: unknown;
     while (this.session === session && session.isDraft && (this.isAsked || !this.isSlow(session.settled))) {
       const { settled: pipeline } = session;
@@ -163,9 +164,10 @@ export class Runner<Document extends Versioned> {
     if (problem) this.actions.failed(problem);
   }
 
-  private propose(session: Session<Document>, pipeline: Pipeline): void {
+  private propose(session: Session, pipeline: Pipeline): void {
     const before = session.pipelineOf(session.current);
-    session.propose(this.actions.nameVersion(pipeline, before, session.document.history.versions.length));
+    session.propose(this.actions.nameVersion(pipeline, before, session.versions.length));
+    session.recordRun(this.engine.steps);
   }
 
   private isSlow(pipeline: Pipeline): boolean {

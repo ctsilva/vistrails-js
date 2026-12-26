@@ -19,7 +19,7 @@ export async function run(page) {
   assert.match(await output('Count from 20 degrees'), /\["count-warm-days\/1"\]/);
   assert.match(
     await output('Keep a change, without the mouse'),
-    /^Count warm days: limit 22\s+Start\s+\[.*"parent":0\}\]/s,
+    /^Count warm days: limit 22\s+Start\s+\[.*"from":"Start"\}\]/s,
   );
   const [days, isSource] = (await output('Which days made May warm?')).trim().split(/\n+/);
   assert.equal(JSON.parse(days).length, months[4]);

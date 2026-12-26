@@ -22,6 +22,7 @@ export default defineConfig({
         resolve('tutorial/maps.html'),
         resolve('examples/birds/index.html'),
         resolve('examples/tables/index.html'),
+        resolve('examples/shapes/index.html'),
       ],
     },
   },

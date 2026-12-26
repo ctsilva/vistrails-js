@@ -7,6 +7,7 @@ export function versionTree(history) {
     // A line of versions stays in its column. Only branches are indented.
     const rows = [];
     const visit = (version, level) => {
+      if (version.annotations.hidden) return;
       rows.push([version, level]);
       const [first, ...others] = children.get(version) ?? [];
       for (const other of others) visit(other, level + 1);

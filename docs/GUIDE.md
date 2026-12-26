@@ -314,18 +314,18 @@ part is its hash, define `bytes` in its data type. An array that several results
 
 ## Working with a history
 
-A `Session` holds the document that will be saved, of which the history is a part, and calls your
-listeners after every change.
+A `Session` lets someone work with a history, and calls your listeners after every change.
 
 ```js
-const history = History.start(pipeline.toJSON(), 'First');
-const session = new Session(types, { history: history.toJSON() });
+const history = History.start(pipeline.toJSON(), { label: 'First', who: 'Ana' });
+const session = new Session(types, history);
 session.subscribe(() => draw(session));
 
 session.edit(session.pipeline.configure('smooth', { weight: 0.9 })); // a draft
 await engine.run(session.pipeline);
 session.propose('Smoother'); // now it is a preview
-session.annotate(session.current.id, 'Less noise at night');
+session.recordRun(engine.steps); // what ran belongs to it
+session.annotate(session.current, 'Less noise at night');
 session.accept(); // or session.reject()
 
 session.undo(); // to the parent
@@ -342,13 +342,55 @@ session.commit(); // or session.revert()
 
 `session.pipeline` includes the adjustment, and `session.settled` does not.
 
-Settings that were only tried are not recorded. Besides its pipeline, a version can have:
+Settings that were only tried are not recorded. `session.versions` has all versions, including a preview, and
+`session.history` only what was accepted. A version has
 
-- a note, a name, and a `picture` of the result as a data URL
-- `isHidden`, which hides it along with everything made from it. Nothing is ever deleted.
+- its pipeline as `state`, and `parent`, the version that it was made from
+- `label`, `note`, `who`, `when`, and `how`, which says what changed
+- `annotations`, with a `picture` of the result as a data URL, or `hidden`, which hides it along with everything made from
+  it. Nothing is ever deleted. An app can add its own.
 
-One version can be marked as preferred. Each has a `uuid` that no other version has, in this history
-or any other, so that histories could be merged later.
+One version can be marked as preferred: `session.preferred`.
+
+### What came from what
+
+Versions and runs are steps of one graph. So the history can say what led to something, and what it led to:
+
+```js
+const read = history.steps.find(({ how }) => how?.module === 'read');
+history.trace(read); // the versions and runs that led to it, from the first to the last
+history.usesOf(read); // every result that depends on it
+```
+
+Such a search is plain JavaScript: `how` of a run has its `module`, `type`, `parameters`, `start`, and an `error` if it failed.
+
+### Working apart
+
+`history.fork({ who: 'Assistant' })` is another history that starts with everything. What happens in it changes nothing
+here until it is merged:
+
+```js
+const fork = history.fork({ who: 'Assistant' });
+fork.change('Less smoothing', pipeline.configure('smooth', { weight: 0.5 }).toJSON());
+const suggested = history.merge(fork); // the version that is open in the fork
+session.select(suggested);
+```
+
+The ID of a step is a hash of what it says, so two people can also merge the files that they changed apart. If both wrote a
+note on the same version, the one that is here stays.
+
+### Apps without a pipeline
+
+`History` is in a package of its own, `@vistrails/history`. Its versions can have any JSON data as their state, and typed
+arrays. An app that needs only versions, undo and a file does not need the rest of this guide:
+
+```js
+const drawing = History.start([], { who: 'Ana' });
+drawing.subscribe(() => draw(drawing.state));
+drawing.change('Add box', [...drawing.state, { kind: 'box', x: 20, y: 20 }]);
+drawing.undo();
+const saved = drawing.save(); // and later, History.open(saved)
+```
 
 ## Running in a worker
 
@@ -464,13 +506,13 @@ The editor has its own undo for every single edit, also of views and positions. 
 
 ## Saving
 
-`app.save()` returns all versions and the record of what they computed, as text for a file. Without `startApp`, use the
-same functions as it does:
+`app.save()` returns all versions and the record of what they computed, as text for a file. Without `startApp`, call
+`session.recordRun(engine.steps)` after each run, and use the same functions as it does:
 
 ```js
 import { saveDocument } from '@vistrails/dataflow';
 
-const text = saveDocument({ history: session.acceptedDocument.history, steps: engine.steps, extra: { labels } });
+const text = saveDocument({ history: session.history, extra: { labels } });
 ```
 
 Here, `engine` and `session` are those that the app has been using. `extra` is for what your app wants to add, such as
@@ -481,7 +523,7 @@ import { Engine, openDocument, Session } from '@vistrails/dataflow';
 
 const { history, steps, extra } = openDocument(text); // throws if it is not such a file
 const reopenedEngine = new Engine(types, { steps });
-const reopenedSession = new Session(types, { history });
+const reopenedSession = new Session(types, history);
 ```
 
 [File format](FILE-FORMAT.md) describes the file. For a single pipeline,
@@ -505,6 +547,7 @@ engine would draw something else.
 | The versions | All that were accepted, as a tree, with notes, pictures and the current one. A draft or a preview is not there. |
 | The pipeline and its parameters | For every version, with the settings of its views and the definitions of its composites |
 | Defaults that depend on the data | In the record, for modules that ran |
+| Who made a version, and when | In each version, if the app gives `who`. Runs have their start and end. |
 | Proof of what was computed | The record: the inputs of each step, and a hash and the number of elements of each output |
 | The results | Not there, except a `summary` if the data type has one. The engine makes them again when something needs them. |
 | The original data | Only if it is a parameter, such as the text of the tables in `examples/birds` |
@@ -513,7 +556,7 @@ engine would draw something else.
 
 So before you send a file to someone:
 
-1. Tell them which packages it needs. `types` in the file has the list, with versions.
+1. Tell them which packages it needs. `app.types` in the file has the list, with versions.
 2. Send the data as well, or say where it is, unless it is in the parameters.
 3. If a module is random, take its seed as a parameter, or give the module `restore`.
 4. Open the file in a new session, for example in another browser, and look at the result.

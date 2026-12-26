@@ -392,7 +392,7 @@
               import { openDocument, Session, verify } from '@vistrails/dataflow';
 
               const { history, steps } = openDocument(work.app.save());
-              const opened = new Session(pipeline.types, { history }).pipeline;
+              const opened = new Session(pipeline.types, history).pipeline;
               const verdicts = await verify(new Engine(pipeline.types, { steps }), opened);
               show(Object.fromEntries(verdicts));
             </script>
@@ -403,7 +403,7 @@
           </p>
           <figure class="cell" data-title="Open it without a module">
             <script type="text/plain">
-              const incomplete = new Session([read, count, view], { history }).pipeline;
+              const incomplete = new Session([read, count, view], history).pipeline;
               show(incomplete.missingTypes);
               show([...incomplete.unavailable]);
             </script>

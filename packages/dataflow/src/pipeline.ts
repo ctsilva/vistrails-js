@@ -8,7 +8,7 @@
 import { changesBetween, type PipelineChange } from './changes.ts';
 import { composeGroup } from './compose.ts';
 import { addDefinitions, assertDefinitions, compositesOf, definitionsOf, type CompositeInfo } from './composite.ts';
-import type { ContentId } from './content-id.ts';
+import type { ContentId } from '@vistrails/history';
 import type { Connection, Module, PipelineDescription, Port, Position } from './description.ts';
 import { expandComposites, innerName, originOf, outerParameters } from './expand.ts';
 import {

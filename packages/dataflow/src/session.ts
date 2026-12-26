@@ -10,53 +10,59 @@
  * Something that follows the pointer, such as a slider, changes the pipeline many times before the
  * user lets go. `adjust` shows each of these changes, and only `commit` makes an edit of the last.
  *
- * The session holds a whole document, such as the contents of a project file, and only knows that
- * a history is part of it. The design follows the session of the VisTrails SDK.
+ * What the user accepted is in the `history`. A preview is a fork of it, which `accept` merges. The design follows the
+ * session of the VisTrails SDK.
  */
-import { describeHistory, History, type HistoryDescription, type Version } from './history.ts';
+import { contentId, type Annotations } from '@vistrails/history';
 import type { Available } from './package.ts';
 import { Pipeline, type PipelineDescription } from './pipeline.ts';
+import type { Steps } from './provenance.ts';
+import { recordRun, type PipelineHistory, type RunRecordOptions, type Version } from './record.ts';
 
-/** Anything that is saved together with its history. */
-export interface Versioned {
-  readonly history: HistoryDescription;
-}
+/** Anything with the ID of a version. */
+type VersionId = Pick<Version, 'id'>;
 
-export class Session<Document extends Versioned> {
+export class Session {
+  /** What the user decided to keep, without a preview. This is the one to save. */
+  readonly history: PipelineHistory;
   private readonly available: readonly Available[];
-  private accepted: Document;
-  /** The accepted document with one more version, or null when there is no preview. */
-  private proposal: Document | null = null;
+  /** The history with one more version, if there is a preview. */
+  private proposal: PipelineHistory | undefined;
   private draft: Pipeline | null = null;
   /** What the user is trying out, for example during a drag. */
   private trial: Pipeline | null = null;
-  /** The child that the user last came from, at each version. Undo always goes to the parent,
-   * but redo has to choose. */
-  private readonly nextVersions = new Map<number, number>();
   private readonly listeners = new Set<() => void>();
   /** Pipelines of versions, because they are slow to check. */
-  private readonly pipelines = new WeakMap<PipelineDescription, Pipeline>();
+  private readonly pipelines = new Map<string, { arrangement?: PipelineDescription; pipeline: Pipeline }>();
+  private changes = 0;
+  /** Whether something is going on that should notify only once. */
+  private isChanging = false;
 
-  constructor(available: readonly Available[], document: Document) {
+  constructor(available: readonly Available[], history: PipelineHistory) {
     this.available = available;
-    this.accepted = document;
-    this.rememberPath();
+    this.history = history;
+    // Someone else can change it too, for example by merging.
+    history.subscribe(() => this.change(() => {}));
   }
 
-  /** What to show. This is the preview, if there is one. */
-  get document(): Document {
-    return this.proposal ?? this.accepted;
-  }
-
-  /** What the user decided to keep, without a preview. This is the one to save. */
-  get acceptedDocument(): Document {
-    return this.accepted;
+  /** What to show: all versions, including a preview. */
+  get versions(): readonly Version[] {
+    return this.shown.versions;
   }
 
   /** The version to show. A draft started from it. */
   get current(): Version {
-    const { versions, current } = this.document.history;
-    return versions[current];
+    return this.shown.current;
+  }
+
+  /** The version that the user marked as the best one. */
+  get preferred(): Version | undefined {
+    return this.versions.find(({ annotations }) => annotations.preferred);
+  }
+
+  /** Changes with everything but an adjustment. */
+  get revision(): number {
+    return this.changes;
   }
 
   /** What the user is working on, including an adjustment. This is the one to show. */
@@ -81,27 +87,35 @@ export class Session<Document extends Versioned> {
 
   /** Whether the current version still has to be accepted or rejected. */
   get isPreview(): boolean {
-    return this.proposal !== null;
+    return this.proposal !== undefined;
   }
 
-  /** The version that undo goes to, or null. */
-  get undoTarget(): number | null {
-    return this.isUnfinished ? null : this.current.parent;
+  /** The version that undo goes to. */
+  get undoTarget(): Version | undefined {
+    return this.isUnfinished ? undefined : this.current.parent;
   }
 
-  /** The version that redo goes to, or null. */
-  get redoTarget(): number | null {
-    const next = this.isUnfinished ? undefined : this.nextVersions.get(this.current.id);
-    return next === undefined || this.document.history.versions[next].isHidden ? null : next;
+  /** The version that redo goes to: the one that the user last came from. */
+  get redoTarget(): Version | undefined {
+    const next = this.isUnfinished ? undefined : this.history.next;
+    return next?.annotations.hidden ? undefined : next;
   }
 
   private get isUnfinished(): boolean {
     return this.isPreview || this.isDraft || this.isAdjusting;
   }
 
-  pipelineOf({ pipeline: description }: Version): Pipeline {
-    const pipeline = this.pipelines.get(description) ?? Pipeline.open(this.available, description);
-    this.pipelines.set(description, pipeline);
+  private get shown(): PipelineHistory {
+    return this.proposal ?? this.history;
+  }
+
+  /** The pipeline of a version, as the user arranged it. */
+  pipelineOf(version: Version): Pipeline {
+    const { arrangement } = version.annotations as { arrangement?: PipelineDescription };
+    const known = this.pipelines.get(version.id);
+    if (known && known.arrangement === arrangement) return known.pipeline;
+    const pipeline = Pipeline.open(this.available, arrangement ?? version.state);
+    this.pipelines.set(version.id, { arrangement, pipeline });
     return pipeline;
   }
 
@@ -114,21 +128,21 @@ export class Session<Document extends Versioned> {
 
   /** Go to another version. A draft is forgotten, because nothing was computed for it.
    * @throws During a preview. */
-  select(id: number): void {
+  select(version: VersionId): void {
     if (this.isPreview) throw Error('Accept or reject the preview first');
-    this.draft = null;
-    this.trial = null;
-    this.accepted = withHistory(this.accepted, (history) => history.select(id));
-    this.rememberPath();
-    this.notify();
+    this.change(() => {
+      this.draft = null;
+      this.trial = null;
+      this.history.go(version);
+    });
   }
 
   undo(): void {
-    if (this.undoTarget !== null) this.select(this.undoTarget);
+    if (this.undoTarget) this.select(this.undoTarget);
   }
 
   redo(): void {
-    if (this.redoTarget !== null) this.select(this.redoTarget);
+    if (this.redoTarget) this.select(this.redoTarget);
   }
 
   /** Show a change without keeping it yet. Another one takes its place. */
@@ -152,108 +166,130 @@ export class Session<Document extends Versioned> {
   /** Change the pipeline, in place of any adjustment. If only views change, the version is shown another way, and there is
    * nothing to run or accept. */
   edit(pipeline: Pipeline): void {
-    const { id } = this.current;
     const { settled } = this;
     if (!this.draft && !Object.values(pipeline.changesFrom(settled)).flat().length) return this.revert();
-    this.trial = null;
-    if (!this.draft && pipeline.computesLike(settled)) {
-      const change = (document: Document) => withHistory(document, (history) => history.arrange(id, pipeline.toJSON()));
-      if (this.proposal) this.proposal = change(this.proposal);
-      else this.accepted = change(this.accepted);
-    } else {
-      this.proposal = null;
+    this.change(() => {
+      this.trial = null;
+      if (!this.draft && pipeline.computesLike(settled)) return this.arrange(pipeline);
+      this.proposal = undefined;
       this.draft = pipeline.computesLike(this.pipelineOf(this.current)) ? null : pipeline;
-    }
-    this.notify();
+    });
   }
 
-  /** Show the draft as a preview, after it ran. */
-  propose(label: string): void {
+  /** Show the draft as a preview, after it ran.
+   * @param who - Who proposes it, if it is not the user but for example an assistant. */
+  propose(label: string, { who }: { who?: string } = {}): void {
     const { draft } = this;
     if (!draft) return;
-    this.proposal = withHistory(this.accepted, (history) => history.add(draft.toJSON(), label));
-    this.draft = null;
-    this.notify();
+    const changes = Object.entries(draft.changesFrom(this.pipelineOf(this.current)));
+    const how = Object.fromEntries(changes.filter(([, names]) => names.length));
+    this.change(() => {
+      this.proposal = this.history.fork();
+      this.proposal.change(label, draft.toJSON(), { how, who });
+      this.draft = null;
+    });
   }
 
   /** Keep the preview as a version. */
   accept(): void {
-    if (!this.proposal) return;
-    this.accepted = this.proposal;
-    this.proposal = null;
-    this.rememberPath();
-    this.notify();
+    const { proposal } = this;
+    if (!proposal) return;
+    this.change(() => {
+      this.proposal = undefined;
+      this.history.go(this.history.merge(proposal));
+    });
   }
 
   /** Forget the draft or the preview, and return to the selected version. */
   reject(): void {
     if (!this.proposal && !this.draft) return this.revert();
-    this.trial = null;
-    this.proposal = null;
-    this.draft = null;
-    this.notify();
+    this.change(() => {
+      this.trial = null;
+      this.proposal = undefined;
+      this.draft = null;
+    });
   }
 
-  rename(id: number, label: string): void {
-    this.changeVersion(id, (history) => history.rename(id, label));
+  /** Record what ran for the current version. For a preview, this is only kept if the user accepts it. Nothing is
+   * recorded for a draft, because it is no version yet.
+   * @param steps - Those of the engine. */
+  recordRun(steps: Steps, options?: RunRecordOptions): void {
+    if (this.isDraft) return;
+    this.change(() => recordRun(this.shown, this.current, this.pipelineOf(this.current), steps, options));
+  }
+
+  rename(version: VersionId, label: string): void {
+    if (!label.trim()) throw Error('A version needs a name');
+    this.annotateWith(version, { label });
   }
 
   /** Write a note on a version. An empty one removes it. */
-  annotate(id: number, note: string): void {
-    this.changeVersion(id, (history) => history.annotate(id, note));
+  annotate(version: VersionId, note: string): void {
+    this.annotateWith(version, { note: note.trim() || undefined });
   }
 
-  setPicture(id: number, picture: string): void {
-    this.changeVersion(id, (history) => history.setPicture(id, picture));
+  setPicture(version: VersionId, picture: string): void {
+    this.annotateWith(version, { picture });
   }
 
-  /** Hide a version and everything made from it. This can change the selected version.
+  /** Hide a version and everything made from it. If the selected version is among them, the parent is selected. Nothing
+   * is deleted.
    * @throws During a preview. */
-  hide(id: number): void {
+  hide(version: VersionId): void {
     if (this.isPreview) throw Error('Accept or reject the preview first');
-    this.draft = null;
-    this.trial = null;
-    this.changeVersion(id, (history) => history.hide(id));
+    const parent = this.history.step(version.id)?.parent;
+    if (!parent) throw Error('The first version cannot be hidden');
+    this.change(() => {
+      this.draft = null;
+      this.trial = null;
+      this.history.annotate(version, { hidden: true });
+      if (this.history.trace(this.current).some(({ id }) => id === version.id)) this.history.go(parent);
+    });
   }
 
-  reveal(id: number): void {
-    this.changeVersion(id, (history) => history.reveal(id));
+  /** Undo `hide`. */
+  reveal(version: VersionId): void {
+    this.annotateWith(version, { hidden: undefined });
   }
 
   /** Mark a version as the best one, or remove the mark if it has it. */
-  togglePreferred(id: number): void {
-    this.changeVersion(id, (history) => history.prefer(history.preferred === id ? undefined : id));
+  togglePreferred(version: VersionId): void {
+    const { preferred } = this;
+    this.change(() => {
+      if (preferred) this.annotateWith(preferred, { preferred: undefined });
+      if (preferred?.id !== version.id) this.annotateWith(version, { preferred: true });
+    });
   }
 
-  /** Change something outside the history. During a preview, this changes the accepted document
-   * too, so rejecting the preview does not undo it. */
-  update(change: (document: Document) => Document): void {
-    this.accepted = change(this.accepted);
-    this.proposal = this.proposal && change(this.proposal);
-    this.notify();
+  /** Say something about a version wherever it exists. A previewed one is not in the accepted history. */
+  private annotateWith(version: VersionId, annotations: Annotations): void {
+    if (!this.shown.step(version.id)) throw Error('There is no such version');
+    this.change(() => {
+      for (const history of [this.history, this.proposal])
+        if (history?.step(version.id)) history.annotate(version, annotations);
+    });
   }
 
-  /** Change the version wherever it exists. A previewed one is not in the accepted document. */
-  private changeVersion(id: number, change: (history: History) => History): void {
-    if (!this.document.history.versions[id]) throw Error('There is no such version');
-    this.update((document) => (document.history.versions[id] ? withHistory(document, change) : document));
+  /** A version cannot change, so how it is shown is an annotation. */
+  private arrange(pipeline: Pipeline): void {
+    const description = pipeline.toJSON();
+    const isOriginal = contentId(description) === contentId(this.current.state);
+    this.annotateWith(this.current, { arrangement: isOriginal ? undefined : description });
   }
 
-  /** Let redo lead back here from every version above. */
-  private rememberPath(): void {
-    const { versions, current } = this.accepted.history;
-    let id = current;
-    for (let { parent } = versions[id]; parent !== null; { parent } = versions[id]) {
-      this.nextVersions.set(parent, id);
-      id = parent;
+  private change(change: () => void): void {
+    if (this.isChanging) return change();
+    this.isChanging = true;
+    try {
+      change();
+    } finally {
+      this.isChanging = false;
     }
+    this.changes++;
+    this.notify();
   }
 
   private notify(): void {
     for (const listener of this.listeners) listener();
   }
-}
-
-function withHistory<Document extends Versioned>(document: Document, change: (history: History) => History): Document {
-  return { ...document, history: describeHistory(change(new History(document.history))) };
 }

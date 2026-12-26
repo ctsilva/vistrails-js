@@ -93,7 +93,7 @@ test('what does not depend on a failure still runs', async () => {
 });
 
 test('single edits can be undone until the user goes to another version', () => {
-  const session = new Session(chain.types, { history: History.start(chain.toJSON(), 'Start').toJSON() });
+  const session = new Session(chain.types, History.start(chain.toJSON()));
   const app = { session, edit: async (p) => session.edit(p), subscribe: (f) => session.subscribe(f) };
   const history = new EditHistory(app);
   const reach = () => session.settled.find('read').parameters.by;

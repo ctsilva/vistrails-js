@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { History, isHidden, Session } from '@vistrails/dataflow';
+import { birdModules, birdsPerHabitat } from '../examples/birds/birds.mjs';
+
+const weeks = (min) => birdsPerHabitat.configure('season', { column: 'week', min });
+
+/** Two versions, Spring and Summer. The first is open. */
+function newSession() {
+  const history = History.start(birdsPerHabitat.toJSON(), { label: 'Spring' });
+  history.change('Summer', weeks(22).toJSON());
+  history.undo();
+  const [spring, summer] = history.versions;
+  return Object.assign(new Session(birdModules, history), { spring, summer });
+}
+
+test('notes, names and marks belong to versions', () => {
+  const session = newSession();
+  const { spring, summer } = session;
+  session.annotate(summer, ' why ');
+  assert.equal(summer.note, 'why');
+  session.annotate(summer, ' ');
+  assert.equal(summer.note, '');
+  session.togglePreferred(spring);
+  session.togglePreferred(summer);
+  assert.deepEqual([session.preferred, spring.annotations.preferred], [summer, undefined]);
+  session.togglePreferred(summer);
+  assert.equal(session.preferred, undefined);
+  assert.throws(() => session.rename(spring, ' '), /needs a name/);
+});
+
+test('hiding a version hides what was made from it, and deletes nothing', () => {
+  const session = newSession();
+  const { spring, summer } = session;
+  session.select(summer);
+  session.edit(weeks(30));
+  session.propose('Autumn');
+  session.accept();
+  const autumn = session.current;
+  session.hide(summer);
+  assert.equal(session.current, spring);
+  assert.deepEqual([spring, summer, autumn].map(isHidden), [false, true, true]);
+  session.reveal(summer);
+  assert.equal(isHidden(autumn), false);
+  assert.equal(session.versions.length, 3);
+  assert.throws(() => session.hide(spring), /first version/);
+});
+
+test('an edit is a draft, then a preview, then a version', () => {
+  const session = newSession();
+  let changes = 0;
+  session.subscribe(() => changes++);
+  session.edit(weeks(30));
+  assert.deepEqual([session.isDraft, session.isPreview, session.current.label], [true, false, 'Spring']);
+  assert.equal(session.pipeline.find('season').parameters.min, 30);
+  assert.equal(session.undoTarget, undefined);
+  session.propose('Autumn');
+  assert.deepEqual([session.isDraft, session.isPreview, session.current.label], [false, true, 'Autumn']);
+  assert.throws(() => session.select(session.spring), /preview/);
+  // Changing a preview makes it a draft again.
+  session.edit(weeks(31));
+  assert.deepEqual([session.isDraft, session.isPreview, session.current.label], [true, false, 'Spring']);
+  session.propose('Late autumn');
+  session.accept();
+  assert.deepEqual([session.versions.length, session.current.parent, session.isPreview], [3, session.spring, false]);
+  assert.deepEqual(session.current.how, { changed: ['season'] });
+  assert.equal(changes, 5);
+});
+
+test('returning to the settings of the version leaves no draft', () => {
+  const session = newSession();
+  session.edit(weeks(30));
+  session.edit(birdsPerHabitat);
+  assert.equal(session.isDraft, false);
+  session.edit(weeks(30));
+  session.propose('Autumn');
+  session.edit(birdsPerHabitat);
+  assert.deepEqual([session.isDraft, session.isPreview, session.current], [false, false, session.spring]);
+});
+
+test('rejecting a preview keeps what did not belong to it', () => {
+  const session = newSession();
+  session.edit(weeks(30));
+  session.propose('Autumn', { who: 'Assistant' });
+  assert.equal(session.current.who, 'Assistant');
+  session.annotate(session.current, 'Not good');
+  session.annotate(session.spring, 'Kept');
+  assert.equal(session.history.versions.length, 2);
+  session.reject();
+  assert.deepEqual([session.versions.length, session.current, session.spring.note], [2, session.spring, 'Kept']);
+  session.edit(weeks(30));
+  session.reject();
+  assert.equal(session.isDraft, false);
+});
+
+test('a change of a view belongs to the version that is shown', () => {
+  const session = newSession();
+  const colorOf = (version) => session.pipelineOf(version).find('chart').parameters.color;
+  const original = colorOf(session.current);
+  const paint = (color) => session.edit(session.pipeline.configure('chart', { color }));
+  paint('red');
+  const { revision } = session;
+  paint('red');
+  assert.equal(session.revision, revision);
+  assert.deepEqual([session.isDraft, colorOf(session.current)], [false, 'red']);
+  session.edit(session.pipeline.configure('season', { column: 'week', min: 30 }));
+  session.propose('Autumn');
+  paint('blue');
+  assert.deepEqual([session.isPreview, colorOf(session.current)], [true, 'blue']);
+  session.reject();
+  assert.equal(colorOf(session.current), 'red');
+  // The version itself is still what was recorded
+  assert.equal(
+    new Session(birdModules, History.start(session.current.state)).pipeline.find('chart').parameters.color,
+    original,
+  );
+  paint(original);
+  assert.equal(session.current.annotations.arrangement, undefined);
+});
+
+test('a session remembers where redo goes', () => {
+  const session = newSession();
+  const { spring, summer } = session;
+  session.select(summer);
+  session.undo();
+  assert.deepEqual([session.current, session.redoTarget], [spring, summer]);
+  session.edit(weeks(30));
+  assert.equal(session.redoTarget, undefined);
+  // Nothing was computed for the draft, so it can be left.
+  session.select(spring);
+  assert.equal(session.isDraft, false);
+  session.edit(weeks(30));
+  session.propose('Autumn');
+  session.accept();
+  const autumn = session.current;
+  session.undo();
+  assert.equal(session.redoTarget, autumn);
+  session.hide(autumn);
+  assert.equal(session.redoTarget, undefined);
+  session.redo();
+  assert.equal(session.current, spring);
+});
+
+test('an adjustment is shown, and then kept or dropped', () => {
+  const session = newSession();
+  const min = () => session.pipeline.find('season').parameters.min;
+  const { revision } = session;
+  let changes = 0;
+  session.subscribe(() => changes++);
+  session.adjust(weeks(25));
+  session.adjust(weeks(26));
+  assert.deepEqual([min(), changes], [26, 2]);
+  assert.deepEqual([session.isAdjusting, session.isDraft, session.undoTarget], [true, false, undefined]);
+  assert.equal(session.settled.find('season').parameters.min, undefined);
+  assert.equal(session.revision, revision);
+  session.revert();
+  assert.deepEqual([session.isAdjusting, min()], [false, undefined]);
+
+  session.adjust(weeks(27));
+  // Notes and pictures can arrive meanwhile.
+  session.annotate(session.spring, 'Why');
+  assert.equal(min(), 27);
+  session.commit();
+  assert.deepEqual([session.isAdjusting, session.isDraft, min()], [false, true, 27]);
+  session.commit();
+  session.adjust(weeks(28));
+  session.propose('Summer');
+  assert.deepEqual([session.isPreview, session.isAdjusting, min()], [true, true, 28]);
+  session.reject();
+  assert.deepEqual([session.isPreview, session.isAdjusting, min()], [false, false, undefined]);
+});
+
+test('an adjustment that ends where it started changes nothing', () => {
+  const session = newSession();
+  const { revision } = session;
+  session.adjust(weeks(25));
+  session.adjust(birdsPerHabitat);
+  session.commit();
+  assert.deepEqual([session.isAdjusting, session.isDraft], [false, false]);
+  assert.equal(session.revision, revision);
+  session.adjust(weeks(25));
+  session.select(session.summer);
+  assert.equal(session.pipeline.find('season').parameters.min, 22);
+});

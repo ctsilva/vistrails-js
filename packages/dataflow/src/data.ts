@@ -6,7 +6,7 @@
  * consists of. An element is identified by its position in a set, such as vertex 12 of a
  * mesh. That is stable because values never change: an edit makes a new value.
  */
-import { contentId, digest, type ContentId } from './content-id.ts';
+import { contentId, digest, type ContentId } from '@vistrails/history';
 
 /** Describes one kind of data. */
 export interface DataType<T> {

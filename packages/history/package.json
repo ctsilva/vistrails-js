@@ -1,0 +1,12 @@
+{
+  "name": "@vistrails/history",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "vistrails-source": "./src/index.ts",
+    "default": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts"
+}

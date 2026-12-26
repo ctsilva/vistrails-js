@@ -5,7 +5,7 @@
  * Only what they say counts, not how: each is turned into its pairs of elements, in order. So `same` and a table that
  * says the same have the same ID, and a module can list its relations and pairs in any order.
  */
-import { contentId, digest, type ContentId } from './content-id.ts';
+import { contentId, digest, type ContentId } from '@vistrails/history';
 import type { Step } from './provenance.ts';
 import { assertFits, pairsOf, type Relation } from './relation.ts';
 

@@ -2,38 +2,73 @@
 
 A file has all versions of a pipeline and the record of what they computed. It plays the part of a `.vt` file in
 VisTrails. `saveDocument` writes it, `openDocument` reads it, and `app.save()` and the option `saved` of `startApp` use
-them. This page describes version 1 for people who want to read or write such files with other programs.
+them. This page describes version 2 for people who want to read or write such files with other programs.
+`openDocument` also reads [version 1](FILE-FORMAT-1.md).
 
 It is JSON text in UTF-8. We suggest names that end in `.vt.json`.
 
-## The parts
+## Two layers
+
+Everything that happened is a _step_, from something to something: a new version, or the run of a module. This layer knows
+nothing about pipelines, and `@vistrails/history` alone can open the file. What the steps are about, such as a
+pipeline, is the second layer. [The proposal](MODEL-PROPOSAL.md) explains why.
 
 | Name | Meaning |
 | --- | --- |
-| `format` | Always `vistrails-js` |
-| `version` | The version of the format, which is 1 |
-| `types` | The module types that any version uses, as name and version. The start of a name is the package. This is only for a quick look, and `openDocument` ignores it. |
-| `history` | The versions, see below |
-| `steps` | What the versions computed, see below |
+| `format` | Always `provenance/1` |
+| `steps` | What happened. Each step comes after those that it uses. |
+| `data` | What the steps used and made, by its hash |
+| `arrays` | Optional. The typed arrays in the data |
+| `labels` | Names for steps, by the ID of the step |
+| `annotations` | Anything else that someone said about a step, by its ID |
+| `current` | The ID of the version that was open |
+| `app` | The program that wrote it: `name` is `vistrails-js`, and `version` is that of this format, which is 2. `types` has the module types that any version uses, for a quick look. |
 | `extra` | Optional. Anything that the app adds, as JSON data |
 
-A program should ignore names that it does not know. If `version` is larger than what it knows, it should not open the
-file.
+A program should ignore names that it does not know. If the `version` in `app` is larger than what it knows, it should not
+open the file.
 
-## The history
+## Steps
 
-`versions` is a tree. The `id` of a version is its position in the list. `parent` is the `id` of the version that it was
-made from, which always comes before it, or `null` for the first. `uuid` tells it apart from the versions of all other
-files. `label` is its name, and `created` is a date in ISO 8601. A version can also have:
+The ID of a step is the hash of the step. So it is not in the step itself, nobody can change a step without
+everybody noticing, and two files can be put together. A step has
+
+- `from`: what it used, by name. Each is the ID of an earlier step, `#`, and the name of one of its results. It can also be a
+  list of these.
+- `to`: what it made, by name. Each is the hash of something in `data`.
+- `how`: what was done, as JSON data
+- `who`: a name, or whatever stands for a person
+- `when`: when it was done, in ISO 8601
+
+All are optional, but there is a `from` or a `to`. If nobody knows when something was done, there is no `when`.
+
+A hash is `sha256:` and the SHA-256 of JSON text without spaces, with the names in every object in the order of their
+UTF-16 codes, and numbers and strings written as JavaScript does.
+
+### Annotations
+
+These can change at any time, and an app can add its own. Known names are
 
 - `note`: text that someone wrote
 - `picture`: a small image, as a data URL
-- `isHidden`: `true` if it is hidden, along with everything made from it
+- `hidden`: `true` if a version is hidden, along with everything made from it
+- `preferred`: `true` for the best version
+- `arrangement`: a pipeline that computes the same as that of the version, but is shown in another way. Someone moved a module, or
+  chose another color.
 
-`current` is the `id` of the version that was open, and `preferred`, if it is there, that of the best one.
+### Arrays
 
-Every version has its whole `pipeline`, unlike in VisTrails, where it has the actions that lead to it. What was done is
-the difference from the parent. In a pipeline,
+In `data`, `{ "array": "Float32Array", "sha256": "…" }` stands for a typed array, with the hash of its bytes in little-endian
+order. `arrays` has a list `arrays` with each of them, and its `blocks`, which are positions in the list `blocks`. The bytes of an array are
+those of its blocks, one after the other. Blocks are base64, and arrays can share them.
+
+A pipeline has such arrays only in parameters.
+
+## Versions
+
+A step is a version if it has `state` in `to`. This is the whole pipeline, unlike in VisTrails, where a version has the
+actions that lead to it. `state` in `from` is the version that it was made from. Only the first has none. If the app knows what changed,
+`how` has the names of modules that were `added`, `changed`, `removed`, `moved` or `regrouped`. In a pipeline,
 
 - a module has a `name` that is unique in the pipeline, a `type`, and `parameters`. Parameters that the module chooses
   by itself are left out. `position` is where an editor shows it, in pixels.
@@ -58,33 +93,39 @@ To run a pipeline, a program puts the modules from inside in the place of the co
 replaces the one inside, if the composite has it. Composites have no steps, but the modules inside do, and `types` in the
 file has only these.
 
-## The steps
+## Runs
 
-A step is one run of a module. Versions share the steps that they have in common, and each comes after those that it uses.
-The data is not in the file, because it can be computed again.
+A module that ran is a step. Versions share the runs that they have in common. In `from`, `#pipeline` is the version that it first
+ran for, and the other names are its inputs. In `to`, each output is a description of the data:
 
-- `signature` identifies the step, and no two steps have the same. It is the hash of an object with the `type` of the module, its `parameters` as they are
-  in the pipeline, and `inputs`: for each connected input, a list with the signature of the module before it and the name
-  of the output. So a program can find the step of every module without running anything.
-- `parameters` are those that were used, with all defaults.
-- `inputs` says which output of which step came in.
-- `outputs` describes the data: its `type`, an `id`, which is a hash of the content, and the number of `elements` in each
-  set, which is a whole number from zero. A `summary` can have a small part of the data.
+- `type`: the name of the data type
+- `id`: a hash of an object with the `type` and the `content`, which are the `parts` of the data type
+- `elements`: how many there are in each set, as whole numbers from zero
+- `summary`, which is optional: a small part of the data
 
-- `relations` is a hash of which elements of an input became which elements of an output. A step whose module says nothing
-  about that has one too, that of an empty list. Files from before this was added do not have it.
+The data itself is not in the file, because it can be computed again. `how` has
+
+- `module`: its name in the pipeline. One inside a composite is called `composite/module`.
+- `type`, and `parameters`, which are those that were used, with all defaults
+- `signature`: the hash of an object with the `type` of the module, its `parameters` as they are in the pipeline, and
+  `inputs`: for each connected input, a list with the signature of the module before it and the name of the output. So a
+  program can find the run of every module without running anything.
+- `relations`: a hash of which elements of an input became which elements of an output, see below
+- `start`: when it started. `when` is the end. It can be before the version, because a preview runs before anyone accepts it.
+- `error`: why it failed. Then there is no `to`.
+
+Views, which are modules without outputs, and settings have no runs.
+
+After its modules, each run of a version has one more step, without `to`. In `from`, it has the version as `#pipeline`, and for each
+module a list of its results. `how` has the names of the modules that `ran`, and of those that `failed`. The other
+results are from earlier runs. So a program can tell which results a version has without knowing about signatures.
+
+### Relations
 
 The relations themselves are not in the file. A program finds out by running the module again, and the hash tells whether
-they are the same as when the file was made.
+they are the same as when the file was made. A run whose module says nothing about that has the hash of an empty list. Old files do not have it.
 
-Views, which are modules without outputs, and settings have no steps. A module that did not run has none either.
-
-A hash is `sha256:` and the SHA-256 of JSON text without spaces, with the names in every object in the order of their
-UTF-16 codes, and numbers and strings written as JavaScript does. For data, that object has the `type` and the
-`content`, which are the `parts` of the data type. A typed array in them is replaced by
-`{ "array": "Float32Array", "sha256": "…" }`, with the hash of its bytes in little-endian order.
-
-For relations, it is the hash of a list. For each input and output with a relation, it has an object with the names `input`,
+It is the hash of a list. For each input and output with a relation, it has an object with the names `input`,
 `from`, `output`, `to` and `pairs`, sorted by the first four in this order. `from` and `to` are the sets of elements, and
 `pairs` is the SHA-256, without `sha256:`, of all pairs of an input element and an output element. Each pair is there once,
 as two unsigned integers of 32 bits in little-endian order. They are sorted by the input element, and then by the output
@@ -96,110 +137,257 @@ Two versions, which count days as warm above 20 and above 15 degrees. `test/docu
 
 ```json
 {
-  "format": "vistrails-js",
-  "version": 1,
-  "types": ["days.above/1", "days.read/1"],
-  "history": {
-    "versions": [
-      {
-        "id": 0,
-        "uuid": "00000000-0000-4000-8000-000000000001",
-        "parent": null,
-        "label": "Start",
-        "created": "2026-12-24T10:00:00.000Z",
-        "pipeline": {
-          "modules": [
-            { "name": "read", "type": "days.read/1", "parameters": { "values": [12, 19, 24] } },
-            { "name": "warm", "type": "days.above/1", "parameters": { "limit": 20 } }
-          ],
-          "connections": [
-            { "from": { "module": "read", "port": "days" }, "to": { "module": "warm", "port": "days" } }
-          ]
-        }
-      },
-      {
-        "id": 1,
-        "uuid": "00000000-0000-4000-8000-000000000002",
-        "parent": 0,
-        "label": "Warm: limit 15",
-        "created": "2026-12-24T10:05:00.000Z",
-        "pipeline": {
-          "modules": [
-            { "name": "read", "type": "days.read/1", "parameters": { "values": [12, 19, 24] } },
-            { "name": "warm", "type": "days.above/1", "parameters": { "limit": 15 } }
-          ],
-          "connections": [
-            { "from": { "module": "read", "port": "days" }, "to": { "module": "warm", "port": "days" } }
-          ]
-        },
-        "note": "More days count as warm"
-      }
-    ],
-    "current": 1
+ "format": "provenance/1",
+ "steps": [
+  {
+   "to": {
+    "state": "sha256:3b4c5846856619f73136d3e1dd123490dc11f0c4892a9c82c5886ec630ba8942"
+   },
+   "who": "Ana",
+   "when": "2026-12-24T10:00:00.000Z"
   },
-  "steps": [
+  {
+   "from": {
+    "#pipeline": "sha256:e79e90e538f66ece31e072c48f262d4e72840f85b81e89ecf2dec0ac057ed67d#state"
+   },
+   "to": {
+    "days": "sha256:4de657497e217ce0c7760d313a00fae5725852ca068031f1e3aefca3370a1038"
+   },
+   "how": {
+    "module": "read",
+    "type": "days.read/1",
+    "parameters": {
+     "values": [
+      12,
+      19,
+      24
+     ]
+    },
+    "signature": "sha256:7bdf238c295c3fe63f2ce696c526eef8c230a6cd59e77ef98e711acd2ef6411d",
+    "relations": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "start": "2026-12-24T10:00:02.000Z"
+   },
+   "who": "Ana",
+   "when": "2026-12-24T10:00:02.000Z"
+  },
+  {
+   "from": {
+    "#pipeline": "sha256:e79e90e538f66ece31e072c48f262d4e72840f85b81e89ecf2dec0ac057ed67d#state",
+    "days": "sha256:984c17207bdd1a9d3aef12c4c1466f11805d27053a7e08a49be382e3325482c4#days"
+   },
+   "to": {
+    "days": "sha256:3cfb8b6e67ef051f37f5252d0fb4bb92ce8c52572a1ae8c3e20299ff8d126216"
+   },
+   "how": {
+    "module": "warm",
+    "type": "days.above/1",
+    "parameters": {
+     "limit": 20
+    },
+    "signature": "sha256:b58849e131c2bd25599dec3ff149bcfd9d7f43489cc584fb66619a22d82b644e",
+    "relations": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "start": "2026-12-24T10:00:02.000Z"
+   },
+   "who": "Ana",
+   "when": "2026-12-24T10:00:02.000Z"
+  },
+  {
+   "from": {
+    "#pipeline": "sha256:e79e90e538f66ece31e072c48f262d4e72840f85b81e89ecf2dec0ac057ed67d#state",
+    "read": [
+     "sha256:984c17207bdd1a9d3aef12c4c1466f11805d27053a7e08a49be382e3325482c4#days"
+    ],
+    "warm": [
+     "sha256:637aa704bf1052dfac3cd46da008924b7ed752f97a6a4e7f0b9aa9ccf454db8d#days"
+    ]
+   },
+   "how": {
+    "ran": [
+     "read",
+     "warm"
+    ]
+   },
+   "who": "Ana",
+   "when": "2026-12-24T10:00:02.000Z"
+  },
+  {
+   "from": {
+    "state": "sha256:e79e90e538f66ece31e072c48f262d4e72840f85b81e89ecf2dec0ac057ed67d#state"
+   },
+   "to": {
+    "state": "sha256:a3b01955e43dd46bc727e2b4b75db91fc96027b139c482d1cd2f5eb2730b2857"
+   },
+   "how": {
+    "changed": [
+     "warm"
+    ]
+   },
+   "who": "Ana",
+   "when": "2026-12-24T10:05:03.000Z"
+  },
+  {
+   "from": {
+    "#pipeline": "sha256:d8ce1bd5f83943ec28d6b483d3913e8e3023c7c765e0e8cbdde2cc2585d2e826#state",
+    "days": "sha256:984c17207bdd1a9d3aef12c4c1466f11805d27053a7e08a49be382e3325482c4#days"
+   },
+   "to": {
+    "days": "sha256:8aa5af0fa115d0c9b207f69ba7fe312485f31a8376655181424278460471afd1"
+   },
+   "how": {
+    "module": "warm",
+    "type": "days.above/1",
+    "parameters": {
+     "limit": 15
+    },
+    "signature": "sha256:00aa8582f09a4ef73f275b44117466d41516ea45836bdb4425c34a9736fe3740",
+    "relations": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "start": "2026-12-24T10:05:02.000Z"
+   },
+   "who": "Ana",
+   "when": "2026-12-24T10:05:02.000Z"
+  },
+  {
+   "from": {
+    "#pipeline": "sha256:d8ce1bd5f83943ec28d6b483d3913e8e3023c7c765e0e8cbdde2cc2585d2e826#state",
+    "read": [
+     "sha256:984c17207bdd1a9d3aef12c4c1466f11805d27053a7e08a49be382e3325482c4#days"
+    ],
+    "warm": [
+     "sha256:83006105f1b25a249a16aa26c435a973e110994339114eeb37906d6482a43d2e#days"
+    ]
+   },
+   "how": {
+    "ran": [
+     "warm"
+    ]
+   },
+   "who": "Ana",
+   "when": "2026-12-24T10:05:03.000Z"
+  }
+ ],
+ "data": {
+  "sha256:3b4c5846856619f73136d3e1dd123490dc11f0c4892a9c82c5886ec630ba8942": {
+   "modules": [
     {
-      "signature": "sha256:7bdf238c295c3fe63f2ce696c526eef8c230a6cd59e77ef98e711acd2ef6411d",
-      "type": "days.read/1",
-      "parameters": { "values": [12, 19, 24] },
-      "inputs": {},
-      "outputs": {
-        "days": {
-          "type": "days",
-          "id": "sha256:bce15f66ae7040b070f5698895cac3230add94e66a7b51714c1920f0241badc1",
-          "elements": { "days": 3 }
-        }
-      },
-      "relations": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+     "name": "read",
+     "type": "days.read/1",
+     "parameters": {
+      "values": [
+       12,
+       19,
+       24
+      ]
+     }
     },
     {
-      "signature": "sha256:b58849e131c2bd25599dec3ff149bcfd9d7f43489cc584fb66619a22d82b644e",
-      "type": "days.above/1",
-      "parameters": { "limit": 20 },
-      "inputs": {
-        "days": {
-          "step": "sha256:7bdf238c295c3fe63f2ce696c526eef8c230a6cd59e77ef98e711acd2ef6411d",
-          "output": "days"
-        }
-      },
-      "outputs": {
-        "days": {
-          "type": "days",
-          "id": "sha256:40ca82ca49b0ae3e3191e0b94f59252370066655b1e8729c017a198b74fc3838",
-          "elements": { "days": 1 }
-        }
-      },
-      "relations": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    {
-      "signature": "sha256:00aa8582f09a4ef73f275b44117466d41516ea45836bdb4425c34a9736fe3740",
-      "type": "days.above/1",
-      "parameters": { "limit": 15 },
-      "inputs": {
-        "days": {
-          "step": "sha256:7bdf238c295c3fe63f2ce696c526eef8c230a6cd59e77ef98e711acd2ef6411d",
-          "output": "days"
-        }
-      },
-      "outputs": {
-        "days": {
-          "type": "days",
-          "id": "sha256:5895fb08c0550b20523204c99072ebf2f876c3ad7bd13eb921002ba22c766c90",
-          "elements": { "days": 2 }
-        }
-      },
-      "relations": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+     "name": "warm",
+     "type": "days.above/1",
+     "parameters": {
+      "limit": 20
+     }
     }
+   ],
+   "connections": [
+    {
+     "from": {
+      "module": "read",
+      "port": "days"
+     },
+     "to": {
+      "module": "warm",
+      "port": "days"
+     }
+    }
+   ]
+  },
+  "sha256:4de657497e217ce0c7760d313a00fae5725852ca068031f1e3aefca3370a1038": {
+   "type": "days",
+   "id": "sha256:bce15f66ae7040b070f5698895cac3230add94e66a7b51714c1920f0241badc1",
+   "elements": {
+    "days": 3
+   }
+  },
+  "sha256:3cfb8b6e67ef051f37f5252d0fb4bb92ce8c52572a1ae8c3e20299ff8d126216": {
+   "type": "days",
+   "id": "sha256:40ca82ca49b0ae3e3191e0b94f59252370066655b1e8729c017a198b74fc3838",
+   "elements": {
+    "days": 1
+   }
+  },
+  "sha256:a3b01955e43dd46bc727e2b4b75db91fc96027b139c482d1cd2f5eb2730b2857": {
+   "modules": [
+    {
+     "name": "read",
+     "type": "days.read/1",
+     "parameters": {
+      "values": [
+       12,
+       19,
+       24
+      ]
+     }
+    },
+    {
+     "name": "warm",
+     "type": "days.above/1",
+     "parameters": {
+      "limit": 15
+     }
+    }
+   ],
+   "connections": [
+    {
+     "from": {
+      "module": "read",
+      "port": "days"
+     },
+     "to": {
+      "module": "warm",
+      "port": "days"
+     }
+    }
+   ]
+  },
+  "sha256:8aa5af0fa115d0c9b207f69ba7fe312485f31a8376655181424278460471afd1": {
+   "type": "days",
+   "id": "sha256:5895fb08c0550b20523204c99072ebf2f876c3ad7bd13eb921002ba22c766c90",
+   "elements": {
+    "days": 2
+   }
+  }
+ },
+ "labels": {
+  "sha256:e79e90e538f66ece31e072c48f262d4e72840f85b81e89ecf2dec0ac057ed67d": "Start",
+  "sha256:984c17207bdd1a9d3aef12c4c1466f11805d27053a7e08a49be382e3325482c4": "read",
+  "sha256:637aa704bf1052dfac3cd46da008924b7ed752f97a6a4e7f0b9aa9ccf454db8d": "warm",
+  "sha256:95a239db082fa1c9d11096652a992dabc08a8f6c6010feb536fd8834d19e999c": "Run",
+  "sha256:d8ce1bd5f83943ec28d6b483d3913e8e3023c7c765e0e8cbdde2cc2585d2e826": "Warm: limit 15",
+  "sha256:83006105f1b25a249a16aa26c435a973e110994339114eeb37906d6482a43d2e": "warm",
+  "sha256:1c4fb0eab92011b33cc95b9c27d7ce68d883f46c9ba42ac406bc183b371149f0": "Run"
+ },
+ "annotations": {
+  "sha256:d8ce1bd5f83943ec28d6b483d3913e8e3023c7c765e0e8cbdde2cc2585d2e826": {
+   "note": "More days count as warm"
+  }
+ },
+ "current": "sha256:d8ce1bd5f83943ec28d6b483d3913e8e3023c7c765e0e8cbdde2cc2585d2e826",
+ "app": {
+  "name": "vistrails-js",
+  "version": 2,
+  "types": [
+   "days.above/1",
+   "days.read/1"
   ]
+ }
 }
 ```
 
 ## Compatibility
 
-Two kinds of versions matter, and they change for different reasons.
+Three kinds of versions matter, and they change for different reasons.
 
-**The format** has the number in `version`. It only increases if older programs could misunderstand a file. New names can
-appear without that. `openDocument` refuses files with a larger number than it knows.
+**The two layers** have the numbers in `format` and in `app`. They only increase if older programs could misunderstand a
+file. New names can appear without that. `openDocument` refuses files with a larger number than it knows.
 
 **Each module type** has a version of its own, which is the number after the `/`. It increases when the same inputs could
 give another result or other relations. A file never adapts to a new version: `days.above/1` and `days.above/2` are
@@ -220,7 +408,7 @@ const above2 = {
 const types = [read, above, above2];
 const { history, steps } = openDocument(text);
 const engine = new Engine(types, { steps });
-const session = new Session(types, { history });
+const session = new Session(types, history);
 ```
 
 Now everything works as before, with version 1. To go on with version 2, change the type in the pipeline. This is an edit

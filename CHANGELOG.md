@@ -4,6 +4,19 @@ The packages have no releases yet, so everything is in one list, with the newest
 
 ## Not released
 
+### Changed
+
+- **One history for versions and runs**, in a package of its own, `@vistrails/history`. Everything that happens is a step,
+  from something to something. An app without a pipeline can use this package alone. `docs/MODEL-PROPOSAL.md` explains it.
+  - `new Session(types, history)` takes a `History`. `session.history` and `session.versions` replace
+    `session.acceptedDocument` and `session.document`. A session no longer holds other data of the app, so `session.update` is gone.
+  - Versions are objects, and no longer numbers: `session.select(version)`, `version.parent.label`. `state` replaces `pipeline`,
+    `when` replaces `created`, and `annotations` has the `picture` and `hidden`. The ID is a hash and replaces `uuid`.
+  - `History` changes, and its methods no longer return a new one. `History.start(state, { label, who })` starts one.
+  - `session.recordRun(engine.steps)` records what ran. `startApp` does this by itself. `saveDocument` no longer takes `steps`.
+- **Version 2 of the file format.** `openDocument` reads version 1. Older programs refuse the new files.
+- Apps that install the packages from a folder also need `@vistrails/history`.
+
 ### Fixed
 
 - A persistent `cache` no longer has results that depend on a random module. Another engine could take one that was made
@@ -15,6 +28,11 @@ The packages have no releases yet, so everything is in one list, with the newest
 - `openDocument` refuses files with repeated steps or invalid outputs.
 
 ### Added
+
+- **Who** made a version, with the option `who` of `startApp`, and **when** each module started and ended.
+- **Failures** are in the record, with their message.
+- **What came from what**, across versions and runs: `history.trace` and `history.usesOf`.
+- **Histories that were made apart** can be put together: `history.fork` and `history.merge`.
 
 - **Checking relations**: the record has a hash of them, so `verify` notices if a result now comes from other rows. There are
   two new verdicts, `other-relations` and `values-only`, which is for older files. `trace` and `follow` refuse relations that

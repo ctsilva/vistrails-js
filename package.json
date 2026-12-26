@@ -12,9 +12,9 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run build:libs && vite build",
-    "build:libs": "tsc -p packages/dataflow && tsc -p packages/runner && tsc -p packages/provenance-view && tsc -p packages/app && tsc -p packages/editor",
+    "build:libs": "tsc -p packages/history && tsc -p packages/dataflow && tsc -p packages/runner && tsc -p packages/provenance-view && tsc -p packages/app && tsc -p packages/editor",
     "example": "node --conditions=vistrails-source examples/birds/count.mjs",
-    "typecheck": "tsc --noEmit && tsc -p packages/dataflow --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p packages/history --noEmit",
     "test": "node --conditions=vistrails-source --test --test-timeout=20000 test/*.test.mjs",
     "test:browser": "node test/browser/run.mjs",
     "lint": "prettier --check . && oxlint",

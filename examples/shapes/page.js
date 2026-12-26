@@ -2,8 +2,8 @@
  * The shapes example of the VisTrails SDK: a drawing app that remembers everything. Its state is a list
  * of shapes.
  */
-import { History } from './history.mjs';
-import { versionTree } from './version-tree.mjs';
+import { History } from '@vistrails/history';
+import { versionTree } from './version-tree.js';
 
 const saved = localStorage.getItem('shapes');
 const history = saved ? History.open(saved, { who: 'Ana' }) : History.start([], { who: 'Ana' });

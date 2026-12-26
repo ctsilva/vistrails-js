@@ -12,6 +12,7 @@ import {
   loadInputs,
   openDocument,
   Pipeline,
+  recordRun,
   RunError,
   saveDocument,
   statusOf,
@@ -181,10 +182,12 @@ test('a pipeline carries its definitions', async () => {
 
   const engine = new Engine(TYPES);
   await engine.run(nested);
-  const text = saveDocument({ history: History.start(nested.toJSON(), 'Start').toJSON(), steps: engine.steps });
+  const history = History.start(nested.toJSON());
+  recordRun(history, history.current, nested, engine.steps);
+  const text = saveDocument({ history });
   const document = openDocument(text);
   assert.equal(document.steps.length, 3);
-  assert.deepEqual(JSON.parse(text).types, ['math.add/1', 'math.chart/1', 'math.look/1', 'math.source/1']);
+  assert.deepEqual(JSON.parse(text).app.types, ['math.add/1', 'math.chart/1', 'math.look/1', 'math.source/1']);
 });
 
 test('a group becomes a module, and a group again', () => {

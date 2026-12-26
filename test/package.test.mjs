@@ -29,7 +29,7 @@ test('an app can use packages and single types together', async () => {
   assert.equal(engine.steps.size, 3);
 
   // A session opens saved versions with the same packages.
-  const session = new Session(available, { history: History.start(pipeline.toJSON(), 'Start').toJSON() });
+  const session = new Session(available, History.start(pipeline.toJSON()));
   assert.equal(session.pipeline.typeOf('a'), count);
   assert.deepEqual(session.pipeline.available, available);
 });

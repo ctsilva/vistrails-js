@@ -112,12 +112,12 @@ test('saved results are there again when the type comes back', async () => {
   assert.equal(poor.steps.size, steps.length);
   await assert.rejects(poor.value(opened.output('add.out')), /Unknown module type scale\/1/);
 
-  const history = History.start(complete.toJSON(), 'Start').toJSON();
-  const session = new Session(opened.available, { history });
+  const history = History.start(complete.toJSON());
+  const session = new Session(opened.available, history);
   session.edit(session.pipeline.configure('other', { by: 7 }));
   session.propose('Other');
   session.accept();
-  const again = new Session(all, session.acceptedDocument);
+  const again = new Session(all, session.history);
   assert.deepEqual(again.pipeline.missingTypes, []);
   const rich = new Engine(all, { steps: [...poor.steps.values()] });
   assert.deepEqual(await rich.value(again.pipeline.output('add.out')), [5, 8]);

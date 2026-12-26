@@ -13,18 +13,19 @@ export function findVersions(
   versions: readonly Version[],
   query: string,
   textOf: (version: Version) => string,
-): Set<number> {
+): Set<string> {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = new Set<number>();
+  const found = new Set<string>();
   if (!words.length) return found;
   for (const version of versions) {
-    const text = [version.label, version.note, dateText(version), textOf(version)].join(' ').toLowerCase();
+    const text = [version.label, version.note, version.who, dateText(version), textOf(version)].join(' ').toLowerCase();
     if (words.every((word) => text.includes(word))) found.add(version.id);
   }
   return found;
 }
 
 /** Date and time in the style of the user's language. */
-export function dateText({ created }: Version): string {
-  return new Date(created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export function dateText({ when }: Version): string {
+  if (!when) return '';
+  return when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }

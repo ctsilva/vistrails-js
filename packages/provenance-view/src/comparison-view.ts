@@ -37,7 +37,7 @@ export class ComparisonView {
   /** @param other - Undefined until the user has chosen one. */
   draw(other: Side | undefined, current: Side, steps: Steps | undefined, canSwap: boolean): void {
     this.swap.disabled = !other || !canSwap;
-    const hasPictures = !!(other?.version.picture || current.version.picture);
+    const hasPictures = !!(other?.version.annotations.picture || current.version.annotations.picture);
     this.sides.replaceChildren(createSide(other, hasPictures), createSide(current, hasPictures));
     const differences = other ? listDifferences(other.pipeline, current.pipeline, steps) : [];
     this.list.replaceChildren(...differences.map(createItem));
@@ -55,7 +55,8 @@ function summaryOf(differences: readonly Difference[], computesSame: boolean): s
 }
 
 function createSide(side: Side | undefined, hasPictures: boolean): HTMLElement {
-  const { label = '?', picture } = side?.version ?? {};
+  const { label = '?', annotations } = side?.version ?? {};
+  const picture = annotations?.picture;
   const image = picture
     ? create('img', { src: picture, alt: `Picture of ${label}` })
     : create('span', { className: 'pv-no-picture' });

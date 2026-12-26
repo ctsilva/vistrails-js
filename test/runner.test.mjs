@@ -97,7 +97,7 @@ async function work(type) {
     adjusted: () => news.push('adjusted'),
   });
   await client.open({ name: 'A' });
-  const session = new Session(types, { history: History.start(pipelineOf(1, type).toJSON(), 'Start').toJSON() });
+  const session = new Session(types, History.start(pipelineOf(1, type).toJSON()));
   runner.open(session);
   return { ...connection, runner, session, news, pipelineOf: (value) => pipelineOf(value, type) };
 }
@@ -235,7 +235,10 @@ test('quick changes run at once and become a preview', async () => {
   assert.deepEqual(ran, [2, 4]);
   const decided = runner.edit(pipelineOf(5), { isDecided: true });
   await release(decided);
-  assert.deepEqual([session.isPreview, session.current.label, session.current.parent], [false, 'Value 5', 0]);
+  assert.deepEqual(
+    [session.isPreview, session.current.label, session.current.parent?.label],
+    [false, 'Value 5', 'Start'],
+  );
   const next = runner.edit(pipelineOf(6));
   await release(next);
   assert.equal(session.isPreview, true);
@@ -276,7 +279,7 @@ test('adjustments follow the pointer, and the last one becomes an edit', async (
   await release(() => news.length);
   // The first was computed in vain, and nobody has to hear of it.
   assert.deepEqual([ran, news], [[2, 4], ['adjusted']]);
-  assert.deepEqual([session.isAdjusting, session.isDraft, session.document.history.versions.length], [true, false, 1]);
+  assert.deepEqual([session.isAdjusting, session.isDraft, session.versions.length], [true, false, 1]);
   await runner.commit();
   assert.deepEqual([ran.length, session.isPreview, session.current.label], [2, true, 'Value 4']);
 

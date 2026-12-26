@@ -2,7 +2,7 @@
  * @module Changes
  * Compares pipelines, by the names of their modules.
  */
-import { contentId } from './content-id.ts';
+import { contentId } from '@vistrails/history';
 import type { Module, Port } from './description.ts';
 import { regroupedNames } from './groups.ts';
 import type { Pipeline } from './pipeline.ts';

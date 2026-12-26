@@ -2,7 +2,7 @@
  * @module RunError
  * Says which modules of a pipeline failed.
  */
-import type { ContentId } from './content-id.ts';
+import type { ContentId } from '@vistrails/history';
 
 export interface Failure {
   module: string;

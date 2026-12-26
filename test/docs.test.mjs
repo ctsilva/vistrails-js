@@ -30,7 +30,8 @@ test('what the guide says about saving works', async () => {
     .connect('read.days', 'warm.days');
   const engine = new Engine(types);
   await engine.run(pipeline);
-  const session = new Session(types, { history: History.start(pipeline.toJSON(), 'Start').toJSON() });
+  const session = new Session(types, History.start(pipeline.toJSON()));
+  session.recordRun(engine.steps);
 
   const section = read('docs/GUIDE.md').split('\n## Saving\n')[1].split('\n## ')[0];
   const [saving, opening] = [...section.matchAll(/```js\n(.*?)```/gs)].map(([, code]) => code);

@@ -28,7 +28,7 @@ const CASES = {
     const { app, drawn } = await window.start();
     await app.change('scale', { by: 3 });
     await window.wait(20);
-    app.session.annotate(1, 'A note');
+    app.session.annotate(app.session.current, 'A note');
     await app.change('text', { unit: 'km' });
     await window.wait(20);
     return [drawn, app.session.isPreview];
@@ -63,9 +63,9 @@ const CASES = {
     app.session.accept();
     await app.change('scale', { by: 4 });
     const { app: opened, drawn } = await window.start({ saved: app.save() });
-    opened.select(0);
+    opened.select(opened.session.versions[0]);
     await window.wait(40);
-    return [opened.session.document.history.versions.map(({ label }) => label), drawn];
+    return [opened.session.versions.map(({ label }) => label), drawn];
   },
   async 'runs in a worker'() {
     const { EngineClient } = window.packages;
@@ -107,7 +107,7 @@ const CASES = {
       app.perform('Fails', 'scale', { by: -1 }),
       app.perform('Same', 'scale', {}),
     ]);
-    const { versions } = app.session.document.history;
+    const { versions } = app.session;
     const { by } = app.pipeline.find('scale').parameters;
     return [made, versions.map(({ label }) => label), by, app.session.isDraft, app.session.isPreview];
   },

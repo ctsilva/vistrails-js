@@ -5,7 +5,7 @@
  * The engine can make a forgotten result again from its step, so forgetting costs time and nothing else. Quick
  * results go first, because slow ones cost the most. A result that cannot be made again stays.
  */
-import type { ContentId } from './content-id.ts';
+import type { ContentId } from '@vistrails/history';
 import type { Result } from './module-type.ts';
 
 export interface KeptResult {

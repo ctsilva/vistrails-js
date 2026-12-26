@@ -12,6 +12,7 @@ import { javascript } from '@codemirror/lang-javascript';
 import { basicSetup, EditorView } from 'codemirror';
 import * as app from '@vistrails/app';
 import * as dataflow from '@vistrails/dataflow';
+import * as history from '@vistrails/history';
 import * as editor from '@vistrails/editor';
 import * as provenanceView from '@vistrails/provenance-view';
 import * as runner from '@vistrails/runner';
@@ -21,6 +22,7 @@ const PACKAGES = {
   '@urban-toolkit/autk-map': () => import('@urban-toolkit/autk-map'),
   '@vistrails/app': () => app,
   '@vistrails/dataflow': () => dataflow,
+  '@vistrails/history': () => history,
   '@vistrails/editor': () => editor,
   '@vistrails/provenance-view': () => provenanceView,
   '@vistrails/runner': () => runner,

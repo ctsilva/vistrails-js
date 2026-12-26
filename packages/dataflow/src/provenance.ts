@@ -6,7 +6,7 @@
  * found by signature, so a pipeline leads to its steps, and pipelines share those that they have in
  * common.
  */
-import type { ContentId } from './content-id.ts';
+import type { ContentId } from '@vistrails/history';
 import type { Datum } from './data.ts';
 import { isView } from './module-type.ts';
 import type { Pipeline } from './pipeline.ts';
@@ -29,6 +29,10 @@ export interface Step {
   /** Identifies the relations that the module gave, even if there were none. Records from before this was added do not
    * have it, so nobody can tell if theirs changed. */
   relations?: ContentId;
+  /** ISO 8601 timestamps of when it ran. A result from a cache can be older than the project. Old records do not have
+   * them. */
+  start?: string;
+  end?: string;
 }
 
 /** Steps by signature. */

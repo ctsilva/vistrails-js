@@ -282,7 +282,7 @@
 
               app.session.undo();
               show(app.session.current.label);
-              show(app.session.document.history.versions.map(({ label, parent }) => ({ label, parent })));
+              show(app.session.versions.map(({ label, parent }) => ({ label, from: parent?.label })));
             </script>
           </figure>
           <p>An app of your own also needs the styles of the panel, in its CSS file:</p>
@@ -369,7 +369,7 @@ const smoothDays = defineModule({
             <script type="text/plain">
               const file = app.save();
               const reopened = await startApp({ pipeline, views: { chart: () => {} }, saved: file });
-              show(`${reopened.session.current.label}, ${reopened.session.document.history.versions.length} versions`);
+              show(`${reopened.session.current.label}, ${reopened.session.versions.length} versions`);
             </script>
           </figure>
         </section>

@@ -5,7 +5,7 @@
  * strokes of a brush. In a shuffled mesh, neighbors are far apart in the arrays.
  */
 import { createHash } from 'node:crypto';
-import { History } from './history.mjs';
+import { History } from '@vistrails/history';
 
 const SIDE = 1000;
 const COUNT = SIDE * SIDE;
@@ -93,7 +93,7 @@ console.log(`A list of changes for the strokes: ${megabytes(moved * 8)}`);
 
 const { positions } = history.state;
 const bytes = new Uint8Array(positions.buffer);
-const { sha256 } = await import('../../packages/dataflow/src/sha256.ts');
+const { sha256 } = await import('../../packages/history/src/sha256.ts');
 for (const [name, hash] of [
   ['JavaScript', sha256],
   ['native', native],

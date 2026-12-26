@@ -53,7 +53,8 @@ the answer. A colleague needs the saved file and the modules. The file has the t
 | Package | Does |
 | --- | --- |
 | `@vistrails/app` | The short way: `startApp` connects all the others, and `bind` connects a form |
-| `@vistrails/dataflow` | Pipelines, the engine, the record of what ran, tracing, versions and sessions. No dependencies. Works in browsers, workers and Node. |
+| `@vistrails/dataflow` | Pipelines, the engine, the record of what ran, tracing and sessions. Depends only on `@vistrails/history`. Works in browsers, workers and Node. |
+| `@vistrails/history` | Versions of anything, and what came from what. For apps without a pipeline, this is all they need. No dependencies |
 | `@vistrails/runner` | Runs pipelines in a Web Worker, and decides when: quick changes at once, slow ones when asked |
 | `@vistrails/provenance-view` | A panel with the version tree, gallery, search, notes, previews and the dataflow |
 | `@vistrails/editor` | Optional: lets people build the pipeline themselves, from a list of modules |
@@ -111,6 +112,7 @@ Also:
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
 - [examples/birds](examples/birds): a small app with the provenance panel
 - [examples/tables](examples/tables): the editor, with modules for tables
+- [examples/shapes](examples/shapes): a drawing app with versions, and no pipeline
 - [Changelog](CHANGELOG.md): what is new
 - [Roadmap](docs/ROADMAP.md): what is next, and known gaps
 
@@ -133,6 +135,7 @@ To add the packages to a project that you have, put it next to this repository t
 "dependencies": {
   "@vistrails/app": "file:../vistrails-js/packages/app",
   "@vistrails/dataflow": "file:../vistrails-js/packages/dataflow",
+  "@vistrails/history": "file:../vistrails-js/packages/history",
   "@vistrails/runner": "file:../vistrails-js/packages/runner",
   "@vistrails/provenance-view": "file:../vistrails-js/packages/provenance-view"
 }
