@@ -29,7 +29,7 @@ export interface VersionText {
   action: string;
 }
 
-/** Everything is optional. By default, the panel changes the history or work itself. */
+/** Everything is optional. By default, the panel changes the history or session itself. */
 export interface PanelActions {
   /** Without an `action`, the panel says what changed in the pipeline since the version before. */
   describe?(version: Version): Partial<VersionText>;
