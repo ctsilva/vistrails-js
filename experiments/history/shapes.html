@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Shapes</title>
+    <style>
+      body {
+        margin: 24px;
+        display: grid;
+        grid-template-columns: minmax(0, 640px) 240px;
+        gap: 12px 24px;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+        color: #1c2430;
+        background: #fff;
+      }
+      header,
+      output {
+        grid-column: 1 / -1;
+      }
+      svg {
+        background: #f1f6fa;
+        border-radius: 8px;
+        touch-action: none;
+        user-select: none;
+        cursor: grab;
+      }
+      button {
+        font: inherit;
+        padding: 4px 12px;
+        border: 1px solid #b9c3cf;
+        border-radius: 6px;
+        background: #fff;
+        color: inherit;
+        cursor: pointer;
+      }
+      .versions button {
+        display: block;
+        border: 0;
+        padding: 3px 10px;
+      }
+      .versions button[aria-current='true'] {
+        background: #1a62c5;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <button id="box">Add box</button> <button id="triangle">Add triangle</button> <button id="undo">Undo</button>
+      <button id="redo">Redo</button> <button id="picture">Make a picture</button>
+    </header>
+    <svg viewBox="0 0 480 300" xmlns="http://www.w3.org/2000/svg" aria-label="Drawing"></svg>
+    <aside aria-label="Versions"></aside>
+    <output>Drag a shape to move it. Double-click to delete it.</output>
+    <script type="module" src="./shapes.mjs"></script>
+  </body>
+</html>

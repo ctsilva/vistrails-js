@@ -1,0 +1,138 @@
+/** node --test history.test.mjs */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { History } from './history.mjs';
+
+const labels = (steps) => steps.map(({ label }) => label);
+
+test('going back and continuing makes a branch, and loses nothing', () => {
+  const history = History.start([], { who: 'Ana' });
+  history.change('Add box', ['box']);
+  const two = history.change('Add triangle', ['box', 'triangle']);
+  history.undo();
+  assert.deepEqual(history.state, ['box']);
+  history.redo();
+  assert.equal(history.current, two);
+  history.undo();
+  history.change('Add star', ['box', 'star']);
+  assert.deepEqual(labels(history.versions), ['Start', 'Add box', 'Add triangle', 'Add star']);
+  // Redo goes to where the user was last
+  history.undo();
+  history.redo();
+  assert.deepEqual(history.state, ['box', 'star']);
+  history.go(two);
+  assert.deepEqual(labels(history.trace(two)), ['Start', 'Add box', 'Add triangle']);
+  assert.equal(two.who, 'Ana');
+});
+
+test('the same state is no change, but going there again is a version', () => {
+  const history = History.start({ x: 1 });
+  const first = history.current;
+  assert.equal(history.change('Nothing', { x: 1 }), first);
+  history.change('Right', { x: 2 });
+  assert.notEqual(history.change('Left', { x: 1 }), first);
+  assert.equal(history.versions.length, 3);
+});
+
+test('a result that is no version leads back to one', () => {
+  const history = History.start([1, 2]);
+  const version = history.change('More', [1, 2, 3]);
+  const sum = history.record({ from: { numbers: version }, to: { sum: 6, count: 3 }, how: 'sum', label: 'Sum' });
+  const mean = history.record({ from: { sum: sum.to.sum, count: sum.to.count }, to: { mean: 2 }, label: 'Mean' });
+  assert.equal(history.versions.length, 2);
+  assert.deepEqual(labels(history.trace(mean)), ['Start', 'More', 'Sum', 'Mean']);
+  assert.throws(() => history.record({ from: { sum } }), /Which result/);
+  assert.throws(() => history.go(sum), /not a version/);
+});
+
+test('a saved history opens as it was, and shows if someone changed it', () => {
+  const history = History.start([]);
+  const version = history.change('Add box', ['box']);
+  history.annotate(version, { label: 'A box', note: 'The first one' });
+  const text = history.save();
+  const opened = History.open(text, { who: 'Ben' });
+  assert.equal(opened.save(), text);
+  assert.deepEqual(
+    [opened.state, opened.current.label, opened.current.note, opened.canUndo],
+    [['box'], 'A box', 'The first one', true],
+  );
+  assert.throws(() => History.open(text.replace('"box"', '"bat"')), /data was changed/);
+  assert.throws(() => History.open(text.replace(/"when": "20/, '"when": "19')), /no such step/);
+});
+
+test('the state is safe from changes that nobody recorded', () => {
+  const shapes = [{ x: 1 }];
+  const history = History.start(shapes);
+  shapes[0].x = 5;
+  assert.equal(history.state[0].x, 1);
+  assert.throws(() => (history.state[0].x = 5), TypeError);
+});
+
+test('versions share arrays, and blocks of them', () => {
+  const positions = new Float32Array(9000).map((_, i) => i);
+  const history = History.start({ positions, colors: new Uint8Array(3000) }, { blockSize: 1024 });
+  const start = history.arrayBytes;
+  positions[0] = 99;
+  assert.equal(history.state.positions[0], 0);
+  assert.equal(history.change('Nothing', { ...history.state }), history.current);
+  history.change('Paint', { ...history.state, colors: new Uint8Array(3000).fill(7) });
+  assert.equal(history.arrayBytes, start + 3000);
+  const moved = history.state.positions.slice();
+  moved[5000] = -1;
+  history.change('Move one', { ...history.state, positions: moved });
+  assert.equal(history.arrayBytes, start + 3000 + 1024);
+
+  const text = history.save();
+  const opened = History.open(text);
+  assert.deepEqual([opened.state.positions, opened.arrayBytes], [moved, history.arrayBytes]);
+  opened.undo();
+  assert.deepEqual([opened.state.positions[5000], opened.state.colors[0]], [5000, 7]);
+  assert.equal(opened.save().length, text.length);
+  // The names do not depend on the blocks
+  const whole = History.start({ positions: history.state.positions }, { blockSize: Infinity });
+  const cut = History.start({ positions: moved }, { blockSize: 8 });
+  assert.equal(whole.current.record.to.state, cut.current.record.to.state);
+
+  history.state.positions[1] = 5;
+  assert.throws(() => history.save(), /Change a copy/);
+});
+
+test('a change can say how it was made, and by whom', () => {
+  const history = History.start([1], { who: 'Ana' });
+  const plain = history.change('Add 2', [1, 2]);
+  const version = history.change('Double', [2, 4], { how: { multiply: 2 }, who: 'Assistant' });
+  assert.deepEqual([plain.how, plain.who], [undefined, 'Ana']);
+  assert.deepEqual(
+    [version.how, version.who, version.parent, version.parent.state],
+    [{ multiply: 2 }, 'Assistant', plain, [1, 2]],
+  );
+  assert.equal(history.change('More', [5]).who, 'Ana');
+  assert.throws(() => history.go(History.start([1]).current), /not in this history/);
+});
+
+test('results can be found again, and what they led to', () => {
+  const history = History.start([1, 2]);
+  const stats = history.record({
+    from: { numbers: history.current },
+    to: { sum: 3, count: 2 },
+    how: { module: 'Stats' },
+  });
+  const report = history.record({ from: { sum: stats.to.sum }, to: { text: 'It is 3' } });
+  const page = history.record({ from: { report }, to: { html: '<p>It is 3' } });
+  assert.deepEqual(history.usesOf(stats), [report, page]);
+  assert.deepEqual(history.usesOf(stats.to.count), []);
+  assert.deepEqual(history.usesOf(history.current), [stats, report, page]);
+
+  const opened = History.open(history.save());
+  const [found] = opened.steps.filter(({ how }) => how?.module === 'Stats');
+  assert.equal(found.to.sum.value, 3);
+  assert.equal(opened.usesOf(found).length, 2);
+});
+
+test('a result can be an array, or a list of them', () => {
+  const history = History.start(0);
+  const [one, two] = [Float32Array.of(1, 2), Uint8Array.of(3)];
+  history.record({ to: { one, list: [one, two] } });
+  const { to } = History.open(history.save()).steps[1];
+  assert.deepEqual([to.one.value, to.list.value], [one, [one, two]]);
+});

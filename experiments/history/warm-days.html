@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Warm days</title>
+    <style>
+      body {
+        margin: 24px;
+        display: grid;
+        grid-template-columns: minmax(0, 640px) 240px;
+        gap: 12px 24px;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+        color: #1c2430;
+        background: #fff;
+      }
+      label {
+        margin-right: 16px;
+      }
+      .versions button {
+        display: block;
+        border: 0;
+        border-radius: 6px;
+        padding: 3px 10px;
+        font: inherit;
+        color: inherit;
+        background: #fff;
+        cursor: pointer;
+      }
+      .versions button[aria-current='true'] {
+        background: #1a62c5;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img alt="Temperatures of a year, and the number of warm days per month" />
+      <form>
+        <label>Smoothing <input name="smooth.reach" type="range" min="0" max="30" /></label>
+        <label>Warm from <input name="warm.limit" type="range" min="10" max="26" /></label>
+        <label>Color <input name="chart.color" type="color" /></label>
+      </form>
+      <output></output>
+    </main>
+    <aside aria-label="Versions"></aside>
+    <script type="module" src="./warm-days-app.mjs"></script>
+  </body>
+</html>
