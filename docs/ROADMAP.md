@@ -5,14 +5,6 @@ nobody else has used them yet.
 
 What is done is in the [changelog](../CHANGELOG.md).
 
-## Later, in no fixed order
-
-- **Exploring parameters** in a grid of results, and comparing the data of two versions. The panel already compares their
-  settings.
-- **Merging in the panel.** `history.merge` works, but there is no button for it, and it does not say if two people wrote
-  different notes on one version.
-- **Packages on npm**, once the API is stable.
-
 ## Upgrades
 
 VisTrails packages had code that changed old modules into new ones. It was hard to write, and often wrong. Here, an
@@ -51,6 +43,12 @@ missing:
 
 ## Later
 
-- Read and write `.vt` files. The version tree can carry over, but the modules only run with packages that match.
+- **Exploring parameters** in a grid of results, and comparing the data of two versions. The panel already compares their
+  settings.
+- **Merging in the panel.** `history.merge` works, but there is no button for it, and it does not say if two people wrote
+  different notes on one version.
+- **Packages on npm**, once the API is stable.
+- **Reading `.vt` files of the original VisTrails.** The version tree can carry over, but the modules only run with packages that
+  match.
 - Show in the panel who else works on something, and what they suggest
 - Playback of a history

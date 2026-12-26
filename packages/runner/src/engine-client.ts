@@ -9,6 +9,8 @@ import {
   RunError,
   type ContentId,
   type DataRef,
+  type PackedDocument,
+  type PackOptions,
   type Pipeline,
   type ModuleRun,
   type Verdict,
@@ -124,6 +126,11 @@ export class EngineClient<App extends AppRequests> {
   async verify({ expanded: pipeline }: Pipeline): Promise<Map<string, Verdict>> {
     const verdicts = await this.send('verify', { pipeline: pipeline.runnable.toJSON() });
     return new Map([...verdicts, ...[...pipeline.unavailable].map((name) => [name, 'unverified'] as const)]);
+  }
+
+  /** Put the data next to a saved document, as `packDocument` does. */
+  pack(text: string, options?: PackOptions): Promise<PackedDocument> {
+    return this.send('pack', { text, options });
   }
 
   /** Stop everything. The next request starts a new worker, which has to be opened first. The record stays. */

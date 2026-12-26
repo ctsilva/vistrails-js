@@ -9,12 +9,17 @@ import {
   Engine,
   History,
   openDocument,
+  openFile,
+  packDocument,
   RunError,
   saveDocument,
   Session,
   type Pipeline,
   type Version,
+  type PackedDocument,
+  type PackOptions,
   type Results,
+  type SavedDocument,
 } from '@vistrails/dataflow';
 import { describeChange, ProvenancePanel } from '@vistrails/provenance-view';
 import { Cancelled, Runner, type Executor } from '@vistrails/runner';
@@ -22,7 +27,7 @@ import { bindForm } from './form.ts';
 import { ViewDrawer, type DrawElement, type DrawView } from './view-drawer.ts';
 
 /** An `Engine` in the page, or an `EngineClient` for one in a worker. */
-export type AppEngine = Executor & Results;
+export type AppEngine = Executor & Results & { pack?(text: string, options?: PackOptions): Promise<PackedDocument> };
 
 export interface AppOptions {
   /** Where to start. Its packages and types are all that the app can use. */
@@ -36,8 +41,8 @@ export interface AppOptions {
   isEditable?: boolean;
   /** A few words about a pipeline, for the versions, such as its main setting. */
   describe?(pipeline: Pipeline): string;
-  /** What `save` returned, to continue from there. */
-  saved?: string;
+  /** What `save` or `pack` returned, or a file that someone chose, to continue from there. */
+  saved?: string | Blob;
   /** Who works now. New versions say so. */
   who?: string;
   /** By default, a new `Engine`. An `EngineClient` has to be open, with the saved steps if there are any. */
@@ -49,7 +54,8 @@ export interface AppOptions {
 /** Start an app, and draw its views.
  * @throws If the pipeline cannot run or the saved text is not a file of this library. */
 export async function startApp(options: AppOptions): Promise<App> {
-  const app = new App(options);
+  const { saved, who } = options;
+  const app = new App(options, typeof saved === 'object' ? await openFile(saved, { who }) : undefined);
   await app.refresh();
   return app;
 }
@@ -74,15 +80,13 @@ export class App {
   private label: string | undefined;
 
   /** Use `startApp`, which also runs the pipeline. */
-  constructor(options: AppOptions) {
-    const { pipeline, views = {}, viewTypes = {}, describe = () => '', saved, who, isEditable = false } = options;
+  constructor(options: AppOptions, opened?: Awaited<ReturnType<typeof openFile>>) {
+    const { pipeline, views = {}, viewTypes = {}, describe = () => '', isEditable = false } = options;
     const { available } = pipeline;
-    const { history, steps } = saved
-      ? openDocument(saved, { who })
-      : { history: History.start(pipeline.toJSON(), { who }), steps: [] };
+    const { history, steps, data } = opened ?? startFrom(options);
     this.fail = options.failed ?? console.error;
     this.isEditable = isEditable;
-    this.engine = options.engine ?? new Engine(available, { steps });
+    this.engine = options.engine ?? new Engine(available, { steps, data });
     this.session = new Session(available, history);
     this.drawer = new ViewDrawer(this.engine, views, viewTypes);
     this.runner = new Runner(this.engine, {
@@ -192,6 +196,16 @@ export class App {
     return saveDocument({ history: this.session.history });
   }
 
+  /** A `.vt` file: what `save` returns, together with the data that cannot be computed again, or with all of it. So it also
+   * works for people who do not have the data.
+   * @returns The `file`, and what is `missing` in it. */
+  pack(options?: PackOptions): Promise<PackedDocument> {
+    const { engine } = this;
+    if (engine instanceof Engine) return packDocument(engine, this.save(), options);
+    if (!engine.pack) throw Error('This engine cannot pack its data');
+    return engine.pack(this.save(), options);
+  }
+
   /** Run what the current pipeline needs, and draw the views. */
   async refresh(): Promise<void> {
     const { session, pipeline } = this;
@@ -244,4 +258,9 @@ export class App {
     for (const { signature, message } of error.failures) this.failures.set(signature, message);
     this.notify();
   }
+}
+
+function startFrom({ pipeline, saved, who }: AppOptions): SavedDocument & { data?: undefined } {
+  if (typeof saved === 'object') throw Error('Use `startApp` to open a file');
+  return saved ? openDocument(saved, { who }) : { history: History.start(pipeline.toJSON(), { who }), steps: [] };
 }

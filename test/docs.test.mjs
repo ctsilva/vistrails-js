@@ -120,7 +120,7 @@ test('the code of the cookbook runs as it is printed, and prints what it says', 
   const counts = await Promise.all(entries.map((code) => runPrinted(`${setup}\n${code}`)));
   assert.equal(
     counts.reduce((sum, count) => sum + count),
-    18,
+    21,
   );
 });
 

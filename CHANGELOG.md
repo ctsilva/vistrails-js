@@ -39,6 +39,8 @@ The packages have no releases yet, so everything is in one list, with the newest
 
 ### Added
 
+- **Files with their data**: `app.pack()` makes a `.vt` file, which works for people who do not have the data. `openFile` reads it,
+  and `pruneFile` removes data from it.
 - **A log in the panel**: what ran for each version, how long it took, and what failed. `listRuns` gives it to other programs.
 - **Changes that failed are recorded**, with what was tried and why it failed. Before, they left no trace.
 - **Running a module for each item of a list**: `defineEach` and `itemsOf`.

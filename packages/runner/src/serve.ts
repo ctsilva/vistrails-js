@@ -2,7 +2,15 @@
  * @module Serve
  * The worker's side: answers the requests of a page with an engine.
  */
-import { Pipeline, RunError, verify, type Engine, type RunOptions, type ModuleRun } from '@vistrails/dataflow';
+import {
+  packDocument,
+  Pipeline,
+  RunError,
+  verify,
+  type Engine,
+  type RunOptions,
+  type ModuleRun,
+} from '@vistrails/dataflow';
 import type {
   AppRequests,
   EngineRequests,
@@ -50,6 +58,7 @@ const ENGINE_HANDLERS: {
   run: (request, engine, news) => engine.run(pipelineOf(engine, request), news),
   value: ({ ref }, engine) => engine.value(ref),
   verify: async (request, engine) => [...(await verify(engine, pipelineOf(engine, request)))],
+  pack: ({ text, options }, engine) => packDocument(engine, text, options),
 };
 
 /** Answer requests from now on. Call this once, when the worker starts. */

@@ -23,6 +23,10 @@ export interface DataType<T> {
   /** About how much memory a value takes. Without this, only the typed arrays in its parts count. Define it if a
    * value holds more than its parts say. */
   bytes?(value: T): number;
+  /** Turn a value into JSON data, which can have typed arrays in it, to put it in a file. Only a value with something
+   * else, such as a `Map`, needs this, and `unpack`. */
+  pack?(value: T): unknown;
+  unpack?(plain: any): any;
 }
 
 /** What a record keeps about a value. The value itself is stored elsewhere, if at all. */

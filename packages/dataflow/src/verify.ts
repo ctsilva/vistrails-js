@@ -13,7 +13,8 @@ import type { ModuleRun } from './provenance.ts';
  * - `other-relations`: the outputs are fine, but they now come from other elements, so a trace would be wrong.
  * - `close`: the result differs, but within what the module allows for rounding. Later modules use
  *   the recorded result, so that they can be compared exactly.
- * - `recorded`: the module is not deterministic, so its result is only taken over.
+ * - `recorded`: the module is not deterministic, or could not run here and its data is in the file. So its result is only
+ *   taken over.
  * - `different`: computing it again gave another result.
  * - `unverified`: it could not be checked, because it did not run, it failed, or a module before
  *   it could not be reproduced.
@@ -55,7 +56,14 @@ async function repeat(
       () => 'other-relations',
     );
   }
-  await fresh.run(pipeline, { targets: [name] });
+  try {
+    await fresh.run(pipeline, { targets: [name] });
+  } catch (error) {
+    // What it reads can be out of reach here. Then the file has it, and what comes after it can still be checked.
+    if (!engine.data?.has(step)) throw error;
+    fresh.adopt(step, await engine.load(step.signature));
+    return 'recorded';
+  }
   const { outputs, relations } = fresh.steps.get(step.signature)!;
   const isRelated = step.relations === undefined || step.relations === relations;
   if (hasSameOutputs(step.outputs, outputs)) {

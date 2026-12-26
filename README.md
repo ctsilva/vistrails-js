@@ -91,11 +91,13 @@ line is where the picture came from:
 
 ## If your app computes something
 
-Then describe the work as a **pipeline** of modules, such as "read, smooth, count". This adds three things:
+Then describe the work as a **pipeline** of modules, such as "read, smooth, count". This adds four things:
 
 - **It runs only what changed.** Going back to an earlier version runs nothing again.
 - **It records each run**: which module, with which parameters, on which data, how long it took, and why it failed.
 - **It traces single elements.** Click a bar, and see the rows of the table behind it.
+- **It can pack the data.** A `.vt` file has the workflow, its history and the data, so it also works for
+  someone who has the app but not the data.
 
 The runs are steps in the same history. The [Birds example](examples/birds) shows what this is good for: it finds out which
 observation disappeared from a chart.
@@ -136,7 +138,7 @@ The page of `npm run dev` has all tutorials and examples. In the tutorials, you 
 
 Also:
 
-- [File format](docs/FILE-FORMAT.md): what `app.save()` writes
+- [File format](docs/FILE-FORMAT.md): what `app.save()` and `app.pack()` write
 - [Guide](docs/GUIDE.md): the concepts, with an example that runs
 - [User's guide](docs/USERS-GUIDE.md): for people who use an app, without programming
 - [Cookbook](docs/COOKBOOK.md): why didn't my module run, and other questions

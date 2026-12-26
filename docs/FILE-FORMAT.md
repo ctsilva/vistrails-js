@@ -5,7 +5,8 @@ VisTrails. `saveDocument` writes it, `openDocument` reads it, and `app.save()` a
 them. This page describes version 2 for people who want to read or write such files with other programs.
 `openDocument` also reads [version 1](FILE-FORMAT-1.md).
 
-It is JSON text in UTF-8. We suggest names that end in `.vt.json`.
+It is JSON text in UTF-8. We suggest names that end in `.vt.json`. With its data, it is a [ZIP file](#with-the-data) that ends
+in `.vt`.
 
 ## Two layers
 
@@ -142,6 +143,24 @@ It is the hash of a list. For each input and output with a relation, it has an o
 `pairs` is the SHA-256, without `sha256:`, of all pairs of an input element and an output element. Each pair is there once,
 as two unsigned integers of 32 bits in little-endian order. They are sorted by the input element, and then by the output
 element.
+
+## With the data
+
+The data itself can be next to the history, in a ZIP file that ends in `.vt`:
+
+| Entry | Has |
+| --- | --- |
+| `history.json` | All of the above |
+| `data/<id>.json` | An output, as JSON data. `<id>` is the `id` in its description, without `sha256:`. |
+| `arrays/<hash>.<type>` | The bytes of a typed array, little-endian, such as `arrays/91c0….Float32Array`. In the JSON data, `{ "array": "Float32Array", "sha256": "91c0…" }` stands for it. |
+| `relations/<signature>.json` | Which elements became which, if a module said something about that. It is a list of objects with `input`, `from`, `output`, `to` and `map`. |
+
+Everything but `history.json` is optional, so anyone can remove entries, and the file is still valid. Numbers that JSON does not have are
+written as [above](#numbers). A program should compare what it reads with the hashes in the record. The ZIP file has
+no encryption, and is smaller than 4 GB.
+
+The original VisTrails also has ZIP files that end in `.vt`. Theirs have an entry `vistrail` and no `history.json`. Neither
+program can open the files of the other.
 
 ## Example
 

@@ -5,7 +5,15 @@
  * Every app needs to run pipelines, get values and check results. It defines `open`, and can add requests of its own,
  * as an interface with one function per request.
  */
-import type { DataRef, Failure, PipelineDescription, ModuleRun, Verdict } from '@vistrails/dataflow';
+import type {
+  DataRef,
+  Failure,
+  ModuleRun,
+  PackedDocument,
+  PackOptions,
+  PipelineDescription,
+  Verdict,
+} from '@vistrails/dataflow';
 
 /** What an app has to define. */
 export interface AppRequests {
@@ -21,6 +29,8 @@ export interface EngineRequests {
   value(request: { ref: DataRef }): unknown;
   /** Compute a pipeline again without the cache, and compare it with the record. */
   verify(request: { pipeline: PipelineDescription }): [module: string, verdict: Verdict][];
+  /** Put the data next to a saved document. */
+  pack(request: { text: string; options?: PackOptions }): PackedDocument;
 }
 
 type Call<App, Type extends keyof App> = Extract<App[Type], (request: any) => unknown>;

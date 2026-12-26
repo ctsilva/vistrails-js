@@ -615,7 +615,50 @@ Give an engine a `cache` to keep slow results between sessions, for example in a
 damaged entry is ignored and computed again. Results that depend on a random module are not kept there, because another
 engine would draw something else.
 
+### Sending the data too
+
+A history without its data can be read, but often not run. If the data came from outside, such as from a file or a server, pack
+it:
+
+```js
+const { file, missing } = await app.pack(); // a Blob. Save it as `study.vt`
+const app = await startApp({ pipeline, views, saved: file }); // also takes what `save` returned
+```
+
+A `.vt` file is a ZIP file with the same text as before, and the data next to it. This is what it can have:
+
+| `app.pack({ data })` | Has | After opening it |
+| --- | --- | --- |
+| `'inputs'`, the default | What modules without inputs gave, and random ones | The rest is computed when something needs it |
+| `'all'` | Every result of every version | Nothing has to run. The file can be large, and packing runs again what the engine has forgotten. |
+
+`missing` lists what could not be packed, with a `reason`. The file is fine without it. **Look at it before you delete the
+original data.** A module that has inputs and also reads from outside is only packed by default if it says
+`isDeterministic: false`.
+
+An engine uses packed data only if it has the hash in the record. Otherwise it makes the data again. If someone opens the file
+without having all modules, and saves it again, the data stays in it.
+
+To make a file smaller, or to leave out data that others should not get, prune it. This needs no modules:
+
+```js
+const small = await pruneFile(file, { keep: (step, bytes) => bytes < 1_000_000 });
+const bare = await pruneFile(file); // only the history
+```
+
+The versions and the record stay complete. Data that is a parameter, and summaries, are part of them, so they stay too. What
+came from outside may be gone for good, so keep the old file until you are sure.
+
+Without `startApp`, use `packDocument(engine, text)` with the text of `saveDocument`, and `openFile(file)`, which returns
+`{ history, steps, extra, data }`. The last one is for `new Engine(types, { steps, data })`. With an engine in a worker,
+`client.pack(text)` does the same, and the worker has to open the file in its own `open`, because the data is needed there.
+
+Values have to be JSON data, which can have typed arrays in it. If a data type has something else, such as a `Map`, give it `pack` and
+`unpack`, which turn a value into such data and back.
+
 ### What a file keeps
+
+This is about `save`. A packed file also has the data.
 
 | What you want back | What is in the file |
 | --- | --- |
@@ -625,14 +668,14 @@ engine would draw something else.
 | Who made a version, and when | In each version, if the app gives `who`. Runs have their start and end. |
 | Proof of what was computed | The record: the inputs of each step, and a hash and the number of elements of each output |
 | The results | Not there, except a `summary` if the data type has one. The engine makes them again when something needs them. |
-| The original data | Only if it is a parameter, such as the text of the tables in `examples/birds` |
+| The original data | Only if it is a parameter, such as the text of the tables in `examples/birds`, or if you [pack](#sending-the-data-too) it |
 | Which row led to which result | Only a hash. Running the modules again gives the relations, and the hash tells whether they are the same, see [Checking a record](#checking-a-record). |
 | The code | Not there. The file has the names and versions of the module types. |
 
 So before you send a file to someone:
 
 1. Tell them which packages it needs. `app.types` in the file has the list, with versions.
-2. Send the data as well, or say where it is, unless it is in the parameters.
+2. [Pack the data](#sending-the-data-too), unless it is in the parameters.
 3. If a module is random, take its seed as a parameter, or give the module `restore`.
 4. Open the file in a new session, for example in another browser, and look at the result.
 5. Run `verify` there. The table [below](#checking-a-record) says what each verdict means.
@@ -668,7 +711,7 @@ which makes the module deterministic.
 | `values-only` | The same output values again. The file is from before the record had relations, so they cannot be compared. | Nothing, unless you need the rows behind a result. Then check those yourself. |
 | `other-relations` | The output values are fine, but they now come from other elements | Find out what changed in the code. It needs a new version. |
 | `close` | Other values, but within what the module allows for rounding | Nothing |
-| `recorded` | Taken from the record, because the module is random | Trust it or not. A seed would make it possible to check. |
+| `recorded` | Taken over, because the module is random, or cannot run here and its data is in the file | Trust it or not. For a random module, a seed would make it possible to check. |
 | `different` | Other values | Find out what changed: the code without a new version, or data from outside. Everything after it is `unverified`. |
 | `unverified` | Could not be checked: it did not run, it failed, or a module before it was not reproduced | Look at the modules before it first, then whether it ran, and whether its type is there |
 

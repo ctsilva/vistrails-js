@@ -14,6 +14,7 @@ import type { ContentId } from '@vistrails/history';
 import { describe, sizeOf, type DataType } from './data.ts';
 import { isView, type ModuleType, type Result } from './module-type.ts';
 import { indexTypes, type Available } from './package.ts';
+import type { PackedData } from './packed-data.ts';
 import type { Module, Pipeline } from './pipeline.ts';
 import type { DataRef, ModuleRun } from './provenance.ts';
 import { identifyRelations } from './relation-id.ts';
@@ -26,6 +27,8 @@ export interface EngineOptions {
   cache?: ResultCache;
   /** A saved record. Its data is made again when something needs it. */
   steps?: Iterable<ModuleRun>;
+  /** The data in a file, from `openFile`. What is not there is made again. */
+  data?: PackedData;
   /** Memory for results. Without it, the engine keeps them all. A single larger result still fits, and arrays that
    * several results share count in each of them. */
   maxBytes?: number;
@@ -47,6 +50,7 @@ export class Engine {
   readonly types: readonly ModuleType[];
   /** Memory for results. */
   readonly maxBytes: number;
+  readonly data?: PackedData;
   private readonly typesById: ReadonlyMap<string, ModuleType>;
   private readonly cache?: ResultCache;
   private readonly record = new Map<ContentId, ModuleRun>();
@@ -58,11 +62,12 @@ export class Engine {
   /** Whether steps give the same whenever they run, by signature. */
   private readonly repeatable = new Map<ContentId, boolean>();
 
-  constructor(available: readonly Available[], { cache, steps = [], maxBytes = Infinity }: EngineOptions = {}) {
+  constructor(available: readonly Available[], { cache, steps = [], data, maxBytes = Infinity }: EngineOptions = {}) {
     this.typesById = indexTypes(available);
     this.types = [...this.typesById.values()];
     this.cache = cache;
     this.maxBytes = maxBytes;
+    this.data = data;
     this.results = new ResultStore(maxBytes);
     for (const step of steps) this.record.set(step.signature, step);
   }
@@ -148,6 +153,11 @@ export class Engine {
     const step = this.record.get(signature);
     if (!step) throw Error('This was not computed');
     const type = this.typeOf(step);
+    const packed = await this.findPacked(type, step);
+    if (packed) {
+      this.store(step, packed);
+      return packed;
+    }
     const inputs = await this.loadInputs(step.inputs);
     const result =
       restored(type, step, inputs) ??
@@ -156,6 +166,18 @@ export class Engine {
     await assertRecorded(type, step, result);
     this.store(step, result);
     return result;
+  }
+
+  /** A damaged result does not count. If it can be made again, nothing is lost. */
+  private async findPacked(type: ModuleType, step: ModuleRun): Promise<Result | undefined> {
+    if (!this.data?.has(step)) return undefined;
+    try {
+      const result = await this.data.load(step, type);
+      await assertRecorded(type, step, result);
+      return result;
+    } catch {
+      return undefined;
+    }
   }
 
   /** Put a result in the record, in place of any other with its signature. It is never forgotten, because running the

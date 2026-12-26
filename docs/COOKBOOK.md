@@ -7,7 +7,22 @@ for a chart. To try an answer, put this into a file `try.mjs` in the folder of t
 below it:
 
 ```js
-import { defineEach, defineModule, Engine, History, itemsOf, Pipeline, Session, statusOf, trace } from '@vistrails/dataflow';
+import {
+  defineEach,
+  defineModule,
+  Engine,
+  History,
+  itemsOf,
+  openFile,
+  packDocument,
+  Pipeline,
+  pruneFile,
+  recordRun,
+  saveDocument,
+  Session,
+  statusOf,
+  trace,
+} from '@vistrails/dataflow';
 import { Cancelled } from '@vistrails/runner';
 import {
   birdModules,
@@ -38,6 +53,7 @@ A test does the same with every answer. In an app made with `startApp`, use `app
 - [Why did my trace stop early?](#why-did-my-trace-stop-early)
 - [What came from this data?](#what-came-from-this-data)
 - [How do I run a module for each of several files?](#how-do-i-run-a-module-for-each-of-several-files)
+- [How do I send someone the data too?](#how-do-i-send-someone-the-data-too)
 - [Which method changes the pipeline?](#which-method-changes-the-pipeline)
 - [A group or a composite?](#a-group-or-a-composite)
 - [When does a module type need a new version?](#when-does-a-module-type-need-a-new-version)
@@ -184,6 +200,27 @@ console.log(year.elements); // [1]
 ```
 
 Rows are counted through all tables, so row 2 is the first one of the second year. See [Once for each item](GUIDE.md#once-for-each-item).
+
+## How do I send someone the data too?
+
+Pack it into a `.vt` file. With `startApp`, this is `const { file, missing } = await app.pack()`. Without it:
+
+```js
+const history = History.start(birdsPerHabitat.toJSON());
+recordRun(history, history.current, birdsPerHabitat, engine.steps);
+const { file, missing } = await packDocument(engine, saveDocument({ history }), { data: 'all' });
+console.log(missing.length); // 0
+
+const { data, steps } = await openFile(file);
+console.log(steps.filter((step) => data.has(step)).length); // 5
+const theirs = new Engine(birdModules, { steps, data }); // it has all results
+
+const smaller = await pruneFile(file, { keep: ({ type }) => type.startsWith('table.read') });
+const pruned = await openFile(smaller);
+console.log(pruned.steps.filter((step) => pruned.data.has(step)).length); // 2
+```
+
+See [Sending the data too](GUIDE.md#sending-the-data-too).
 
 ## Which method changes the pipeline?
 

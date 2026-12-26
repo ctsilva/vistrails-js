@@ -17,7 +17,7 @@ import { assertFits, pairsOf, type Relation } from './relation.ts';
  * vertices of the second mesh come after those of the first.
  */
 export function itemsOf<T>(type: DataType<T>): DataType<readonly T[]> {
-  const { summary, bytes } = type;
+  const { summary, bytes, pack, unpack } = type;
   const name = `${type.name}[]`;
   return {
     name,
@@ -34,6 +34,8 @@ export function itemsOf<T>(type: DataType<T>): DataType<readonly T[]> {
       return counts;
     },
     ...(summary && { summary: (items) => items.map((item) => summary(item)) }),
+    ...(pack && { pack: (items) => items.map((item) => pack(item)) }),
+    ...(unpack && { unpack: (items) => items.map((item: unknown) => unpack(item)) }),
     ...(bytes && { bytes: (items) => items.reduce((sum, item) => sum + bytes(item), 0) }),
   };
 }

@@ -37,6 +37,15 @@ export {
   type ParameterInfo,
   type Result,
 } from './module-type.ts';
+export type { PackedData } from './packed-data.ts';
+export {
+  openFile,
+  packDocument,
+  pruneFile,
+  type PackedDocument,
+  type PackOptions,
+  type PruneOptions,
+} from './packed-document.ts';
 export { createPackage, isPackage, type Available, type ModulePackage } from './package.ts';
 export {
   Pipeline,

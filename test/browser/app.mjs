@@ -85,6 +85,22 @@ const CASES = {
     again.stop();
     return [drawn, opened.session.current.label, redrawn];
   },
+  async 'packs the data, in the page and in a worker'() {
+    const { EngineClient, openFile } = window.packages;
+    const { app } = await window.start();
+    const packed = await app.pack({ data: 'all' });
+    const { app: opened, drawn } = await window.start({ saved: packed.file });
+
+    const engine = new EngineClient(() => new Worker(new URL('./worker.js', location.href), { type: 'module' }));
+    const { steps } = await openFile(packed.file);
+    await engine.open({ file: packed.file }, steps);
+    const { app: remote, drawn: redrawn } = await window.start({ engine, saved: packed.file });
+    const again = await remote.pack();
+    const { data } = await openFile(again.file);
+    engine.stop();
+    const inEngine = opened.engine.data;
+    return [drawn, redrawn, packed.missing, again.missing, steps.map((step) => [inEngine.has(step), data.has(step)])];
+  },
   async 'keeps a failure that the user can repair'() {
     const { EngineClient } = window.packages;
     const engine = new EngineClient(() => new Worker(new URL('./worker.js', location.href), { type: 'module' }));
@@ -233,6 +249,16 @@ const EXPECTED = {
   'saves without the preview, and computes again when opened': [
     ['Start', 'Scale: by 3'],
     ['3,6m', '2,4m'],
+  ],
+  'packs the data, in the page and in a worker': [
+    ['2,4m'],
+    ['2,4m'],
+    [],
+    [],
+    [
+      [true, true],
+      [true, true],
+    ],
   ],
   'runs in a worker': [['2,4m', '3,6m'], 'Scale: by 3', ['3,6m']],
   'keeps a failure that the user can repair': [true, -1, 'fine', true, '4,8m'],
