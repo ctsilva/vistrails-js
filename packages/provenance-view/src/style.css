@@ -183,6 +183,7 @@
   box-shadow: 0 0 0 3px var(--vistrails-selected);
 }
 .pv-runs {
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 4px 10px;
   list-style: none;

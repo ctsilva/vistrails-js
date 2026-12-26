@@ -146,6 +146,10 @@ export class ZipReader {
     return new ZipReader(file, entries);
   }
 
+  get names(): string[] {
+    return [...this.entries.keys()];
+  }
+
   has(name: string): boolean {
     return this.entries.has(name);
   }

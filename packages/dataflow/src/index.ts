@@ -42,6 +42,7 @@ export {
   openFile,
   packDocument,
   pruneFile,
+  type OpenedFile,
   type PackedDocument,
   type PackOptions,
   type PruneOptions,

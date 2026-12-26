@@ -42,6 +42,9 @@ The packages have no releases yet, so everything is in one list, with the newest
 
 - **Files with their data**: `app.pack()` makes a `.vt` file, which works for people who do not have the data. `openFile` reads it,
   and `pruneFile` removes data from it.
+- **Files of the original VisTrails open**, with their versions, tags, notes, pictures and logs.
+- The tree always shows versions that a person named, as VisTrails does with tags.
+- The settings in the editor stay on the right in smaller windows. Before, they went below.
 - **The Tables example can save and open files**, with or without data, and read tables from the web.
 - **A log in the panel**: what ran for each version, how long it took, and what failed. `listRuns` gives it to other programs.
 - **Changes that failed are recorded**, with what was tried and why it failed. Before, they left no trace.

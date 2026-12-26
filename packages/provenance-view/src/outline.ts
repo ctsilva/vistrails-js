@@ -3,7 +3,7 @@
  * Chooses which versions the tree shows.
  *
  * Long runs of routine versions become one link that can be opened and closed. A version is routine if
- * nothing branches from it, and the user did not write about it, prefer it or select it.
+ * nothing branches from it, and the user did not name it, write about it, prefer it or select it.
  */
 import type { Version, Work } from './work.ts';
 
@@ -48,6 +48,7 @@ export function outlineVersions(
     !!version.parent &&
     children.get(version)?.length === 1 &&
     !version.note &&
+    !version.annotations.isNamed &&
     ![current.id, preferred?.id].includes(version.id) &&
     !found?.has(version.id);
   const isRoutine = (version: Version) => canCollapse(version) && !expanded?.has(version.id);

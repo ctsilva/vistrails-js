@@ -333,7 +333,7 @@ export class ProvenancePanel {
     const rename =
       isLocked || isComparing || work.isDraft
         ? undefined
-        : (version: Version, label: string) => work.annotate(version, { label });
+        : (version: Version, label: string) => work.annotate(version, { label, isNamed: true });
     if (this.view === 'tree')
       this.tree.draw(work, { ...options, rename, found, showsHidden, isPreview: work.isPreview });
     else {

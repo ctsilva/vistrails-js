@@ -47,6 +47,20 @@ export interface HowAttemptFailed {
   failures: (Failure & { title: string })[];
 }
 
+/** `how` of a run that another program logged, without data. An engine cannot use it. */
+export interface HowLogged {
+  log: {
+    module: string;
+    title: string;
+    /** The result was there already. */
+    isReused?: boolean;
+    /** ISO 8601 timestamps. */
+    start?: string;
+    end?: string;
+    error?: string;
+  }[];
+}
+
 /** What a history already has. */
 interface Known {
   count: number;
@@ -92,6 +106,7 @@ function addTo(runs: Known['runs'], signature: string, run: Step): void {
 
 export const isModuleRun = ({ how }: Step): boolean => typeof how?.signature === 'string';
 export const isVersionRun = ({ how }: Step): boolean => Array.isArray(how?.ran);
+export const isLogged = ({ how }: Step): boolean => Array.isArray(how?.log);
 export const isAttempt = ({ how }: Step): boolean => Array.isArray(how?.failures);
 const failureKey = (signature: string, message: string) => `${signature} ${message}`;
 const failureKeyOf = ({ signature, message }: Failure) => failureKey(signature, message);

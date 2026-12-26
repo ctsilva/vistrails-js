@@ -66,7 +66,7 @@ export class VersionDetails {
 
   private connect(work: Work, version: Version): void {
     this.name.oninput = () => {
-      if (this.name.value.trim()) work.annotate(version, { label: this.name.value });
+      if (this.name.value.trim()) work.annotate(version, { label: this.name.value, isNamed: true });
     };
     this.name.onblur = () =>
       (this.name.value = work.versions.find(({ id }) => id === version.id)?.label ?? version.label);

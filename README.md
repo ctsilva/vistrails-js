@@ -205,7 +205,8 @@ document.body.append(panel.element);
 - The dataflow is drawn as there, with ports and the same colors for modules that have to run or cannot.
 - A history has one version per accepted result, not one per action, unless the app asks for that.
 - Users change a pipeline through the interface of an app. The editor is optional.
-- Its `.vt` files also have the workflows, the history and the data, but in another form. It does not read those of VisTrails yet.
+- It opens the `.vt` files of VisTrails, with their versions, notes, pictures and logs. Their modules are Python code, so they only run
+  if the app has modules with the same names. Its own `.vt` files can also have the data. VisTrails cannot open those.
 
 ## Development
 

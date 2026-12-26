@@ -32,6 +32,7 @@ interface Platform {
   CompressionStream: new (format: Format) => object;
   DecompressionStream: new (format: Format) => object;
   TextEncoder: new () => { encode(text: string): Uint8Array<ArrayBuffer> };
+  btoa(bytes: string): string;
   TextDecoder: new () => { decode(bytes: Uint8Array): string };
 }
 
@@ -40,6 +41,9 @@ const platform = globalThis as unknown as Platform;
 export const createBlob = (parts: readonly unknown[], type = ''): FileBlob => new platform.Blob(parts, { type });
 export const encode = (text: string) => new platform.TextEncoder().encode(text);
 export const decode = (bytes: Uint8Array) => new platform.TextDecoder().decode(bytes);
+
+/** @param bytes - Each letter stands for a byte. */
+export const toBase64 = (bytes: string) => platform.btoa(bytes);
 
 export const streamOf = (content: FileBlob) => (content as unknown as { stream(): ByteStream }).stream();
 export const deflated = (content: FileBlob) =>

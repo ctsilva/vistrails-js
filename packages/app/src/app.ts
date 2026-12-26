@@ -16,6 +16,7 @@ import {
   Session,
   type Pipeline,
   type Version,
+  type OpenedFile,
   type PackedDocument,
   type PackOptions,
   type Results,
@@ -58,7 +59,10 @@ export interface AppOptions {
  * @throws If a new pipeline cannot run, or `saved` is not a file of this library. */
 export async function startApp(options: AppOptions): Promise<App> {
   const { saved, who, failed = console.error } = options;
-  const app = new App(options, typeof saved === 'object' ? await openFile(saved, { who }) : undefined);
+  const opened = typeof saved === 'object' ? await openFile(saved, { who }) : undefined;
+  const app = new App(options, opened);
+  if (opened?.problems?.length)
+    failed(Error(`Not everything in the file could be read. ${opened.problems.join('. ')}`));
   await (saved ? app.refresh().catch(failed) : app.refresh());
   return app;
 }
@@ -83,7 +87,7 @@ export class App {
   private label: string | undefined;
 
   /** Use `startApp`, which also runs the pipeline. */
-  constructor(options: AppOptions, opened?: Awaited<ReturnType<typeof openFile>>) {
+  constructor(options: AppOptions, opened?: OpenedFile) {
     const { pipeline, views = {}, viewTypes = {}, describe = () => '', isEditable = false } = options;
     const { available } = pipeline;
     const { history, steps, data } = opened ?? startFrom(options);

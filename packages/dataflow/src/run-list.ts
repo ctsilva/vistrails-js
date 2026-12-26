@@ -4,7 +4,16 @@
  * whatever else an app recorded.
  */
 import { Result, type Step } from '@vistrails/history';
-import { isAttempt, isModuleRun, isVersionRun, PIPELINE, type HowAttemptFailed, type Version } from './record.ts';
+import {
+  isAttempt,
+  isLogged,
+  isModuleRun,
+  isVersionRun,
+  PIPELINE,
+  type HowAttemptFailed,
+  type HowLogged,
+  type Version,
+} from './record.ts';
 
 /** A module that ran, or failed. */
 export interface ListedModule {
@@ -52,6 +61,11 @@ export function listRuns(steps: readonly Step[]): ListedRun[] {
         title,
         error: message,
       }));
+    else if (isLogged(step)) {
+      const { log } = step.how as HowLogged;
+      run.modules = log.filter(({ isReused }) => !isReused).map(loggedModuleOf);
+      run.reused = log.length - run.modules.length;
+    }
     runs.push(run);
   }
   const timeOf = ({ step }: ListedRun) => step.when?.getTime() ?? -Infinity;
@@ -65,6 +79,12 @@ function versionOf({ from }: Step): Version | undefined {
   return Object.values(from)
     .flat()
     .find(({ step }) => step.isVersion)?.step;
+}
+
+function loggedModuleOf({ title, start, end, error }: HowLogged['log'][number]): ListedModule {
+  const duration = start && end ? Date.parse(end) - Date.parse(start) : 0;
+  // Such a log can have whole seconds only, so nothing says how long a short run took.
+  return { title, ...(duration > 0 && { duration }), ...(error !== undefined && { error }) };
 }
 
 function moduleOf({ label, how, when }: Step): ListedModule {

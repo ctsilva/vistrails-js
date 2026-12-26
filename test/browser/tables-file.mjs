@@ -1,6 +1,7 @@
 // Saves the Tables example with and without its data, and opens it where the data is gone.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { ZipWriter } from '../../packages/dataflow/src/zip.ts';
 
 export const path = 'examples/tables/';
 
@@ -63,5 +64,37 @@ export async function run(page) {
   await Promise.all([asked, open(plain)]);
   assert.equal((await cells()).length, 4);
   assert.ok(await node('sort').isVisible());
+
+  // The settings are on the right, also in a small window.
+  await page.setViewportSize({ width: 760, height: 700 });
+  const [canvas, settings] = await Promise.all(
+    ['.vt-canvas', '.vt-inspector'].map((name) => page.locator(name).boundingBox()),
+  );
+  assert.ok(settings.x >= canvas.x + canvas.width - 1 && Math.abs(settings.y - canvas.y) < 2);
+  await page.setViewportSize({ width: 1280, height: 850 });
+
+  // A file of the original VisTrails opens too, with its log.
+  await page.click('.pv-reject:visible');
+  const zip = new ZipWriter();
+  const files = {
+    vistrail: `<vistrail><action id="1" prevId="0" user="ana" date="2013-10-14 15:05:01">
+      <add what="module" objectId="0" parentObjId=""><module id="0" name="HTTPFile" package="org.vistrails.vistrails.http" /></add>
+      </action><actionAnnotation actionId="1" key="__tag__" value="First try" /></vistrail>`,
+    log: `<workflowExec parentVersion="1" user="ana" tsStart="2013-10-14 15:06:00" tsEnd="2013-10-14 15:06:02">
+      <moduleExec moduleId="0" moduleName="HTTPFile" cached="0" completed="-1" error="${'No server '.repeat(20)}" /></workflowExec>`,
+  };
+  for (const [name, content] of Object.entries(files)) await zip.add(name, new TextEncoder().encode(content));
+  const buffer = Buffer.from(await zip.finish().arrayBuffer());
+  await open({ name: 'old.vt', mimeType: '', buffer });
+  await says(/^Opened old.vt$/);
+  await node('HTTPFile 0').filter({ hasText: 'Missing: http.HTTPFile/1' }).waitFor();
+  await page.locator('.pv-bar button', { hasText: 'Versions' }).click();
+  await page.locator('.pv-node', { hasText: 'First try' }).waitFor();
+  await page.locator('.pv-tools button', { hasText: 'Log' }).click();
+  await page.locator('.pv-runs .pv-failed', { hasText: 'HTTPFile: No server' }).waitFor();
+  const isWide = await page
+    .locator('.pv-runs')
+    .evaluate(({ parentElement: view }) => view.scrollWidth > view.clientWidth);
+  assert.ok(!isWide, 'a long message fits');
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
 }

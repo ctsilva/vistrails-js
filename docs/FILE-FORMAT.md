@@ -39,7 +39,7 @@ everybody noticing, and two files can be put together. A step has
 - `to`: what it made, by name. Each is the hash of something in `data`.
 - `how`: what was done, as JSON data
 - `who`: a name, or whatever stands for a person
-- `when`: when it was done, in ISO 8601
+- `when`: when it was done, in ISO 8601. It has no time zone if nobody knows it.
 
 All are optional, but there is a `from` or a `to`. If nobody knows when something was done, there is no `when`.
 
@@ -54,6 +54,7 @@ These can change at any time, and an app can add its own. Known names are
 - `picture`: a small image, as a data URL. Other addresses are refused, because they could tell who opens a file.
 - `hidden`: `true` if a version is hidden, along with everything made from it
 - `preferred`: `true` for the best version
+- `isNamed`: `true` if a person chose the label. The tree always shows such a version.
 - `arrangement`: a pipeline that computes the same as that of the version, but is shown in another way. Someone moved a module, or
   chose another color. A program that has the module types checks this, and shows the version as it is recorded if the
   arrangement would compute anything else.
@@ -159,8 +160,24 @@ Everything but `history.json` is optional, so anyone can remove entries, and the
 written as [above](#numbers). A program should compare what it reads with the hashes in the record. The ZIP file has
 no encryption, and is smaller than 4 GB.
 
-The original VisTrails also has ZIP files that end in `.vt`. Theirs have an entry `vistrail` and no `history.json`. Neither
-program can open the files of the other.
+### Files of the original VisTrails
+
+The original VisTrails also has ZIP files that end in `.vt`. Theirs have an entry `vistrail` and no `history.json`. `openFile` reads them, and
+saving makes a file of the kind above. VisTrails cannot open that one. This is what becomes of what they have:
+
+| There | Here |
+| --- | --- |
+| An action | A version. Its `how` has the number of the version as `vistrail`. |
+| A tag, notes, a thumbnail | `label` and `isNamed`, `note`, `picture` |
+| A pruned branch | `hidden` |
+| A module, such as `HTTPFile` of the package `org.vistrails.vistrails.http` | A module `HTTPFile 12` of the type `http.HTTPFile/1`, where 12 is its ID there |
+| Functions of a module | Its `parameters`. A function with several values, or several calls, has a list. |
+| Several connections to one input | The inputs `value`, `value 2` and so on |
+| A group, or a subworkflow | A composite |
+| A run in the log | A step from the version, without `to`. `how` has a `log`, which is a list with the `module`, its `title`, `start`, `end`, an `error`, and `isReused` if its result was there already. |
+
+Their log has no data and no hashes, so an engine cannot use it. Dates have no time zone there, and get none here. The rest is not kept,
+such as bookmarks, parameter explorations and mashups.
 
 ## Example
 

@@ -53,7 +53,8 @@ export interface NewStep {
   how?: unknown;
   /** By default, who works now. */
   who?: string;
-  /** By default, now. Null means that nobody knows, for example in an old file. */
+  /** By default, now. Null means that nobody knows, for example in an old file. Text is kept as it is, and does not need a
+   * time zone if nobody knows it. */
   when?: Date | string | null;
   label?: string;
 }
@@ -336,7 +337,7 @@ export class History<State = any> {
       ...(Object.keys(to).length && { to }),
       ...(how !== undefined && { how: toPlain(how, this.arrays) }),
       ...(who !== undefined && { who }),
-      ...(when !== null && { when: new Date(when).toISOString() }),
+      ...(when !== null && { when: typeof when === 'string' ? when : when.toISOString() }),
     });
     if (label !== undefined) annotate(step, { label });
     return step;

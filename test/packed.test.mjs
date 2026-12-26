@@ -1,7 +1,7 @@
 /** Files that have the data too. */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -193,7 +193,7 @@ test('what cannot be packed is reported, and the rest is saved', async () => {
 
 const hasPython = spawnSync('python3', ['--version']).status === 0;
 
-test('other programs can open the file, and an original one is recognized', { skip: !hasPython }, async () => {
+test('other programs can open the file', { skip: !hasPython }, async () => {
   const { file } = await make();
   const folder = mkdtempSync(join(tmpdir(), 'packed-'));
   try {
@@ -204,11 +204,6 @@ test('other programs can open the file, and an original one is recognized', { sk
     const [damaged, history, ...names] = run(code, path).trim().split(' ');
     assert.deepEqual([damaged, history], ['None', 'history.json']);
     assert.ok(names.every((name) => /^(data|arrays|relations)\/[0-9a-f]{64}\.\w+$/.test(name)));
-    // And the other way around.
-    const write = `import sys, zipfile
-with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED) as z: z.writestr('vistrail', '<vistrail/>')`;
-    run(write, path);
-    await assert.rejects(openFile(new Blob([readFileSync(path)])), /original VisTrails/);
   } finally {
     rmSync(folder, { recursive: true });
   }

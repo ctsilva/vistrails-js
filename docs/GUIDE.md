@@ -656,6 +656,10 @@ Without `startApp`, use `packDocument(engine, text)` with the text of `saveDocum
 `{ history, steps, extra, data }`. The last one is for `new Engine(types, { steps, data })`. With an engine in a worker,
 `client.pack(text)` does the same, and the worker has to open the file in its own `open`, because the data is needed there.
 
+`openFile`, and so `startApp`, also opens `.vt` files of the original VisTrails. They have no data, and their modules are
+missing unless your app has types with the same names, see [File format](FILE-FORMAT.md#files-of-the-original-vistrails). What could not be
+kept is in `problems`.
+
 Values have to be JSON data, which can have typed arrays in it. If a data type has something else, such as a `Map`, give it `pack` and
 `unpack`, which turn a value into such data and back.
 

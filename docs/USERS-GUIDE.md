@@ -212,6 +212,9 @@ Above the editor of **Tables** are three buttons:
   keep it for years: addresses stop working, and the file does not need them.
 - **Open** shows what is in such a file. If some data cannot be found, you still see the versions, and a message says what is missing.
 
+**Open** also takes `.vt` files of the original VisTrails. You see the versions, notes and pictures, each workflow, and in the **Log** what
+ran and what failed. The modules are red, because their code is not in the file.
+
 A change that you have not accepted is not saved. The page tells you.
 
 ### Two kinds of undo

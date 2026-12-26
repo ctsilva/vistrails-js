@@ -13,7 +13,7 @@ import { ZipReader, ZipWriter } from './zip.ts';
 
 const HISTORY = 'history.json';
 /** What the original VisTrails calls its history. */
-const ORIGINAL = 'vistrail';
+const VISTRAIL = 'vistrail';
 
 export interface PackOptions {
   /**
@@ -80,6 +80,7 @@ export interface PruneOptions {
  * the old file until you are sure. */
 export async function pruneFile(file: FileBlob, { keep = () => false }: PruneOptions = {}): Promise<FileBlob> {
   const zip = await openZip(file);
+  assertOurs(zip);
   const history = await zip.read(HISTORY);
   const data = new PackedData(zip);
   const target = new ZipWriter();
@@ -89,18 +90,39 @@ export async function pruneFile(file: FileBlob, { keep = () => false }: PruneOpt
   return target.finish();
 }
 
-/** Read a file with or without data, which is a `.vt` or a `.vt.json` file.
+export interface OpenedFile extends SavedDocument {
+  /** What the file has of the results, for an engine. */
+  data?: PackedData;
+  /** What could not be kept from a file of the original VisTrails. */
+  problems?: string[];
+}
+
+/**
+ * Read a file with or without data, which is a `.vt` or a `.vt.json` file. A `.vt` file of the original VisTrails also
+ * opens, with its versions and its log. Saving it then makes a file of this library.
+ *
  * @param who - Who works with it from now on.
  * @returns Give its `steps` and `data` to an engine.
- * @throws If it is something else, comes from a newer program, or is damaged. */
-export async function openFile(
-  file: FileBlob,
-  options: { who?: string } = {},
-): Promise<SavedDocument & { data?: PackedData }> {
+ * @throws If it is something else, comes from a newer program, or is damaged.
+ */
+export async function openFile(file: FileBlob, options: { who?: string } = {}): Promise<OpenedFile> {
   if (!(await ZipReader.isZip(file))) return openDocument(await file.text(), options);
   const zip = await openZip(file);
+  if (!zip.has(HISTORY) && zip.has(VISTRAIL)) {
+    // Few apps need this, so it is only loaded then.
+    const { openOriginal } = await import('./original.ts');
+    return openOriginal(zip, options).catch((error: Error) => {
+      throw Error(`The file is damaged: ${error.message}`, { cause: error });
+    });
+  }
+  assertOurs(zip);
   const text = decode(await zip.read(HISTORY));
   return { ...openDocument(text, options), data: new PackedData(zip) };
+}
+
+function assertOurs(zip: ZipReader): void {
+  if (zip.has(HISTORY)) return;
+  throw Error(zip.has(VISTRAIL) ? 'This file is from the original VisTrails' : 'This is not a vistrails-js file');
 }
 
 async function openZip(file: FileBlob): Promise<ZipReader> {
@@ -108,11 +130,5 @@ async function openZip(file: FileBlob): Promise<ZipReader> {
   const zip = await ZipReader.open(file).catch((error: Error) => {
     throw Error(`The file is damaged: ${error.message}`, { cause: error });
   });
-  if (!zip.has(HISTORY))
-    throw Error(
-      zip.has(ORIGINAL)
-        ? 'This file is from the original VisTrails, which is not supported yet'
-        : 'This is not a vistrails-js file',
-    );
   return zip;
 }

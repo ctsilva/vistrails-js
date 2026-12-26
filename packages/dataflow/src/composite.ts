@@ -125,7 +125,8 @@ function inputOf(pipeline: Pipeline, places: readonly Port[], fail: Fail): Input
   const ports = places.map(({ module, port }): InputPort => {
     const type = pipeline.find(module) ? pipeline.typeOf(module) : fail(`there is no module "${module}"`);
     if (pipeline.sourceOf(module, port)) fail(`"${module}.${port}" has a connection already`);
-    if (type.isUnknown) return { type: UNKNOWN_DATA };
+    // Nobody knows whether it needs the data.
+    if (type.isUnknown) return { type: UNKNOWN_DATA, isOptional: true };
     return type.inputs[port] ?? fail(`"${module}" has no input "${port}"`);
   });
   const [first] = ports;
