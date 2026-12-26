@@ -71,8 +71,11 @@ The data is not in the file, because it can be computed again.
 - `outputs` describes the data: its `type`, an `id`, which is a hash of the content, and the number of `elements` in each
   set, which is a whole number from zero. A `summary` can have a small part of the data.
 
-Which elements of an input became which elements of an output is not in the file. A program finds out by running the
-module again, and cannot tell whether that was the same when the file was made.
+- `relations` is a hash of which elements of an input became which elements of an output. A step whose module says nothing
+  about that has one too, that of an empty list. Files from before this was added do not have it.
+
+The relations themselves are not in the file. A program finds out by running the module again, and the hash tells whether
+they are the same as when the file was made.
 
 Views, which are modules without outputs, and settings have no steps. A module that did not run has none either.
 
@@ -80,6 +83,12 @@ A hash is `sha256:` and the SHA-256 of JSON text without spaces, with the names 
 UTF-16 codes, and numbers and strings written as JavaScript does. For data, that object has the `type` and the
 `content`, which are the `parts` of the data type. A typed array in them is replaced by
 `{ "array": "Float32Array", "sha256": "…" }`, with the hash of its bytes in little-endian order.
+
+For relations, it is the hash of a list. For each input and output with a relation, it has an object with the names `input`,
+`from`, `output`, `to` and `pairs`, sorted by the first four in this order. `from` and `to` are the sets of elements, and
+`pairs` is the SHA-256, without `sha256:`, of all pairs of an input element and an output element. Each pair is there once,
+as two unsigned integers of 32 bits in little-endian order. They are sorted by the input element, and then by the output
+element.
 
 ## Example
 
@@ -140,7 +149,8 @@ Two versions, which count days as warm above 20 and above 15 degrees. `test/docu
           "id": "sha256:bce15f66ae7040b070f5698895cac3230add94e66a7b51714c1920f0241badc1",
           "elements": { "days": 3 }
         }
-      }
+      },
+      "relations": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     {
       "signature": "sha256:b58849e131c2bd25599dec3ff149bcfd9d7f43489cc584fb66619a22d82b644e",
@@ -158,7 +168,8 @@ Two versions, which count days as warm above 20 and above 15 degrees. `test/docu
           "id": "sha256:40ca82ca49b0ae3e3191e0b94f59252370066655b1e8729c017a198b74fc3838",
           "elements": { "days": 1 }
         }
-      }
+      },
+      "relations": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     {
       "signature": "sha256:00aa8582f09a4ef73f275b44117466d41516ea45836bdb4425c34a9736fe3740",
@@ -176,7 +187,8 @@ Two versions, which count days as warm above 20 and above 15 degrees. `test/docu
           "id": "sha256:5895fb08c0550b20523204c99072ebf2f876c3ad7bd13eb921002ba22c766c90",
           "elements": { "days": 2 }
         }
-      }
+      },
+      "relations": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     }
   ]
 }

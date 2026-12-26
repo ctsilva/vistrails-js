@@ -86,6 +86,8 @@ function assertSteps(steps: unknown): asserts steps is Step[] {
     const isStep = isObject(step) && [step.parameters, step.inputs, step.outputs].every(isObject);
     if (!isStep || typeof step.signature !== 'string' || typeof step.type !== 'string') throw Error('Invalid step');
     if (known.has(step.signature)) throw Error(`Two steps have the signature ${step.signature}`);
+    if (step.relations !== undefined && !isHash(step.relations))
+      throw Error(`The step ${step.signature} of ${step.type} has invalid relations`);
     for (const ref of Object.values(step.inputs))
       if (!Object.hasOwn(known.get(ref?.step)?.outputs ?? {}, ref?.output))
         throw Error('A step uses a result that is not there');
@@ -99,8 +101,10 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const isHash = (value: unknown) => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/.test(value);
+
 function isDatum(value: unknown): value is Datum {
   if (!isObject(value) || typeof value.type !== 'string' || !isObject(value.elements)) return false;
   const isCount = (count: unknown) => Number.isSafeInteger(count) && (count as number) >= 0;
-  return /^sha256:[0-9a-f]{64}$/.test(String(value.id)) && Object.values(value.elements).every(isCount);
+  return isHash(value.id) && Object.values(value.elements).every(isCount);
 }

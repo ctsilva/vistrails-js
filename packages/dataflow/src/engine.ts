@@ -16,7 +16,8 @@ import { isView, type ModuleType, type Result } from './module-type.ts';
 import { indexTypes, type Available } from './package.ts';
 import type { Module, Pipeline } from './pipeline.ts';
 import type { DataRef, Step } from './provenance.ts';
-import { assertFits, type Relation } from './relation.ts';
+import { identifyRelations } from './relation-id.ts';
+import type { Relation } from './relation.ts';
 import { ResultStore } from './result-store.ts';
 import { RunError, type Failure } from './run-error.ts';
 
@@ -52,6 +53,8 @@ export class Engine {
   private readonly results: ResultStore;
   /** Results that are being made again, so that nothing makes them twice at once. */
   private readonly loading = new Map<ContentId, Promise<Result>>();
+  /** Relations that fit the data and the record, by the result that they are part of. */
+  private readonly checked = new WeakMap<Result, readonly Relation[]>();
   /** Whether steps give the same whenever they run, by signature. */
   private readonly repeatable = new Map<ContentId, boolean>();
 
@@ -115,7 +118,9 @@ export class Engine {
    * The result of a step. A saved record has no data, and results can be forgotten, so this can mean restoring or
    * computing it.
    *
-   * @throws If the result is not the recorded one.
+   * Its relations can differ from those that the record is about. `relations` checks them.
+   *
+   * @throws If the outputs are not the recorded ones.
    */
   async load(signature: ContentId): Promise<Result> {
     const kept = this.results.get(signature);
@@ -123,6 +128,20 @@ export class Engine {
     const loading = this.loading.get(signature) ?? this.loadAgain(signature);
     this.loading.set(signature, loading);
     return loading.finally(() => this.loading.delete(signature));
+  }
+
+  /** Which input elements of a step became which output elements.
+   * @throws If they do not fit the data, or are not the recorded ones. This means that the code changed without a new
+   * version. The outputs can still be the same. */
+  async relations(signature: ContentId): Promise<readonly Relation[]> {
+    const result = await this.load(signature);
+    const known = this.checked.get(result);
+    if (known) return known;
+    const step = this.record.get(signature)!;
+    await this.assertRelations(step, result);
+    const { relations = [] } = result;
+    this.checked.set(result, relations);
+    return relations;
   }
 
   private async loadAgain(signature: ContentId): Promise<Result> {
@@ -180,8 +199,10 @@ export class Engine {
     const parameters: object = type.resolve(module.parameters, values);
     const result = await type.run(values, parameters, progress);
     const outputs = await describeOutputs(type, result.outputs);
-    for (const relation of result.relations ?? []) this.assertRelation(relation, inputs, outputs);
-    const step: Step = { signature, type: module.type, parameters, inputs, outputs };
+    const { relations: given = [] } = result;
+    const relations = await identifyRelations(given, { inputs, outputs }, this.record);
+    const step: Step = { signature, type: module.type, parameters, inputs, outputs, relations };
+    this.checked.set(result, given);
     this.record.set(signature, step);
     this.store(step, result);
     await this.keep(type, step, result);
@@ -206,6 +227,7 @@ export class Engine {
       const result = entry && (entry.result ?? restored(type, entry.step, inputs));
       if (!result || entry.step.signature !== signature) return undefined;
       await assertRecorded(type, entry.step, result);
+      await this.assertRelations(entry.step, result);
       return { step: entry.step, result };
     } catch {
       return undefined;
@@ -241,13 +263,10 @@ export class Engine {
     return isRepeatable;
   }
 
-  private assertRelation({ input, from, output, to, map }: Relation, inputs: Step['inputs'], outputs: Step['outputs']) {
-    const ref = inputs[input];
-    const inputCount = ref && this.record.get(ref.step)?.outputs[ref.output].elements[from];
-    const outputCount = outputs[output]?.elements[to];
-    if (inputCount === undefined || outputCount === undefined)
-      throw Error(`Unknown elements in the relation ${from} → ${to}`);
-    assertFits(map, inputCount, outputCount);
+  private async assertRelations(step: Step, { relations = [] }: Result): Promise<void> {
+    const id = await identifyRelations(relations, step, this.record);
+    if (step.relations !== undefined && step.relations !== id)
+      throw Error(`${this.typeOf(step).name} gave other relations than the recorded ones`);
   }
 }
 

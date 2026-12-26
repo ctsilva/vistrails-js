@@ -26,6 +26,9 @@ export interface Step {
   parameters: object;
   inputs: Record<string, DataRef>;
   outputs: Record<string, Datum>;
+  /** Identifies the relations that the module gave, even if there were none. Records from before this was added do not
+   * have it, so nobody can tell if theirs changed. */
+  relations?: ContentId;
 }
 
 /** Steps by signature. */

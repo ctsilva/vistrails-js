@@ -34,7 +34,7 @@ missing:
 
 ## Known gaps
 
-- `verify` compares output values. The record has no relations, so it cannot tell if these changed.
+- In files from before the record had relations, `verify` can only compare the output values.
 - Every version has its whole pipeline, so files of large pipelines grow quickly. With 50 versions of 500 modules, a file
   has about 3 MB without any results, and saving takes about 0.2 seconds.
 - The packages are not on npm, so an app has to be next to this repository.

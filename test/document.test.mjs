@@ -27,6 +27,7 @@ test('the example in the description of the format is a file, and its record fit
   const [first, second] = steps;
   assert.equal(first.signature, contentId({ type: first.type, parameters: first.parameters, inputs: {} }));
   const { type, parameters } = history.versions[0].pipeline.modules[1];
+  assert.equal(first.relations, contentId([]));
   assert.equal(second.signature, contentId({ type, parameters, inputs: { days: [first.signature, 'days'] } }));
 });
 
@@ -73,6 +74,7 @@ test('other files are refused, and say why', () => {
     [(file) => (file.steps[1].outputs.days.elements.days = 1.5), /damaged: .*days\.above\/1.*"days"/],
     [(file) => delete file.steps[1].outputs.days.elements, /damaged: .*days\.above\/1.*"days"/],
     [(file) => (file.steps[1].outputs.days.id = 'other'), /damaged: .*days\.above\/1.*"days"/],
+    [(file) => (file.steps[1].relations = 'other'), /damaged: .*days\.above\/1 has invalid relations/],
     [(file) => (file.steps[1].outputs.days = null), /damaged: .*days\.above\/1.*"days"/],
   ];
   for (const [change, message] of cases) assert.throws(damaged(change), message);

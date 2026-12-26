@@ -157,7 +157,8 @@ await reopened.value(birdsPerHabitat.output('count.bars')).catch(({ message }) =
 });
 ```
 
-It does not notice other relations, see [Checking a record](GUIDE.md#checking-a-record). What a new version means for old
+If only the relations are different, the value is still there, but `trace` and `follow` fail in the same way. See
+[Checking a record](GUIDE.md#checking-a-record). What a new version means for old
 files is in [File format](FILE-FORMAT.md#compatibility).
 
 ## What if data is large, or random?

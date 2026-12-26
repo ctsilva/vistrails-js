@@ -508,7 +508,7 @@ engine would draw something else.
 | Proof of what was computed | The record: the inputs of each step, and a hash and the number of elements of each output |
 | The results | Not there, except a `summary` if the data type has one. The engine makes them again when something needs them. |
 | The original data | Only if it is a parameter, such as the text of the tables in `examples/birds` |
-| Which row led to which result | Not there. Running the modules again gives the relations, see [Checking a record](#checking-a-record). |
+| Which row led to which result | Only a hash. Running the modules again gives the relations, and the hash tells whether they are the same, see [Checking a record](#checking-a-record). |
 | The code | Not there. The file has the names and versions of the module types. |
 
 So before you send a file to someone:
@@ -546,7 +546,9 @@ which makes the module deterministic.
 
 | Verdict | Meaning | What to do |
 | --- | --- | --- |
-| `verified` | The same output values again | Nothing |
+| `verified` | The same output values and relations again | Nothing |
+| `values-only` | The same output values again. The file is from before the record had relations, so they cannot be compared. | Nothing, unless you need the rows behind a result. Then check those yourself. |
+| `other-relations` | The output values are fine, but they now come from other elements | Find out what changed in the code. It needs a new version. |
 | `close` | Other values, but within what the module allows for rounding | Nothing |
 | `recorded` | Taken from the record, because the module is random | Trust it or not. A seed would make it possible to check. |
 | `different` | Other values | Find out what changed: the code without a new version, or data from outside. Everything after it is `unverified`. |
@@ -556,9 +558,11 @@ JavaScript engines can round functions such as `Math.sin` differently. A module 
 depend on that can define `isClose`. A solver, for example, can accept a
 difference that is smaller than its own stopping tolerance. After a `close` result, the check continues with the recorded one.
 
-The verdicts are about output values, not about relations. A file does not have the relations of a step. They come from
-running the module again, and `verify` has nothing to compare them with. Suppose that a table has two equal rows, and a
-module keeps the first one. If its code changes and keeps the second, the output is the same, so it is still `verified`,
-but `trace` now leads to the other row. So increase the `version` of a module type whenever its relations change, even if
-its outputs stay the same. Then an old file does not use the new code: its modules are
-[unknown](#files-with-unknown-modules), unless the app also has the old version.
+The verdicts are also about relations, which say what each element comes from. Suppose that a table has two equal rows, and
+a module keeps the first one. If its code changes and keeps the second, the output is the same, but it comes from the other
+row. The record has a hash of the relations, so the verdict is `other-relations`. The app still shows the result, because its
+values are right, but `trace` and `follow` refuse it with an error, because they would give another answer than before.
+
+To avoid this, increase the `version` of a module type whenever its relations change, even if its outputs stay the same.
+Then an old file does not use the new code: its modules are [unknown](#files-with-unknown-modules), unless the app also has
+the old version.

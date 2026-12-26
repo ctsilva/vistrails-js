@@ -24,6 +24,7 @@ export interface Origin {
  * @param ref - The data that has the elements.
  * @param set - Name of the element set, such as `vertices`.
  * @returns Where the trace ends, from the earliest step to the latest.
+ * @throws If a module now gives other relations than the recorded ones, because the answer would be wrong.
  */
 export async function trace(engine: Engine, ref: DataRef, set: string, elements: Iterable<number>): Promise<Origin[]> {
   const pending = new ElementSets();
@@ -33,7 +34,7 @@ export async function trace(engine: Engine, ref: DataRef, set: string, elements:
   for (const step of lineage(engine.steps, ref.step).reverse()) {
     const wanted = pending.of(step.signature);
     if (!wanted.length) continue;
-    const { relations = [] } = await engine.load(step.signature);
+    const relations = await engine.relations(step.signature);
     for (const { ref, set, elements } of wanted) {
       const matching = relations.filter(({ output, to }) => output === ref.output && to === set);
       if (!matching.length && elements.size) {
@@ -66,6 +67,7 @@ export interface Descendants {
  * @param set - Their element set.
  * @param to - A result that was computed from this data.
  * @param resultSet - The element set to look for in the result.
+ * @throws If a module now gives other relations than the recorded ones.
  */
 export async function follow(
   engine: Engine,
@@ -77,7 +79,7 @@ export async function follow(
   checkedElements(engine, to, resultSet, []);
   let isComplete = true;
   for (const step of lineage(engine.steps, to.step)) {
-    const { relations = [] } = await engine.load(step.signature);
+    const relations = await engine.relations(step.signature);
     for (const [port, ref] of Object.entries(step.inputs))
       for (const found of reached.of(ref.step)) {
         if (found.ref.output !== ref.output || !found.elements.size) continue;

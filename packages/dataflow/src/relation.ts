@@ -55,6 +55,20 @@ function fits(map: ElementMap, inputCount: number, outputCount: number): boolean
   }
 }
 
+/** What a map says, as pairs of an input element and an output element: `[in, out, in, out]`. */
+export function pairsOf(map: ElementMap, inputCount: number): Uint32Array {
+  if (map.kind === 'pairs') return map.pairs;
+  const pairs = new Uint32Array(2 * inputCount);
+  let end = 0;
+  for (let i = 0; i < inputCount; i++) {
+    const target = map.kind === 'table' ? map.targets[i] : i + (map.kind === 'offset' ? map.offset : 0);
+    if (target === NO_ELEMENT) continue;
+    pairs[end++] = i;
+    pairs[end++] = target;
+  }
+  return pairs.slice(0, end);
+}
+
 /** The input elements that became any of the given output elements, in ascending order. */
 export function originsOf(map: ElementMap, inputCount: number, outputs: ReadonlySet<number>): number[] {
   if (map.kind === 'table') {

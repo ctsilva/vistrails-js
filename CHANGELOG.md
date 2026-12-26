@@ -11,10 +11,14 @@ The packages have no releases yet, so everything is in one list, with the newest
 - `EngineClient` forgets values and requests when a project is opened or stopped. Before, a new project could get values
   and steps of the one before. Requests that are still waiting are now rejected with `Cancelled`.
 - `toJSON()` of a pipeline or history is a copy, so changing it does not change the original.
+- Relations have to fit the data also when a result is made again or comes from a cache, not only when a module first runs.
 - `openDocument` refuses files with repeated steps or invalid outputs.
 
 ### Added
 
+- **Checking relations**: the record has a hash of them, so `verify` notices if a result now comes from other rows. There are
+  two new verdicts, `other-relations` and `values-only`, which is for older files. `trace` and `follow` refuse relations that
+  are not the recorded ones.
 - **Comparing two versions** in the panel, with their pictures and what differs in how they were made: `listDifferences`.
 - **Zooming** in the panel, and names of versions that can be changed on the tree.
 - **Modules made of modules**: `defineComposite`, `pipeline.compose` and `pipeline.expand`. The editor makes a composite
