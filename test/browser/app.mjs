@@ -127,6 +127,55 @@ const CASES = {
     panel.element.remove();
     return [tree, gallery];
   },
+  async 'draws one after another, and only the newest'() {
+    const shown = [];
+    const waiting = [];
+    const draw = async (inputs) => {
+      const text = inputs.in.join();
+      if (text === '3,6') await new Promise((resolve) => waiting.push(resolve));
+      shown.push(text);
+    };
+    const { app } = await window.start({ views: { text: draw } });
+    void app.change('scale', { by: 3 });
+    await window.wait(20);
+    for (const by of [4, 6, 7]) void app.change('scale', { by });
+    await window.wait(40);
+    const before = [...shown];
+    waiting.forEach((resolve) => resolve());
+    await window.wait(20);
+    return [before, shown];
+  },
+  async 'draws again after a drawing that failed'() {
+    const shown = [];
+    const draw = async (inputs) => {
+      const text = inputs.in.join();
+      if (text === '3,6') throw Error('No picture');
+      shown.push(text);
+    };
+    const { app, errors } = await window.start({ views: { text: draw } });
+    await app.change('scale', { by: 3 }).catch(() => {});
+    await window.wait(20);
+    await app.change('scale', { by: 4 });
+    await window.wait(20);
+    return [shown, errors.includes('No picture')];
+  },
+  async 'a form that was disconnected does nothing'() {
+    const form = document.createElement('form');
+    form.innerHTML = '<input name="scale.by" type="number">';
+    const [by] = form.elements;
+    const old = [];
+    let disconnect;
+    for (let i = 0; i < 4; i++) {
+      const { app } = await window.start();
+      disconnect?.();
+      disconnect = app.bind(form);
+      old.push(app);
+    }
+    by.value = '3';
+    for (const type of ['input', 'change']) by.dispatchEvent(new Event(type, { bubbles: true }));
+    await window.wait(20);
+    return old.map(({ pipeline }) => pipeline.find('scale').parameters.by);
+  },
   async 'connects all kinds of fields'() {
     const { app } = await window.start();
     const form = document.createElement('form');
@@ -168,6 +217,9 @@ const EXPECTED = {
     ['Start', 'Older', 'Newest'],
     ['Newest', 'Start', 'Older'],
   ],
+  'draws one after another, and only the newest': [['2,4'], ['2,4', '3,6', '7,14']],
+  'draws again after a drawing that failed': [['2,4', '4,8'], true],
+  'a form that was disconnected does nothing': [2, 2, 2, 3],
   'connects all kinds of fields': [
     ['2', false, true, false],
     { by: 7, isRounded: true, mode: 'b', unit: 'km' },

@@ -22,6 +22,13 @@ The packages have no releases yet, so everything is in one list, with the newest
 
 ### Fixed
 
+- An `arrangement` in a file, or from a merge, that computes something else than its version is no longer used. Before, a
+  version could show results that were not its own.
+- A view that draws asynchronously is drawn once at a time. Before, an old drawing that took long could replace a newer one.
+- The function that `app.bind` returns also stops the form from changing the app. Before, it only stopped the other direction.
+- Previews that were rejected or replaced no longer stay in memory.
+- In the tutorials, "Run all up to here" stops at the first cell that fails, and cells say if their output is from older
+  code.
 - A persistent `cache` no longer has results that depend on a random module. Another engine could take one that was made
   from other data.
 - `EngineClient` forgets values and requests when a project is opened or stopped. Before, a new project could get values

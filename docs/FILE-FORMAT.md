@@ -54,7 +54,8 @@ These can change at any time, and an app can add its own. Known names are
 - `hidden`: `true` if a version is hidden, along with everything made from it
 - `preferred`: `true` for the best version
 - `arrangement`: a pipeline that computes the same as that of the version, but is shown in another way. Someone moved a module, or
-  chose another color.
+  chose another color. A program that has the module types checks this, and shows the version as it is recorded if the
+  arrangement would compute anything else.
 
 ### Arrays
 

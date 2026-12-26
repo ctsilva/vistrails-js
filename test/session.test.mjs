@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { History, isHidden, Session } from '@vistrails/dataflow';
+import { Engine, History, isHidden, openDocument, saveDocument, Session } from '@vistrails/dataflow';
 import { birdModules, birdsPerHabitat } from '../examples/birds/birds.mjs';
 
 const weeks = (min) => birdsPerHabitat.configure('season', { column: 'week', min });
@@ -132,6 +132,60 @@ test('a change of a view belongs to the version that is shown', () => {
   );
   paint(original);
   assert.equal(session.current.annotations.arrangement, undefined);
+});
+
+/** A copy of a history in which the arrangement of the open version was changed, as another program could do. */
+function rearranged(history, change) {
+  const file = JSON.parse(saveDocument({ history }));
+  change(file.annotations[file.current].arrangement);
+  return openDocument(JSON.stringify(file)).history;
+}
+const parametersIn = ({ modules }, name) => modules.find((module) => module.name === name).parameters;
+
+test('how a version is shown cannot change what it computes', async () => {
+  const history = History.start(birdsPerHabitat.toJSON());
+  new Session(birdModules, history).edit(birdsPerHabitat.configure('chart', { color: 'red' }));
+  const colorOf = (session) => session.pipeline.find('chart').parameters.color;
+
+  const wrong = rearranged(history, (arrangement) => (parametersIn(arrangement, 'season').min = 22));
+  const session = new Session(birdModules, wrong);
+  assert.ok(session.pipeline.computesLike(birdsPerHabitat));
+  assert.equal(colorOf(session), '#106780');
+  const engine = new Engine(birdModules);
+  await engine.run(session.pipeline);
+  const bars = await engine.value(session.pipeline.output('count.bars'));
+  assert.deepEqual(
+    bars.map(({ value }) => value),
+    [11, 10],
+  );
+
+  // The same if it comes from a merge
+  const merged = History.start(birdsPerHabitat.toJSON());
+  merged.merge(wrong);
+  for (const version of merged.versions)
+    assert.ok(new Session(birdModules, merged).pipelineOf(version).computesLike(birdsPerHabitat));
+
+  // Another color is fine, also if a module is missing here.
+  const blue = rearranged(history, (arrangement) => (parametersIn(arrangement, 'chart').color = 'blue'));
+  assert.equal(colorOf(new Session(birdModules, blue)), 'blue');
+  for (const missing of ['table.chart', 'table.join']) {
+    const others = birdModules.filter(({ name }) => name !== missing);
+    assert.equal(colorOf(new Session(others, blue)), 'blue', missing);
+  }
+});
+
+test('a preview that nobody keeps leaves nothing behind', () => {
+  const session = newSession();
+  for (let min = 1; min <= 20; min++) {
+    session.edit(weeks(min));
+    session.propose('Try');
+    assert.equal(session.pipeline.find('season').parameters.min, min);
+    // Half of them are not rejected, but replaced.
+    if (min % 2) session.reject();
+  }
+  session.reject();
+  assert.equal(session.versions.length, 2);
+  assert.ok(session.pipelines.size <= 2, `${session.pipelines.size} pipelines`);
 });
 
 test('a session remembers where redo goes', () => {

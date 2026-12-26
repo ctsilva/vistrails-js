@@ -119,7 +119,10 @@ export class Session {
     const { arrangement } = version.annotations as { arrangement?: PipelineDescription };
     const known = this.pipelines.get(version.id);
     if (known && known.arrangement === arrangement) return known.pipeline;
-    const pipeline = Pipeline.open(this.available, arrangement ?? version.state);
+    const original = Pipeline.open(this.available, version.state);
+    const arranged = arrangement && Pipeline.open(this.available, arrangement);
+    // A file or another history can have a wrong arrangement. What the version says counts.
+    const pipeline = arranged && isArrangementOf(arranged, original) ? arranged : original;
     this.pipelines.set(version.id, { arrangement, pipeline });
     return pipeline;
   }
@@ -176,7 +179,7 @@ export class Session {
     this.change(() => {
       this.trial = null;
       if (!this.draft && pipeline.computesLike(settled)) return this.arrange(pipeline);
-      this.proposal = undefined;
+      this.dropProposal();
       this.draft = pipeline.computesLike(this.pipelineOf(this.current)) ? null : pipeline;
     });
   }
@@ -210,7 +213,7 @@ export class Session {
     if (!this.proposal && !this.draft) return this.revert();
     this.change(() => {
       this.trial = null;
-      this.proposal = undefined;
+      this.dropProposal();
       this.draft = null;
     });
   }
@@ -246,6 +249,13 @@ export class Session {
     this.annotate(this.current, { arrangement: isOriginal ? undefined : description });
   }
 
+  /** Forget the preview, along with its pipeline. */
+  private dropProposal(): void {
+    const { proposal } = this;
+    this.proposal = undefined;
+    for (const { id } of proposal?.versions ?? []) if (!this.history.step(id)) this.pipelines.delete(id);
+  }
+
   private change(change: () => void): void {
     if (this.isChanging) return change();
     this.isChanging = true;
@@ -261,4 +271,9 @@ export class Session {
   private notify(): void {
     for (const listener of this.listeners) listener();
   }
+}
+
+/** Whether what can run here is the same in both. The rest gives no results without the types that are missing. */
+function isArrangementOf(arranged: Pipeline, original: Pipeline): boolean {
+  return arranged.computesLike(original) || arranged.expanded.runnable.computesLike(original.expanded.runnable);
 }

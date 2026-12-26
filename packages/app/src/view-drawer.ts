@@ -1,11 +1,14 @@
 /**
  * @module ViewDrawer
  * Draws the views of a pipeline when their inputs are there, and only if something changed for them.
+ *
+ * A view that takes time, for example to load a picture, is drawn once at a time. What changes meanwhile waits, and then
+ * only the newest is drawn. So an old drawing never ends up over a newer one.
  */
 import { loadInputs, statusOf, type Pipeline } from '@vistrails/dataflow';
 import type { AppEngine } from './app.ts';
 
-/** Draws a view.
+/** Draws a view. If this returns a promise, the view is not drawn again before that is settled.
  * @param inputs - The values at its inputs, by port.
  * @param parameters - Its parameters, with defaults and with the settings that it shares.
  * @returns Optionally a picture of the view, as a data URL. */
@@ -24,7 +27,10 @@ export class ViewDrawer {
   private readonly engine: AppEngine;
   private readonly views: Record<string, DrawView>;
   private readonly viewTypes: Record<string, DrawElement>;
+  /** The last drawing of each view that was asked for. */
   private readonly drawings = new Map<string, Drawing>();
+  /** Settled once a view has no drawing left that is going on or waits. */
+  private readonly busy = new Map<string, Promise<unknown>>();
   private readonly elements = new Map<string, HTMLElement>();
   private readonly composites = new Map<string, HTMLElement>();
 
@@ -69,6 +75,8 @@ export class ViewDrawer {
       if (isPossible && this.elementOf(name, pipeline)) continue;
       element.replaceChildren();
       this.drawings.delete(name);
+      // A drawing that is going on could still fill it.
+      void this.busy.get(name)?.then(() => this.drawings.has(name) || element.replaceChildren());
       if (!pipeline.find(name)) this.elements.delete(name);
     }
   }
@@ -87,14 +95,21 @@ export class ViewDrawer {
         const signature = pipeline.signatures.get(name)!;
         const known = this.drawings.get(name);
         if (known?.signature === signature) return known.picture;
-        const isLatest = () => latest().signatures.get(name) === signature;
-        const picture = this.drawView(name, view, pipeline, isLatest);
-        const drawing = { signature, picture };
+        const drawing: Drawing = { signature, picture: Promise.resolve() };
         this.drawings.set(name, drawing);
-        picture.catch(() => {
+        const isLatest = () => this.drawings.get(name) === drawing && latest().signatures.get(name) === signature;
+        const forget = () => {
           // It can be tried again.
           if (this.drawings.get(name) === drawing) this.drawings.delete(name);
-        });
+        };
+        const before = this.busy.get(name);
+        const picture = this.drawView(name, view, pipeline, isLatest, forget);
+        drawing.picture = picture;
+        // If this fails early, the one before can still be going on.
+        this.busy.set(
+          name,
+          picture.catch(forget).then(() => before),
+        );
         return picture;
       });
     return (await Promise.all(pictures)).find((picture) => typeof picture === 'string');
@@ -105,13 +120,10 @@ export class ViewDrawer {
     view: DrawView,
     pipeline: Pipeline,
     isLatest: () => boolean,
+    forget: () => void,
   ): Promise<string | void> {
-    const inputs = await loadInputs(this.engine, pipeline, name);
-    if (!isLatest()) {
-      // It was not drawn, so remember nothing.
-      if (this.drawings.get(name)?.signature === pipeline.signatures.get(name)) this.drawings.delete(name);
-      return;
-    }
+    const [inputs] = await Promise.all([loadInputs(this.engine, pipeline, name), this.busy.get(name)]);
+    if (!isLatest()) return forget();
     const defaults = pipeline.typeOf(name).resolve(pipeline.find(name)!.parameters, inputs);
     return view(inputs, { ...defaults, ...pipeline.parametersOf(name) });
   }

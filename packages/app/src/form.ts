@@ -10,10 +10,11 @@ import type { App } from './app.ts';
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
-/** @returns A function that ends this. */
+/** @returns A function that ends this, in both directions. */
 export function bindForm(app: App, form: HTMLFormElement): () => void {
-  form.addEventListener('submit', (event) => event.preventDefault());
-  form.addEventListener('input', ({ target }) => {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const update = ({ target }: Event) => {
     const field = target as Field;
     const place = placeOf(field);
     if (!place || !field.validity.valid) return;
@@ -22,12 +23,17 @@ export function bindForm(app: App, form: HTMLFormElement): () => void {
     // Undefined lets the module choose. Without `data-optional`, an empty number field means that someone is typing.
     if (isEmpty && 'optional' in field.dataset) app.adjust(place.module, { [place.parameter]: undefined });
     else if (!Number.isNaN(value)) app.adjust(place.module, { [place.parameter]: value });
-  });
-  form.addEventListener('change', () => void app.commit());
+  };
+  form.addEventListener('submit', (event) => event.preventDefault(), { signal });
+  form.addEventListener('input', update, { signal });
+  form.addEventListener('change', () => void app.commit(), { signal });
   const show = () => showParameters(app, form);
   const stop = app.subscribe(show);
   show();
-  return stop;
+  return () => {
+    controller.abort();
+    stop();
+  };
 }
 
 function placeOf({ name }: Field): { module: string; parameter: string } | undefined {
