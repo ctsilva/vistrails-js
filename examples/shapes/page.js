@@ -3,7 +3,9 @@
  * of shapes.
  */
 import { History } from '@vistrails/history';
-import { versionTree } from './version-tree.js';
+import { ProvenancePanel } from '@vistrails/provenance-view';
+import '@vistrails/provenance-view/theme.css';
+import '@vistrails/provenance-view/style.css';
 
 const name = document.getElementById('who');
 name.value = localStorage.getItem('shapes-who') ?? name.value;
@@ -15,6 +17,7 @@ history.subscribe(() => localStorage.setItem('shapes', history.save()));
 name.onchange = () => {
   history.who = name.value;
   localStorage.setItem('shapes-who', name.value);
+  panel.show(history);
 };
 
 // The drawing. Nothing here knows about versions
@@ -30,8 +33,16 @@ function draw(shapes) {
     )
     .join('');
 }
-history.subscribe(() => draw(history.state));
-draw(history.state);
+const drawingAsText = () => new XMLSerializer().serializeToString(canvas);
+
+function update() {
+  draw(history.state);
+  // For the gallery. Saying something about a version calls this again, and then there is a picture.
+  if (!history.current.annotations.picture)
+    history.annotate(history.current, { picture: 'data:image/svg+xml,' + encodeURIComponent(drawingAsText()) });
+}
+history.subscribe(update);
+update();
 
 // What people can do. Each of these makes a version
 
@@ -81,7 +92,7 @@ const say = (text) => (document.querySelector('output').textContent = text);
 
 /** A picture is not a version, but it is made from one. */
 function makePicture() {
-  const svg = new XMLSerializer().serializeToString(canvas);
+  const svg = drawingAsText();
   const step = history.record({ from: { shapes: history.current }, to: { svg }, label: 'Picture' });
   const labels = history.trace(step).map(({ label }) => label);
   say(`This picture comes from: ${labels.slice(0, -1).join(' → ')}`);
@@ -119,4 +130,10 @@ const buttons = {
   open: () => document.getElementById('file').click(),
 };
 for (const [id, onclick] of Object.entries(buttons)) document.getElementById(id).onclick = onclick;
-document.querySelector('aside').append(versionTree(history));
+
+const panel = new ProvenancePanel({
+  describe: ({ who }) => ({ detail: who === history.who ? '' : who }),
+});
+panel.show(history);
+panel.setOpen(true);
+document.querySelector('aside').append(panel.element);

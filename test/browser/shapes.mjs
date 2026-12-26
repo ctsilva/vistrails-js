@@ -32,7 +32,13 @@ export async function run(page) {
   await app.locator('.run').click();
   await finish('shapes.js');
   const shapes = app.locator('.out > svg polygon');
-  const versions = app.locator('.versions button');
+  const versions = app.locator('.pv-node b');
+  // The tree folds long chains, but this has all versions.
+  const hasVersions = (count) =>
+    app
+      .locator('.pv-toggle')
+      .filter({ hasText: `Versions · ${count}` })
+      .waitFor();
   const press = (name) => app.locator('.out > button').getByText(name, { exact: true }).click();
   await press('Add box');
   await press('Add triangle');
@@ -46,7 +52,7 @@ export async function run(page) {
   await page.mouse.move(box.x + 60, box.y + 40);
   await page.mouse.move(box.x + 108, box.y + 48);
   assert.ok((await shapes.first().boundingBox()).x > box.x + 90);
-  assert.equal(await versions.count(), 3);
+  await hasVersions(3);
   await page.mouse.up();
   assert.equal(await versions.last().textContent(), 'Move box');
 
@@ -54,19 +60,30 @@ export async function run(page) {
   const triangle = await shapes.nth(1).boundingBox();
   const middle = [triangle.x + triangle.width / 2, triangle.y + triangle.height / 2];
   await page.mouse.click(...middle);
-  assert.equal(await versions.count(), 4);
+  await hasVersions(4);
   // Longer than a double click, so that the next one is not a third
   await page.waitForTimeout(600);
   await page.mouse.dblclick(...middle);
-  assert.equal(await versions.last().textContent(), 'Delete triangle');
+  await hasVersions(5);
+  assert.deepEqual(await versions.allTextContents(), ['Start', 'Delete triangle']);
   assert.equal(await shapes.count(), 1);
 
   // Going back and adding makes a branch
-  await versions.nth(2).click();
+  await app.locator('.pv-diagram').getByText('+', { exact: true }).click();
+  await app.locator('.pv-node').filter({ hasText: 'Add triangle' }).click();
   assert.equal(await shapes.count(), 2);
   await press('Add box');
   assert.equal(await shapes.count(), 3);
-  assert.equal(await versions.count(), 6);
+  await hasVersions(6);
   await press('Undo');
   assert.equal(await shapes.count(), 2);
+
+  // The panel compares drawings, and has a picture of each
+  await app.locator('.pv-node').filter({ hasText: 'Move box' }).click();
+  await app.getByRole('button', { name: 'Compare', exact: true }).click();
+  assert.match(await app.locator('.pv-comparison li').innerText(), /^box\s+x 20 → \d+\s+y 20 → \d+$/);
+  await app.getByRole('button', { name: 'Done', exact: true }).click();
+  await app.getByRole('button', { name: 'Gallery', exact: true }).click();
+  assert.equal(await app.locator('.pv-gallery img').count(), 6);
+  assert.equal(await app.getByRole('button', { name: 'Dataflow', exact: true }).count(), 0);
 }

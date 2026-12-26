@@ -2,7 +2,7 @@
  * @module Dates
  * When versions were made.
  */
-import type { Version } from '@vistrails/dataflow';
+import type { Version } from './work.ts';
 
 /** Date and time in the style of the user's language. */
 export function dateText({ when }: Version): string {

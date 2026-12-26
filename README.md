@@ -56,7 +56,7 @@ the answer. A colleague needs the saved file and the modules. The file has the t
 | `@vistrails/dataflow` | Pipelines, the engine, the record of what ran, tracing and sessions. Depends only on `@vistrails/history`. Works in browsers, workers and Node. |
 | `@vistrails/history` | Versions of anything, and what came from what. For apps without a pipeline, this is all they need. No dependencies |
 | `@vistrails/runner` | Runs pipelines in a Web Worker, and decides when: quick changes at once, slow ones when asked |
-| `@vistrails/provenance-view` | A panel with the version tree, gallery, search, notes, previews and the dataflow |
+| `@vistrails/provenance-view` | A panel with the version tree, gallery, search, notes and comparisons, for any history. With a pipeline, also previews and the dataflow |
 | `@vistrails/editor` | Optional: lets people build the pipeline themselves, from a list of modules |
 
 They work on any kind of data, and in plain JavaScript or TypeScript. No framework is needed.
@@ -145,7 +145,7 @@ Either run `npm run build:libs` here after each change, or use the sources direc
 `vistrails-source`: in Vite as `resolve.conditions`, in TypeScript as `customConditions`, and in Node as
 `--conditions=vistrails-source`.
 
-An app that computes nothing needs only one package:
+An app that computes nothing needs only `@vistrails/history`, and the panel if it should show the versions:
 
 ```js
 import { History } from '@vistrails/history';
@@ -155,6 +155,10 @@ history.subscribe(() => draw(history.state));
 history.change('Add box', [...history.state, box]); // a new version
 history.undo();
 const file = history.save();
+
+const panel = new ProvenancePanel(); // from @vistrails/provenance-view
+panel.show(history);
+document.body.append(panel.element);
 ```
 
 ## Apps

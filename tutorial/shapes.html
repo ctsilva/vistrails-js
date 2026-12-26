@@ -35,8 +35,9 @@
         </p>
         <p>
           This is the <em>shapes</em> example of the VisTrails SDK, which gave the same abilities to desktop programs.
-          The app computes nothing, so it needs no modules and no pipeline, only <code>@vistrails/history</code>. You
-          can start here, or with <a href="./first-app.html">Your first app</a>, which is about computations.
+          The app computes nothing, so it needs no modules and no pipeline, only <code>@vistrails/history</code>, and a
+          panel to show it. You can start here, or with <a href="./first-app.html">Your first app</a>, which is about
+          computations.
         </p>
         <p>
           The code on this page runs in the page. Change it, and press <strong>Run</strong>. Later cells use the names
@@ -78,7 +79,7 @@
                 return element;
               }
 
-              const canvas = create('svg', { viewBox: '0 0 480 300' });
+              const canvas = create('svg', { viewBox: '0 0 480 360' });
               canvas.style.cssText = 'display: block; background: #f1f6fa; touch-action: none; user-select: none';
 
               function draw(shapes) {
@@ -203,38 +204,28 @@
         <section id="tree">
           <h2>5. The version tree</h2>
           <p>
-            Each version knows its <code>parent</code>, the one that it was made from. That is enough to draw them all.
-            A click opens a version with <code>go</code>:
+            The panel of <code>@vistrails/provenance-view</code> shows any history. We give it two things that it cannot
+            know: a picture of each version, and a few words to show below its name. Here these are who made it, if that
+            was someone else.
           </p>
           <figure class="cell" data-app data-title="Show the versions">
             <script type="text/plain">
-              const tree = document.createElement('div');
-              tree.className = 'versions';
+              import { ProvenancePanel } from '@vistrails/provenance-view';
 
-              function drawTree() {
-                const children = Map.groupBy(history.versions, ({ parent }) => parent);
-                const rows = [];
-                // A line of versions stays in its column. Only branches are indented.
-                const visit = (version, level) => {
-                  const { label, who, when } = version;
-                  const row = document.createElement('button');
-                  row.textContent = who === history.who ? label : `${label} · ${who}`;
-                  row.title = `${who}, ${when.toLocaleString()}`;
-                  row.style.marginLeft = `${20 * level}px`;
-                  row.ariaCurrent = version === history.current;
-                  row.onclick = () => history.go(version);
-                  rows.push(row);
-                  const [first, ...others] = children.get(version) ?? [];
-                  for (const other of others) visit(other, level + 1);
-                  if (first) visit(first, level);
-                };
-                for (const version of children.get(undefined)) visit(version, 0);
-                tree.replaceChildren(...rows);
+              function addPicture() {
+                if (history.current.annotations.picture) return;
+                const svg = new XMLSerializer().serializeToString(canvas);
+                history.annotate(history.current, { picture: 'data:image/svg+xml,' + encodeURIComponent(svg) });
               }
+              history.subscribe(addPicture);
+              addPicture();
 
-              history.subscribe(drawTree);
-              drawTree();
-              out.append(tree);
+              const panel = new ProvenancePanel({
+                describe: ({ who }) => ({ detail: who === history.who ? '' : who }),
+              });
+              panel.show(history);
+              panel.setOpen(true);
+              out.append(panel.element);
             </script>
           </figure>
           <p class="try">
@@ -242,9 +233,16 @@
             the shapes that you added before are still in the first one. An ordinary undo list would have dropped them.
           </p>
           <p>
-            People can also say something about a version:
-            <code>history.annotate(version, { label: 'Best one', note: 'Why' })</code>. This changes nothing that was
-            recorded.
+            The tree folds long chains of versions, and the + button shows them. Look at the gallery too, write a note
+            on a version, mark the one that you like best, and compare two of them.
+          </p>
+          <p>
+            What people say about a version changes nothing that was recorded. Code can do it as well, as it did for the
+            pictures: <code>history.annotate(version, { note: 'Why' })</code>.
+          </p>
+          <p>
+            You can also draw the versions yourself. Each one knows its <code>parent</code>, the one that it was made
+            from, and <code>history.go(version)</code> opens it.
           </p>
         </section>
 
@@ -371,8 +369,9 @@
           <h2>11. The whole app</h2>
           <p>
             These are the cells that belong to the app, as one file. To use it in a page of your own, add
-            <code>const out = document.body;</code> after the import. <code>examples/shapes</code> is a similar app as a
-            page, which can also open files and put them together.
+            <code>const out = document.body;</code> after the imports, and the styles of the panel, as in
+            <a href="./first-app.html#versions">the first tutorial</a>. <code>examples/shapes</code> is a similar app as
+            a page, which can also open files and put them together.
           </p>
           <figure class="cell" data-whole data-title="shapes.js"></figure>
         </section>
@@ -382,8 +381,8 @@
           <p>
             Suppose that the app also counts the shapes, or finds the area that they cover, and that this takes long.
             Then it helps to describe the computation as a <a href="./first-app.html">pipeline</a>. The list of shapes
-            is a parameter of its first module, and the state of the history is the whole pipeline. You also get the
-            panel, with a gallery and search.
+            is a parameter of its first module, and the state of the history is the whole pipeline. The panel then also
+            shows the dataflow.
           </p>
           <p>
             There, a change is usually a preview until someone accepts it. That is right for settings, which people try

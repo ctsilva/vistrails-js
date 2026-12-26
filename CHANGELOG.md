@@ -15,7 +15,7 @@ The packages have no releases yet, so everything is in one list, with the newest
   - `History` changes, and its methods no longer return a new one. `History.start(state, { label, who })` starts one.
   - `session.recordRun(engine.steps)` records what ran. `startApp` does this by itself. `saveDocument` no longer takes `steps`.
   - `session.annotate(version, { label, note, picture, hidden, preferred })` replaces `rename`, `setPicture`, `hide`, `reveal`
-    and `togglePreferred`, and is like `history.annotate`.
+    and `togglePreferred`, and is like `history.annotate`, which keeps the same rules.
   - The type `Step` of `@vistrails/dataflow` is now `ModuleRun`, because `@vistrails/history` has steps of its own.
 - **Version 2 of the file format.** `openDocument` reads version 1. Older programs refuse the new files.
 - Apps that install the packages from a folder also need `@vistrails/history`.
@@ -32,11 +32,14 @@ The packages have no releases yet, so everything is in one list, with the newest
 
 ### Added
 
+- **The version tree looks as in VisTrails**: blue ellipses for your versions, orange ones for those of others, and a golden
+  border for the current one.
+- **The panel shows any history**, also without a pipeline: `panel.show(history)`.
 - **Who** made a version, with the option `who` of `startApp`, and **when** each module started and ended.
 - **Failures** are in the record, with their message.
 - **What came from what**, across versions and runs: `history.trace` and `history.usesOf`.
 - **Histories that were made apart** can be put together: `history.fork` and `history.merge`.
-- The shapes tutorial and `examples/shapes` show an app that needs only `@vistrails/history`.
+- The shapes tutorial and `examples/shapes` show an app without a pipeline, with `@vistrails/history` and the panel.
 
 - **Checking relations**: the record has a hash of them, so `verify` notices if a result now comes from other rows. There are
   two new verdicts, `other-relations` and `values-only`, which is for older files. `trace` and `follow` refuse relations that

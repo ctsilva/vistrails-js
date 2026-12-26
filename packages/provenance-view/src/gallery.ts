@@ -2,9 +2,10 @@
  * @module Gallery
  * Shows the pictures of the versions, newest first.
  */
-import type { Session, Version } from '@vistrails/dataflow';
 import { oldestFirst } from './dates.ts';
 import { create } from './elements.ts';
+import type { Outlined } from './outline.ts';
+import type { Version } from './work.ts';
 
 export interface GalleryOptions {
   detailOf(version: Version): string;
@@ -16,7 +17,7 @@ export interface GalleryOptions {
 
 export function drawGallery(
   container: HTMLElement,
-  { versions, current, preferred }: Pick<Session, 'versions' | 'current' | 'preferred'>,
+  { versions, current, preferred }: Outlined,
   { detailOf, select, isShown, other }: GalleryOptions,
 ): void {
   const cards = oldestFirst(versions)

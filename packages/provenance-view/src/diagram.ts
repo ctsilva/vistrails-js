@@ -1,6 +1,6 @@
 /**
  * @module Diagram
- * Draws a tree as buttons joined by lines.
+ * Draws a tree as buttons joined by lines. It looks as in VisTrails: ellipses, with small boxes on the lines.
  *
  * Nodes are as wide as their text. The elements stay from one update to the next, so nodes glide
  * to their new places and keep the keyboard focus. A line can carry a small box that opens or
@@ -33,8 +33,8 @@ export interface DiagramNode {
   isCurrent: boolean;
   /** The node does not matter now. A line between two such nodes is faint. */
   isDimmed: boolean;
-  /** From 0 for the oldest to 1 for the newest. */
-  recency: number;
+  /** How strong its color is, up to 1. */
+  strength: number;
   onClick(): void;
   /** Clicking the current node edits this name, and every letter counts at once. */
   editing?: { name: string; rename(name: string): void };
@@ -64,12 +64,12 @@ class Item {
   from: Point = { x: 0, y: 0 };
   to: Point = { x: 0, y: 0 };
 
-  fill({ title, subtitle, tooltip, classes, isCurrent, recency, onClick, editing, box }: DiagramNode): void {
+  fill({ title, subtitle, tooltip, classes, isCurrent, strength, onClick, editing, box }: DiagramNode): void {
     this.name.textContent = title;
     this.detail.textContent = subtitle;
     this.button.title = tooltip;
     this.button.className = ['pv-node', ...classes].join(' ');
-    this.button.style.setProperty('--pv-recency', String(recency));
+    this.button.style.setProperty('--pv-strength', String(strength));
     this.button.setAttribute('aria-current', String(isCurrent));
     const canEdit = isCurrent && !!editing;
     this.button.classList.toggle('pv-editable', canEdit);
@@ -129,13 +129,16 @@ class Item {
       this.field.style.width = this.width + 'px';
     }
     if (!this.parent) return;
-    const start = { x: this.parent.at!.x, y: this.parent.at!.y + NODE_HEIGHT };
+    // From center to center. The nodes cover the ends.
+    const start = { x: this.parent.at!.x, y: this.parent.at!.y + NODE_HEIGHT / 2 };
+    const end = { x, y: y + NODE_HEIGHT / 2 };
     this.line.setAttribute('x1', String(start.x));
     this.line.setAttribute('y1', String(start.y));
-    this.line.setAttribute('x2', String(x));
-    this.line.setAttribute('y2', String(y));
-    this.box.style.left = (start.x + x) / 2 + 'px';
-    this.box.style.top = (start.y + y) / 2 + 'px';
+    this.line.setAttribute('x2', String(end.x));
+    this.line.setAttribute('y2', String(end.y));
+    this.box.style.left = (start.x + end.x) / 2 + 'px';
+    this.box.style.top = (start.y + end.y) / 2 + 'px';
+    this.box.style.rotate = Math.atan2(start.x - end.x, end.y - start.y) + 'rad';
   }
 
   remove(): void {

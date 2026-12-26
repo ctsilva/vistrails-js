@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Engine, Pipeline } from '@vistrails/dataflow';
 import { birdModules, birdsPerHabitat as birds, chart, filter, readTable } from '../examples/birds/birds.mjs';
 import { listDifferences } from '../packages/provenance-view/src/differences.ts';
+import { listStateDifferences } from '../packages/provenance-view/src/state-differences.ts';
 
 const from = (min) => birds.configure('season', { column: 'week', max: 30, min });
 
@@ -57,4 +58,27 @@ test('long values and new versions of a module are short', () => {
     new Pipeline([newChart]).add('chart', newChart),
   );
   assert.deepEqual(difference.lines, ['table.chart/1 → table.chart/2']);
+});
+
+test('states without a pipeline can be compared', () => {
+  const box = { id: 'a', name: 'Box', x: 1, style: { color: 'red' } };
+  const circle = { id: 'b', x: 5 };
+  assert.deepEqual(listStateDifferences([box, circle], [{ id: 'c' }, { ...box, x: 2, style: { color: 'blue' } }]), [
+    { title: 'Item 1', kind: 'added', lines: [] },
+    { title: 'Box', kind: 'changed', lines: ['x 1 → 2', 'style.color red → blue'] },
+    { title: 'Item 2', kind: 'removed', lines: [] },
+  ]);
+  const before = { size: 1, points: Float32Array.of(1, 2), same: [1] };
+  assert.deepEqual(listStateDifferences(before, { size: 2, points: Float32Array.of(1, 3), same: [1] }), [
+    { title: 'size', kind: 'changed', lines: ['1 → 2'] },
+    { title: 'points', kind: 'changed', lines: ['value differs'] },
+  ]);
+  assert.deepEqual(listStateDifferences(before, structuredClone(before)), []);
+  assert.equal(listStateDifferences(1, 2).length, 1);
+  const many = Array.from({ length: 100 }, (_, i) => i);
+  const [last, ...others] = listStateDifferences(
+    many,
+    many.map((i) => i + 1),
+  ).reverse();
+  assert.deepEqual([last.title, others.length], ['and 80 more', 20]);
 });

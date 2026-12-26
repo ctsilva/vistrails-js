@@ -57,7 +57,12 @@ export class Session {
 
   /** The version that the user marked as the best one. */
   get preferred(): Version | undefined {
-    return this.versions.find(({ annotations }) => annotations.preferred);
+    return this.shown.preferred;
+  }
+
+  /** Who works here now. */
+  get who(): string | undefined {
+    return this.history.who;
   }
 
   /** Changes with everything but an adjustment. */
@@ -218,58 +223,27 @@ export class Session {
     this.change(() => recordRun(this.shown, this.current, this.pipelineOf(this.current), steps, options));
   }
 
-  /**
-   * Say something about a version, as `history.annotate` does. With `undefined`, something is removed.
-   *
-   * - A `label` cannot be empty. An empty `note` is removed.
-   * - `hidden` hides a version and everything made from it. If the current version is among them, its parent is selected.
-   *   Nothing is deleted.
-   * - Only one version can be `preferred`, so the mark goes away from any other.
-   *
-   * @throws If the first version, or any during a preview, should be hidden.
-   */
-  annotate(version: VersionId, { ...annotations }: Annotations): void {
-    const known = this.shown.step(version.id);
-    if (!known) throw Error('There is no such version');
-    const { label, note, hidden, preferred } = annotations;
-    if ('label' in annotations && !label?.trim()) throw Error('A version needs a name');
-    if (note !== undefined) annotations.note = note.trim() || undefined;
-    for (const mark of ['hidden', 'preferred']) if (annotations[mark] === false) annotations[mark] = undefined;
-    if (hidden) this.assertHideable(known);
+  /** Say something about a version, as `history.annotate` does.
+   * @throws If a version should be hidden or preferred during a preview. */
+  annotate(version: VersionId, annotations: Annotations): void {
+    const { hidden, preferred } = annotations;
+    if (!this.shown.step(version.id)) throw Error('There is no such version');
+    if (this.isPreview && (hidden || preferred)) throw Error('Accept or reject the preview first');
     this.change(() => {
-      // After a merge, several can have the mark.
-      if (preferred)
-        for (const other of this.versions)
-          if (other.annotations.preferred) this.annotateAll(other, { preferred: undefined });
-      this.annotateAll(version, annotations);
-      if (hidden) this.leave(known);
+      // A previewed version is not in the accepted history.
+      for (const history of [this.history, this.proposal])
+        if (history?.step(version.id)) history.annotate(version, annotations);
+      if (!hidden) return;
+      this.draft = null;
+      this.trial = null;
     });
-  }
-
-  private assertHideable({ parent }: Version): void {
-    if (this.isPreview) throw Error('Accept or reject the preview first');
-    if (!parent) throw Error('The first version cannot be hidden');
-  }
-
-  /** Go to the parent of a version, if this or one that was made from it is shown. */
-  private leave({ id, parent }: Version): void {
-    this.draft = null;
-    this.trial = null;
-    for (let at: Version | undefined = this.history.current; at; at = at.parent)
-      if (at.id === id) return this.history.go(parent!);
-  }
-
-  /** Wherever the version exists. A previewed one is not in the accepted history. */
-  private annotateAll(version: VersionId, annotations: Annotations): void {
-    for (const history of [this.history, this.proposal])
-      if (history?.step(version.id)) history.annotate(version, annotations);
   }
 
   /** A version cannot change, so how it is shown is an annotation. */
   private arrange(pipeline: Pipeline): void {
     const description = pipeline.toJSON();
     const isOriginal = contentId(description) === contentId(this.current.state);
-    this.annotateAll(this.current, { arrangement: isOriginal ? undefined : description });
+    this.annotate(this.current, { arrangement: isOriginal ? undefined : description });
   }
 
   private change(change: () => void): void {

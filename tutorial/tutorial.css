@@ -242,19 +242,3 @@ nav .home {
   text-align: left;
   cursor: pointer;
 }
-
-.cell .versions button {
-  display: block;
-  margin: 0;
-  border: 0;
-  border-radius: 6px;
-  padding: 2px 10px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.cell .versions button[aria-current='true'] {
-  background: #1a62c5;
-  color: #fff;
-}

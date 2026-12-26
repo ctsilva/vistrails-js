@@ -2,10 +2,10 @@
  * @module VersionTree
  * Draws the outline of a history as a tree.
  */
-import type { Version } from '@vistrails/dataflow';
 import { oldestFirst } from './dates.ts';
 import { Diagram, type DiagramNode } from './diagram.ts';
 import { outlineVersions, type Outlined, type OutlineNode } from './outline.ts';
+import type { Version, Work } from './work.ts';
 
 export interface TreeOptions {
   /** Second line of a node. */
@@ -22,6 +22,9 @@ export interface TreeOptions {
   other?: string;
 }
 
+/** The versions, and who looks at them. */
+type TreeOf = Outlined & Pick<Work, 'who'>;
+
 export class VersionTree {
   private readonly diagram: Diagram;
   /** Versions that the user asked to see although they are routine. */
@@ -31,17 +34,17 @@ export class VersionTree {
     this.diagram = new Diagram(container);
   }
 
-  draw(history: Outlined, options: TreeOptions): void {
-    const positions = new Map(oldestFirst(history.versions).map(({ id }, i) => [id, i]));
+  draw(history: TreeOf, options: TreeOptions): void {
+    const strengths = strengthsOf(history);
     this.diagram.update(
       this.outline(history, options).map((node) => ({
-        ...describeNode(node, positions, history, options),
+        ...describeNode(node, strengths, history, options),
         box: this.describeBox(node, history, options),
       })),
     );
   }
 
-  private outline(history: Outlined, { found, showsHidden, other }: TreeOptions): OutlineNode[] {
+  private outline(history: TreeOf, { found, showsHidden, other }: TreeOptions): OutlineNode[] {
     const expanded = other === undefined ? this.expanded : new Set([...this.expanded, other]);
     return outlineVersions(history, { expanded, found, showsHidden });
   }
@@ -49,7 +52,7 @@ export class VersionTree {
   /** The box shows the versions that a line stands for, or hides them again. */
   private describeBox(
     { skipped, collapsible }: OutlineNode,
-    history: Outlined,
+    history: TreeOf,
     options: TreeOptions,
   ): DiagramNode['box'] {
     const isOpen = !skipped.length;
@@ -74,10 +77,18 @@ export class VersionTree {
   }
 }
 
+/** As in VisTrails, newer versions have a stronger color. The user's own versions and those of others count apart. */
+function strengthsOf({ versions, who }: TreeOf): Map<string, number> {
+  const groups = [true, false].map((isOwn) =>
+    oldestFirst(versions).filter((version) => (version.who === who) === isOwn),
+  );
+  return new Map(groups.flatMap((group) => group.map(({ id }, i) => [id, (i + 1) / group.length])));
+}
+
 function describeNode(
   { version, parent }: OutlineNode,
-  positions: ReadonlyMap<string, number>,
-  { versions, current, preferred }: Outlined,
+  strengths: ReadonlyMap<string, number>,
+  { current, preferred, who }: TreeOf,
   { detailOf, select, rename, found, isPreview, other }: TreeOptions,
 ): DiagramNode {
   const { id, label, note } = version;
@@ -87,6 +98,7 @@ function describeNode(
   const title = (isPreferred ? '★ ' : '') + label;
   const subtitle = [detailOf(version), note && 'note'].filter(Boolean).join(' · ');
   const looks = {
+    'pv-by-others': version.who !== who,
     'pv-preferred': isPreferred,
     'pv-proposed': isPreview && isCurrent,
     'pv-hidden': !!version.annotations.hidden,
@@ -102,7 +114,7 @@ function describeNode(
     classes: Object.entries(looks).flatMap(([name, applies]) => (applies ? [name] : [])),
     isCurrent,
     isDimmed,
-    recency: positions.get(id)! / Math.max(1, versions.length - 1),
+    strength: strengths.get(id)!,
     onClick: () => select(version),
     ...(rename && { editing: { name: label, rename: (name: string) => rename(version, name) } }),
   };

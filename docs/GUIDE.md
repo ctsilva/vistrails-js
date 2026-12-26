@@ -354,7 +354,7 @@ Settings that were only tried are not recorded. `session.versions` has all versi
 - `annotations`, with a `picture` of the result as a data URL, or `hidden`, which hides it along with everything made from
   it. Nothing is ever deleted. An app can add its own.
 
-`session.annotate(version, { … })` changes these, and `undefined` removes one. One version can be `preferred`, which is
+`session.annotate(version, { … })` changes these as `history.annotate` does, and `undefined` removes one. One version can be `preferred`, which is
 `session.preferred`. Hiding the current version goes to its parent.
 
 ### What came from what
@@ -410,7 +410,7 @@ const saved = drawing.save(); // and later, History.open(saved)
 | `fork({ who })`, `merge(other)` | Work apart, and put it together |
 
 The tutorial [Provenance with shapes](../tutorial/shapes.html) uses all of them, and [examples/shapes](../examples/shapes) is a
-page to start from.
+page to start from. `panel.show(drawing)` shows the versions, see [Showing it](#showing-it).
 
 ## Running in a worker
 
@@ -463,7 +463,7 @@ const panel = new ProvenancePanel({
   dataflow: { steps: engine.steps },
 });
 document.body.append(panel.element);
-panel.show(session); // it follows the session from here on
+panel.show(session); // it follows the session from here on. A `History` works too
 ```
 
 Everything that you give it is optional. By default, modules have the `title` of their type, a version says what
@@ -471,7 +471,11 @@ changed since the one before, and the buttons change the session directly. Set `
 more then, such as loading data.
 
 It has the version tree, the gallery, search, details, a comparison of two versions, undo and redo, previews, and the pipeline with
-the state of each module. The page must load `@vistrails/provenance-view/style.css`, and either `theme.css`
+the state of each module. An app without a pipeline can show its `History` in the same way. Then there is no dataflow and no
+preview, and the comparison lists what differs in the states. Give it `differences` if the app can say this better, and
+`describe` for a few words about a version. For the gallery, annotate versions with a `picture`.
+
+The page must load `@vistrails/provenance-view/style.css`, and either `theme.css`
 from the same package or its own values for these colors. `examples/birds` is a complete small example.
 
 ## Letting people build the pipeline

@@ -21,6 +21,8 @@
   cursor: default;
 }
 .pv-panel {
+  /* What is selected in a tree or a dataflow, as in VisTrails */
+  --vistrails-selected: #dab23a;
   display: flex;
   flex-direction: column;
   width: max-content;
@@ -154,19 +156,12 @@
   stroke: var(--edge-strong);
   stroke-width: 1.7;
 }
-.pv-diagram svg {
-  filter: drop-shadow(0 0 2px white);
-}
-.pv-diagram .pv-faint {
-  opacity: 0.35;
-}
 .pv-diagram button,
 .pv-modules button {
   position: absolute;
   padding: 3px 8px;
   text-align: left;
   line-height: 1.35;
-  box-shadow: 0 1px 5px rgb(var(--shadow-rgb) / 15%);
 }
 .pv-diagram :is(b, small),
 .pv-modules :is(b, small),
@@ -183,43 +178,67 @@
   font-size: 11px;
   color: var(--text-muted);
 }
-.pv-diagram button:hover {
-  border-color: var(--selected-outline);
-}
-.pv-diagram [aria-current='true'],
 .pv-gallery [aria-current='true'] {
   background: var(--selected-fill);
-  box-shadow: 0 0 0 2px var(--selected-outline);
+  box-shadow: 0 0 0 3px var(--vistrails-selected);
 }
-/* A node is as wide as its text. The newest versions have the strongest color. */
-.pv-diagram .pv-node {
+/* The version tree looks as in VisTrails, also in its colors: blue for the user's own versions and orange for those of
+ * others, stronger if they are newer, and a golden border for the current one. A node is as wide as its text. */
+.pv-diagram {
+  --version-own: #839cc8;
+  --version-others: #e3a869;
+  --version-pale: #f2f2f2;
+  --version-pale-ink: #757575;
+}
+.pv-diagram svg {
+  stroke: black;
+  stroke-width: 1.5;
+}
+.pv-diagram .pv-faint {
+  stroke: #d3d3d3;
+}
+.pv-panel .pv-diagram :is(.pv-node, .pv-rename) {
   box-sizing: border-box;
-  width: max-content;
-  min-width: 64px;
-  max-width: 180px;
   height: 44px;
+  border: 2px solid black;
+  border-radius: 50%;
+  color: black;
+  text-align: center;
 }
-.pv-diagram .pv-node:not([aria-current='true']) {
-  background: color-mix(in srgb, var(--accent) calc(var(--pv-recency) * 13%), white);
+.pv-panel .pv-diagram .pv-node {
+  width: max-content;
+  min-width: 72px;
+  max-width: 220px;
+  padding: 1px 20px;
+  background: color-mix(in srgb, var(--version-own) calc(var(--pv-strength) * 100%), white);
+}
+.pv-panel .pv-diagram .pv-by-others {
+  background: color-mix(in srgb, var(--version-others) calc(var(--pv-strength) * 100%), white);
+}
+.pv-panel .pv-diagram .pv-node small {
+  color: inherit;
+}
+.pv-panel .pv-diagram .pv-node:hover:not(.pv-other) {
+  border-color: var(--vistrails-selected);
+}
+.pv-panel .pv-diagram [aria-current='true'] {
+  border-color: var(--vistrails-selected);
+  box-shadow: 0 0 0 1px var(--vistrails-selected);
 }
 /* The name of the current version can be changed in its place. */
-.pv-diagram .pv-editable {
+.pv-panel .pv-diagram .pv-editable {
   cursor: text;
 }
-.pv-diagram .pv-rename {
+.pv-panel .pv-diagram .pv-rename {
   position: absolute;
   z-index: 1;
-  box-sizing: border-box;
   min-width: 130px;
-  height: 44px;
-  padding: 3px 8px;
+  padding: 1px 14px;
   translate: -50%;
-  border: 1px solid var(--selected-outline);
-  border-radius: 7px;
+  border-color: var(--vistrails-selected);
   background: white;
-  color: inherit;
   font: inherit;
-  font-weight: 550;
+  font-weight: 700;
 }
 /* The box on a line that opens or closes a run of versions */
 .pv-panel .pv-more {
@@ -227,7 +246,7 @@
   width: 16px;
   height: 16px;
   padding: 0;
-  transform: translate(-50%, -50%);
+  translate: -50% -50%;
   border-color: var(--edge-strong);
   border-radius: 4px;
   text-align: center;
@@ -241,19 +260,35 @@
   position: absolute;
   inset: -5px;
 }
-.pv-preferred b {
+.pv-gallery .pv-preferred b {
   color: var(--text-preferred);
 }
-.pv-diagram .pv-proposed {
+.pv-panel .pv-diagram .pv-more {
+  width: 14px;
+  height: 14px;
+  border-color: black;
+  border-radius: 0;
+  line-height: 11px;
+  color: black;
+}
+.pv-panel .pv-diagram .pv-proposed {
   border-style: dashed;
-  border-color: var(--accent);
+  box-shadow: none;
 }
-.pv-diagram .pv-hidden {
+/* Not see-through, because the lines end below the nodes */
+.pv-panel .pv-diagram :is(.pv-hidden, .pv-dimmed),
+.pv-panel .pv-locked .pv-node:not([aria-current='true']) {
+  background: var(--version-pale);
+  color: var(--version-pale-ink);
+}
+.pv-panel .pv-diagram :is(.pv-hidden, .pv-dimmed):not([aria-current='true'], .pv-other),
+.pv-panel .pv-locked .pv-node:not([aria-current='true'], .pv-other) {
+  border-color: #d3d3d3;
+}
+.pv-panel .pv-diagram .pv-hidden {
   border-style: dotted;
-  opacity: 0.6;
 }
-.pv-diagram .pv-dimmed,
-.pv-locked button:not([aria-current='true']) {
+.pv-locked button:not([aria-current='true'], .pv-node) {
   opacity: 0.45;
 }
 .pv-locked button {
@@ -266,7 +301,6 @@
   --module-fill: #f5f5f5;
   --module-waiting: #eedd82;
   --module-stuck: #fa8072;
-  --module-selected: #dab23a;
 }
 .pv-modules svg {
   inset: 0;
@@ -297,7 +331,7 @@
   font-weight: 700;
 }
 .pv-panel .pv-modules .pv-box:hover {
-  border-color: var(--module-selected);
+  border-color: var(--vistrails-selected);
 }
 .pv-panel .pv-modules .pv-outdated {
   background: var(--module-waiting);
@@ -312,8 +346,8 @@
   border-style: dashed;
 }
 .pv-panel .pv-modules [aria-current='true'] {
-  border-color: var(--module-selected);
-  box-shadow: 0 0 0 1px var(--module-selected);
+  border-color: var(--vistrails-selected);
+  box-shadow: 0 0 0 1px var(--vistrails-selected);
 }
 /* A closed group looks like several boxes. An open one is a frame. */
 .pv-panel .pv-modules .pv-group {
@@ -324,7 +358,7 @@
 .pv-panel .pv-modules .pv-group[aria-current='true'] {
   box-shadow:
     3px 3px 0 -1px var(--module-fill),
-    3px 3px 0 1px var(--module-selected);
+    3px 3px 0 1px var(--vistrails-selected);
 }
 /* A module that is made of others has a double border. */
 .pv-panel .pv-modules .pv-composite {
@@ -463,9 +497,12 @@
 }
 
 /* Two versions */
-.pv-diagram .pv-other,
+.pv-panel .pv-diagram .pv-other {
+  border-color: var(--selected-outline);
+  box-shadow: 0 0 0 1px var(--selected-outline);
+}
 .pv-gallery .pv-other {
-  box-shadow: 0 0 0 2px var(--text-preferred);
+  box-shadow: 0 0 0 3px var(--selected-outline);
 }
 .pv-comparison {
   padding: 9px 10px 5px;
@@ -490,13 +527,13 @@
   aspect-ratio: 4 / 3;
   margin-bottom: 5px;
   object-fit: contain;
-  border: 2px solid var(--text-preferred);
+  border: 3px solid var(--selected-outline);
   border-radius: 7px;
   background: white;
 }
 /* The same colors as in the tree */
 .pv-sides > :last-child :is(img, .pv-no-picture) {
-  border-color: var(--selected-outline);
+  border-color: var(--vistrails-selected);
 }
 .pv-sides small {
   color: var(--text-muted);

@@ -2,9 +2,9 @@
  * @module VersionDetails
  * Shows one version with its picture, name, action and note, and lets the user change them.
  */
-import type { Session, Version } from '@vistrails/dataflow';
 import { dateText } from './dates.ts';
 import { create, fillField, MAX_NAME } from './elements.ts';
+import type { Version, Work } from './work.ts';
 
 export class VersionDetails {
   readonly element: HTMLElement;
@@ -38,9 +38,9 @@ export class VersionDetails {
     );
   }
 
-  /** @param action - What made this version, in words. */
-  draw(session: Session, action: string): void {
-    const { current, isPreview, versions, preferred } = session;
+  /** @param action - What made this version, in words. It can be empty. */
+  draw(work: Work, action: string): void {
+    const { current, isPreview, versions, preferred } = work;
     const { id, label, note, parent, who, annotations } = current;
     const { picture, hidden: isHidden } = annotations;
     const isPreferred = id === preferred?.id;
@@ -48,8 +48,9 @@ export class VersionDetails {
     if (picture) this.picture.src = picture;
     fillField(this.name, label);
     this.action.textContent = action;
+    this.action.hidden = !action;
     this.origin.textContent = [who, dateText(current), parent && 'from ' + parent.label].filter(Boolean).join(' · ');
-    const { missingTypes } = session.pipelineOf(current);
+    const missingTypes = work.pipelineOf?.(current).missingTypes ?? [];
     this.missing.hidden = !missingTypes.length;
     this.missing.textContent = `Not everything can run, because this app does not have ${missingTypes.join(', ')}.`;
     fillField(this.note, note);
@@ -60,17 +61,17 @@ export class VersionDetails {
     this.hide.hidden = !parent;
     this.compare.hidden = versions.length < 2;
     this.prefer.disabled = this.hide.disabled = isPreview;
-    this.connect(session, current);
+    this.connect(work, current);
   }
 
-  private connect(session: Session, version: Version): void {
+  private connect(work: Work, version: Version): void {
     this.name.oninput = () => {
-      if (this.name.value.trim()) session.annotate(version, { label: this.name.value });
+      if (this.name.value.trim()) work.annotate(version, { label: this.name.value });
     };
     this.name.onblur = () =>
-      (this.name.value = session.versions.find(({ id }) => id === version.id)?.label ?? version.label);
-    this.note.oninput = () => session.annotate(version, { note: this.note.value });
-    this.prefer.onclick = () => session.annotate(version, { preferred: version.id !== session.preferred?.id });
-    this.hide.onclick = () => session.annotate(version, { hidden: !version.annotations.hidden });
+      (this.name.value = work.versions.find(({ id }) => id === version.id)?.label ?? version.label);
+    this.note.oninput = () => work.annotate(version, { note: this.note.value });
+    this.prefer.onclick = () => work.annotate(version, { preferred: version.id !== work.preferred?.id });
+    this.hide.onclick = () => work.annotate(version, { hidden: !version.annotations.hidden });
   }
 }

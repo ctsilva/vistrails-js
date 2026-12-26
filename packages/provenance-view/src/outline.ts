@@ -5,7 +5,7 @@
  * Long runs of routine versions become one link that can be opened and closed. A version is routine if
  * nothing branches from it, and the user did not write about it, prefer it or select it.
  */
-import type { Session, Version } from '@vistrails/dataflow';
+import type { Version, Work } from './work.ts';
 
 /** Shorter runs stay as they are, because a link that stands for them would save no space. */
 const MIN_COLLAPSED = 3;
@@ -28,8 +28,8 @@ export interface OutlineNode {
   collapsible: Version[];
 }
 
-/** What the outline is about. A session has this. */
-export type Outlined = Pick<Session, 'versions' | 'current' | 'preferred'>;
+/** What the outline is about. A history and a session have this. */
+export type Outlined = Pick<Work, 'versions' | 'current' | 'preferred'>;
 
 export function outlineVersions(
   { versions, current, preferred }: Outlined,

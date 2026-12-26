@@ -45,8 +45,8 @@ test('the example in the description of the format is a file, and its record fit
 
 test('a file of version 1 opens with everything that it has', async () => {
   const change = (file) => {
-    Object.assign(file.history.versions[0], { isHidden: true, picture: 'data:image/png;base64,AA==' });
-    file.history.preferred = 1;
+    Object.assign(file.history.versions[1], { isHidden: true, picture: 'data:image/png;base64,AA==' });
+    file.history.preferred = 0;
     file.extra = { names: ['a'] };
   };
   const document = damaged(change)();
@@ -59,8 +59,8 @@ test('a file of version 1 opens with everything that it has', async () => {
     [warm.label, warm.note, warm.parent, history.current],
     ['Warm: limit 15', 'More days count as warm', start, warm],
   );
-  assert.deepEqual([start.annotations.hidden, warm.annotations.preferred], [true, true]);
-  assert.match(start.annotations.picture, /^data:/);
+  assert.deepEqual([warm.annotations.hidden, start.annotations.preferred], [true, true]);
+  assert.match(warm.annotations.picture, /^data:/);
   assert.equal(start.when.toISOString(), old.history.versions[0].created);
   // Nobody knows who made it, or when it ran.
   assert.equal(start.who, undefined);

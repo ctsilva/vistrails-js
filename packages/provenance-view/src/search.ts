@@ -2,8 +2,8 @@
  * @module Search
  * Finds versions by their words.
  */
-import type { Version } from '@vistrails/dataflow';
 import { dateText } from './dates.ts';
+import type { Version } from './work.ts';
 
 /**
  * Find the versions that contain every word of the query, in any order and case.

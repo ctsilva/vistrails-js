@@ -1,4 +1,4 @@
-// The shapes example: an app that uses only `@vistrails/history`.
+// The shapes example: an app that uses only `@vistrails/history`, and shows it in the panel.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
@@ -6,10 +6,10 @@ export const path = 'examples/shapes/index.html';
 
 export async function run(page) {
   const press = (name) => page.locator('header').getByRole('button', { name, exact: true }).click();
-  const versions = page.locator('.versions button');
+  const versions = page.locator('.pv-node');
   const shapes = page.locator('polygon');
   const message = page.locator('output');
-  const isOpen = (label) => page.locator('.versions [aria-current=true]').filter({ hasText: label }).waitFor();
+  const isOpen = (label) => page.locator('.pv-node[aria-current=true]').filter({ hasText: label }).waitFor();
 
   await press('Add triangle');
   await press('Add box');
@@ -49,14 +49,14 @@ export async function run(page) {
   await context.close();
 
   await page.getByLabel('File').setInputFiles({ name: 'ben.json', mimeType: 'application/json', buffer: bens });
-  await isOpen('Add box · Ben');
+  await isOpen(/^Add box\s*Ben$/);
   assert.equal(await shapes.count(), 3);
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
 
   // It is all there after a reload, and a wrong file changes nothing.
   const all = await versions.allTextContents();
   await page.reload();
-  await isOpen('Add box · Ben');
+  await isOpen(/^Add box\s*Ben$/);
   await page
     .getByLabel('File')
     .setInputFiles({ name: 'no.json', mimeType: 'application/json', buffer: Buffer.from('{}') });

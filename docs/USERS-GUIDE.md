@@ -35,7 +35,8 @@ Click **Reject**. The chart is as before, and the field says 18 again, which is 
 
 Type 22, and press Tab. Now it is grassland 7 and woodland 8. Click **Accept**.
 
-The tree has a second version below **Start**. The one with the thick border is the one that you see in the chart.
+The tree has a second version below **Start**. The one with the golden border is the one that you see in the chart.
+Your versions are blue, and those that somebody else made are orange. The newer a version is, the stronger its color.
 
 ### 3. Say what it is
 

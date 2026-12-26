@@ -1,21 +1,25 @@
 /**
  * @module ProvenancePanel
- * The panel with everything about the provenance of a session: its versions, as a tree or a gallery,
- * and the dataflow of the current one.
+ * The panel with everything about the provenance of an app: its versions, as a tree or a gallery, and the dataflow of the
+ * current one, if there is a pipeline.
  *
- * It redraws itself when the session changes. Selecting a version can mean loading data, so the
+ * It shows a `History`, or a `Session`, and redraws itself when that changes. Selecting a version can mean loading data, so the
  * app does that, and it also decides what happens after a preview is accepted or rejected.
  */
-import { isHidden, type Session, type Version } from '@vistrails/dataflow';
-import { ComparisonView } from './comparison-view.ts';
+import type { Session } from '@vistrails/dataflow';
+import { isHidden, type History } from '@vistrails/history';
+import { ComparisonView, type Compared } from './comparison-view.ts';
 import { DataflowView, type DataflowActions } from './dataflow-view.ts';
+import { listDifferences, type Difference } from './differences.ts';
 import { create } from './elements.ts';
 import { drawGallery } from './gallery.ts';
 import { findVersions } from './search.ts';
+import { listStateDifferences } from './state-differences.ts';
 import { VersionDetails } from './version-details.ts';
 import { VersionTree } from './version-tree.ts';
-import { Zoom } from './zoom.ts';
 import { describeChange } from './words.ts';
+import { workOn, type Version, type Work } from './work.ts';
+import { Zoom } from './zoom.ts';
 
 /** How the app describes a version. */
 export interface VersionText {
@@ -25,11 +29,13 @@ export interface VersionText {
   action: string;
 }
 
-/** Everything is optional. By default, the panel changes the session itself. */
+/** Everything is optional. By default, the panel changes the history or work itself. */
 export interface PanelActions {
-  /** Without an `action`, the panel says what changed since the version before. */
+  /** Without an `action`, the panel says what changed in the pipeline since the version before. */
   describe?(version: Version): Partial<VersionText>;
-  /** Go to a version, with `session.select`. */
+  /** What differs between two versions. By default, the panel compares their pipelines, or their states. */
+  differences?(before: Version, after: Version): Difference[];
+  /** Go to a version, with `session.select` or `history.go`. */
   select?(version: Version): void;
   /** Accept or reject the preview. Rejecting also discards a draft. */
   settle?(isAccepted: boolean): void;
@@ -53,10 +59,10 @@ export class ProvenancePanel {
   /** The bar at the top, for dragging the panel. */
   readonly bar: HTMLElement;
   private readonly actions: PanelActions;
-  private session: Session | undefined;
+  private work: Work | undefined;
   private stop: (() => void) | undefined;
-  /** What the panel shows of the session. */
-  private drawn: Pick<Session, 'revision' | 'settled'> | undefined;
+  /** What the panel shows now. */
+  private drawn: Pick<Work, 'revision' | 'settled'> | undefined;
   private isLocked = false;
   private isRunning = false;
   private view: View = 'tree';
@@ -66,8 +72,8 @@ export class ProvenancePanel {
 
   private readonly toggle = textButton('Versions', () => this.setOpen(!this.isOpen));
   private readonly currentName = create('span', { className: 'pv-current' });
-  private readonly undo = textButton('Undo', () => this.go(this.session?.undoTarget));
-  private readonly redo = textButton('Redo', () => this.go(this.session?.redoTarget));
+  private readonly undo = textButton('Undo', () => this.go(this.work?.undoTarget));
+  private readonly redo = textButton('Redo', () => this.go(this.work?.redoTarget));
 
   private readonly tabs: Record<View, HTMLButtonElement> = {
     tree: textButton('Tree', () => this.setView('tree')),
@@ -100,7 +106,6 @@ export class ProvenancePanel {
   constructor(actions: PanelActions = {}) {
     this.actions = actions;
     this.dataflow = actions.dataflow && new DataflowView(this.canvas, actions.dataflow);
-    this.tabs.dataflow.hidden = !this.dataflow;
     this.verify.className = 'pv-verify';
     this.verify.title = 'Run every module again without stored results, and compare';
     this.toggle.className = 'pv-toggle';
@@ -132,11 +137,15 @@ export class ProvenancePanel {
     this.setOpen(false);
   }
 
-  /** Show another session, or none. */
-  show(session: Session | undefined): void {
+  /** Show another history or session, or none. */
+  show(source: History | Session | undefined): void {
     this.stop?.();
-    this.session = session;
-    this.stop = session?.subscribe(() => this.follow(session));
+    const work = source && workOn(source);
+    this.work = work;
+    this.stop = work?.subscribe(() => this.follow(work));
+    // Without a pipeline, there is no dataflow.
+    this.tabs.dataflow.hidden = !this.dataflow || !work?.settled;
+    if (this.view === 'dataflow' && this.tabs.dataflow.hidden) this.view = 'tree';
     this.query.value = '';
     this.isComparing = false;
     this.other = undefined;
@@ -144,7 +153,7 @@ export class ProvenancePanel {
   }
 
   /** Adjustments come many times per second and change nothing here. */
-  private follow({ revision, settled }: Session): void {
+  private follow({ revision, settled }: Work): void {
     const { drawn } = this;
     const isSame = revision === drawn?.revision && settled === drawn.settled;
     if (!isSame) this.draw();
@@ -187,15 +196,15 @@ export class ProvenancePanel {
   /** Start with the version that this one was made from. */
   private compare(isComparing: boolean): void {
     this.isComparing = isComparing;
-    this.other = isComparing ? this.session?.current.parent?.id : undefined;
+    this.other = isComparing ? this.work?.current.parent?.id : undefined;
     this.draw();
   }
 
   private swap(): void {
-    const { other, session } = this;
-    const version = session?.versions.find(({ id }) => id === other);
+    const { other, work } = this;
+    const version = work?.versions.find(({ id }) => id === other);
     if (!version) return;
-    this.other = session!.current.id;
+    this.other = work!.current.id;
     this.select(version);
   }
 
@@ -205,35 +214,49 @@ export class ProvenancePanel {
 
   private select(version: Version): void {
     if (this.actions.select) this.actions.select(version);
-    else this.session?.select(version);
+    else this.work?.select(version);
   }
 
   private settle(isAccepted: boolean): void {
     if (this.actions.settle) this.actions.settle(isAccepted);
-    else if (isAccepted) this.session?.accept();
-    else this.session?.reject();
+    else if (isAccepted) this.work?.accept?.();
+    else this.work?.reject?.();
   }
 
   private describe(version: Version): VersionText {
     const text = this.actions.describe?.(version);
     if (text?.action !== undefined) return { detail: '', ...text, action: text.action };
-    const { session } = this;
-    const before = version.parent ?? version;
-    const change = describeChange(session!.pipelineOf(version), session!.pipelineOf(before));
-    return { detail: '', ...text, action: change || version.label };
+    const pipeline = this.work!.pipelineOf?.(version);
+    // The name is there already, and nobody else knows what someone did.
+    if (!pipeline) return { detail: '', ...text, action: '' };
+    const before = version.parent ? this.work!.pipelineOf!(version.parent) : pipeline;
+    return { detail: '', ...text, action: describeChange(pipeline, before) || version.label };
+  }
+
+  private differencesOf(before: Version, after: Version): Compared {
+    const [old, now] = [before, after].map((version) => this.work!.pipelineOf?.(version));
+    const differences =
+      this.actions.differences?.(before, after) ??
+      (old && now
+        ? listDifferences(old, now, this.actions.dataflow?.steps)
+        : listStateDifferences(before.state, after.state));
+    const same = old ? 'Both have the same modules and settings.' : 'Both are the same.';
+    if (!differences.length) return { differences, summary: same };
+    const isOnlyLooks = !!old && !!now?.computesLike(old);
+    return { differences, summary: isOnlyLooks ? 'Both compute the same. Only this looks different:' : '' };
   }
 
   private draw(): void {
-    const { session } = this;
-    this.element.hidden = !session;
-    if (!session) return;
-    const { isPreview, isDraft, current, revision, settled, versions } = session;
+    const { work } = this;
+    this.element.hidden = !work;
+    if (!work) return;
+    const { isPreview, isDraft, current, revision, settled, versions } = work;
     this.drawn = { revision, settled };
     const count = versions.length - (isPreview ? 1 : 0);
     this.toggle.textContent = 'Versions · ' + count;
     this.currentName.textContent = current.label;
-    this.undo.disabled = this.isLocked || !session.undoTarget;
-    this.redo.disabled = this.isLocked || !session.redoTarget;
+    this.undo.disabled = this.isLocked || !work.undoTarget;
+    this.redo.disabled = this.isLocked || !work.redoTarget;
     this.preview.hidden = !isPreview && !isDraft;
     const draftText = this.isRunning ? 'Running…' : 'Changed · Needs to run';
     this.previewName.textContent = isPreview ? 'Preview · ' + current.label : draftText;
@@ -246,36 +269,36 @@ export class ProvenancePanel {
     if (!isPreview) this.before.ariaPressed = 'false';
     if (!this.isOpen) return;
     this.zoom.enter(this.view === 'gallery' ? undefined : this.view);
-    this.drawBody(session);
+    this.drawBody(work);
     this.zoom.keepHeight();
   }
 
-  private drawBody(session: Session): void {
+  private drawBody(work: Work): void {
     const showsDataflow = this.view === 'dataflow';
     for (const [view, tab] of Object.entries(this.tabs)) tab.setAttribute('aria-pressed', String(view === this.view));
     this.query.hidden = showsDataflow;
     this.details.element.hidden = showsDataflow || this.isComparing;
     this.comparison.element.hidden = showsDataflow || !this.isComparing;
     this.verify.hidden = !showsDataflow || !this.actions.verify;
-    this.verify.disabled = this.isLocked || session.isDraft;
+    this.verify.disabled = this.isLocked || work.isDraft;
     if (this.dataflow) this.dataflow.details.hidden = !showsDataflow;
-    if (!showsDataflow) return this.drawVersions(session);
+    if (!showsDataflow) return this.drawVersions(work);
     this.hiddenLabel.hidden = true;
     this.canvas.classList.remove('pv-locked');
-    this.dataflow!.draw(session.settled, this.isLocked);
+    this.dataflow!.draw(work.settled!, this.isLocked);
   }
 
-  private drawVersions(session: Session): void {
-    const { versions } = session;
+  private drawVersions(work: Work): void {
+    const { versions } = work;
     this.hiddenLabel.hidden = !versions.some(({ annotations }) => annotations.hidden);
     const showsHidden = this.showHidden.checked;
     const found = this.query.value.trim()
       ? findVersions(versions, this.query.value, (version) => Object.values(this.describe(version)).join(' '))
       : undefined;
-    const isLocked = this.isLocked || session.isPreview;
+    const isLocked = this.isLocked || work.isPreview;
     const { isComparing } = this;
     // Undo can lead to the other version, and one is not enough to compare.
-    const other = this.other === session.current.id ? undefined : this.other;
+    const other = this.other === work.current.id ? undefined : this.other;
     this.canvas.classList.toggle('pv-locked', isLocked && !isComparing);
     const options = {
       detailOf: (version: Version) => this.describe(version).detail,
@@ -289,22 +312,22 @@ export class ProvenancePanel {
     };
     // With a draft, a click on the current version goes back to it.
     const rename =
-      isLocked || isComparing || session.isDraft
+      isLocked || isComparing || work.isDraft
         ? undefined
-        : (version: Version, label: string) => session.annotate(version, { label });
+        : (version: Version, label: string) => work.annotate(version, { label });
     if (this.view === 'tree')
-      this.tree.draw(session, { ...options, rename, found, showsHidden, isPreview: session.isPreview });
+      this.tree.draw(work, { ...options, rename, found, showsHidden, isPreview: work.isPreview });
     else {
       const isShown = (version: Version) => (showsHidden || !isHidden(version)) && (!found || found.has(version.id));
-      drawGallery(this.canvas, session, { ...options, isShown });
+      drawGallery(this.canvas, work, { ...options, isShown });
     }
-    if (!isComparing) return this.details.draw(session, this.describe(session.current).action);
+    if (!isComparing) return this.details.draw(work, this.describe(work.current).action);
     const sideOf = (version: Version) => ({
       version,
-      pipeline: session.pipelineOf(version),
       detail: this.describe(version).detail,
     });
     const chosen = versions.find(({ id }) => id === other);
-    this.comparison.draw(chosen && sideOf(chosen), sideOf(session.current), this.actions.dataflow?.steps, !isLocked);
+    const compared = chosen ? this.differencesOf(chosen, work.current) : { differences: [], summary: '' };
+    this.comparison.draw(chosen && sideOf(chosen), sideOf(work.current), compared, !isLocked);
   }
 }

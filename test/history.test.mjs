@@ -141,17 +141,17 @@ test('two people can work apart, and put it together', () => {
   const history = History.start({ list: [] }, { who: 'Ana' });
   const fork = history.fork({ who: 'Ben' });
   const theirs = fork.change('Theirs', { list: [Float32Array.of(1)] });
-  fork.annotate(theirs, { hidden: true });
+  fork.annotate(theirs, { preferred: true });
   const mine = history.change('Mine', { list: [2] });
   assert.equal(history.steps.length, 2);
 
   const merged = history.merge(fork);
   assert.equal(history.current, mine);
-  assert.deepEqual([merged.who, merged.parent, merged.annotations.hidden], ['Ben', mine.parent, true]);
+  assert.deepEqual([merged.who, merged.parent, merged.annotations.preferred], ['Ben', mine.parent, true]);
   history.go(theirs);
   assert.equal(history.state.list[0][0], 1);
   assert.equal(history.current, merged);
-  history.annotate(merged, { hidden: undefined });
+  history.annotate(merged, { preferred: undefined });
   assert.equal(history.merge(fork), merged);
   assert.deepEqual(merged.annotations, { label: 'Theirs' });
   assert.throws(() => (merged.label = 'Other'), TypeError);
@@ -200,4 +200,21 @@ test('a file cannot have annotations that mean something else', () => {
     assert.throws(() => History.open(file), message);
   }
   assert.throws(() => History.open({ ...history.toJSON(), labels: { [id]: 5 } }), /label must be text/);
+});
+
+test('hiding the open version opens its parent, and only one version is preferred', () => {
+  const history = History.start(0);
+  const [one, two] = [history.change('One', 1), history.change('Two', 2)];
+  let changes = 0;
+  history.subscribe(() => changes++);
+  history.annotate(one, { hidden: true });
+  assert.equal(history.current, one.parent);
+  history.annotate(one, { hidden: false });
+  assert.deepEqual(one.annotations, { label: 'One' });
+  history.annotate(one, { preferred: true });
+  history.annotate(two, { preferred: true });
+  assert.deepEqual([history.preferred, one.annotations.preferred], [two, undefined]);
+  assert.equal(changes, 4);
+  assert.throws(() => history.annotate(one.parent, { hidden: true }), /first version/);
+  assert.throws(() => history.annotate(one, { label: ' ' }), /needs a name/);
 });

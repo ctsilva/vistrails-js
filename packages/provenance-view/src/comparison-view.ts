@@ -3,15 +3,20 @@
  * Shows two versions next to each other, and what differs. The one on the right is the current version, which the app
  * shows as well.
  */
-import type { Pipeline, Steps, Version } from '@vistrails/dataflow';
-import { listDifferences, type Difference } from './differences.ts';
+import type { Difference } from './differences.ts';
 import { create } from './elements.ts';
+import type { Version } from './work.ts';
 
 /** A version, and what the panel knows about it. */
 export interface Side {
   version: Version;
-  pipeline: Pipeline;
   detail: string;
+}
+
+/** What two versions differ in. */
+export interface Compared {
+  differences: readonly Difference[];
+  summary: string;
 }
 
 export interface ComparisonActions {
@@ -34,24 +39,17 @@ export class ComparisonView {
     this.element.append(this.sides, this.message, this.list, create('div', { className: 'pv-marks' }, this.swap, done));
   }
 
-  /** @param other - Undefined until the user has chosen one. */
-  draw(other: Side | undefined, current: Side, steps: Steps | undefined, canSwap: boolean): void {
+  /** @param other - Undefined until the user has chosen one.
+   * @param summary - What to say about the differences, if there is something. */
+  draw(other: Side | undefined, current: Side, { differences, summary }: Compared, canSwap: boolean): void {
     this.swap.disabled = !other || !canSwap;
     const hasPictures = !!(other?.version.annotations.picture || current.version.annotations.picture);
     this.sides.replaceChildren(createSide(other, hasPictures), createSide(current, hasPictures));
-    const differences = other ? listDifferences(other.pipeline, current.pipeline, steps) : [];
     this.list.replaceChildren(...differences.map(createItem));
     this.list.hidden = !differences.length;
-    this.message.textContent = other
-      ? summaryOf(differences, current.pipeline.computesLike(other.pipeline))
-      : 'Click another version to compare it with this one.';
+    this.message.textContent = other ? summary : 'Click another version to compare it with this one.';
     this.message.hidden = !this.message.textContent;
   }
-}
-
-function summaryOf(differences: readonly Difference[], computesSame: boolean): string {
-  if (!differences.length) return 'Both have the same modules and settings.';
-  return computesSame ? 'Both compute the same. Only this looks different:' : '';
 }
 
 function createSide(side: Side | undefined, hasPictures: boolean): HTMLElement {

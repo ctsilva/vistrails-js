@@ -169,11 +169,13 @@ export class History<State = any> {
 
   /** Open another version. Nothing is lost, and nothing is recorded. */
   go(version: Known): void {
-    const own = this.own(version);
-    if (!own.isVersion) throw Error('This step is not a version');
-    this.opened = own;
-    for (let at = own; at.parent; at = at.parent) this.nextVersions.set(at.parent, at);
+    this.openVersion(this.own(version));
     this.tell();
+  }
+
+  /** The version that someone marked as the best one. */
+  get preferred(): Step<State> | undefined {
+    return this.versionList.find(({ annotations }) => annotations.preferred);
   }
 
   /** The version that `redo` opens: the one that people last came back from. */
@@ -212,10 +214,30 @@ export class History<State = any> {
     return this.byId.get(id);
   }
 
-  /** Say something about a step. People can change this at any time, so it is not recorded. With `undefined`, something
-   * is removed. */
-  annotate(step: Known, annotations: Annotations): void {
-    annotate(this.own(step), annotations);
+  /**
+   * Say something about a step. People can change this at any time, so it is not recorded. With `undefined`, something is
+   * removed.
+   *
+   * - The `label` of a version cannot be empty. An empty `note` is removed.
+   * - `hidden` hides a version and everything made from it. If the open version is among them, the parent is opened.
+   *   Nothing is deleted.
+   * - Only one version can be `preferred`, so the mark goes away from any other.
+   *
+   * @throws If the first version should be hidden.
+   */
+  annotate(step: Known, { ...annotations }: Annotations): void {
+    const own = this.own(step);
+    assertAnnotations(annotations);
+    const { label, note, hidden, preferred } = annotations;
+    if (own.isVersion && 'label' in annotations && !label?.trim()) throw Error('A version needs a name');
+    if (hidden && !own.parent) throw Error('The first version cannot be hidden');
+    if (note !== undefined) annotations.note = note.trim() || undefined;
+    for (const mark of ['hidden', 'preferred']) if (annotations[mark] === false) annotations[mark] = undefined;
+    // After a merge, several can have the mark.
+    if (preferred)
+      for (const other of this.versionList) if (other.annotations.preferred) annotate(other, { preferred: undefined });
+    annotate(own, annotations);
+    if (hidden) this.leave(own);
     this.tell();
   }
 
@@ -285,6 +307,18 @@ export class History<State = any> {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  private openVersion(version: Step<State>): void {
+    if (!version.isVersion) throw Error('This step is not a version');
+    this.opened = version;
+    for (let at = version; at.parent; at = at.parent) this.nextVersions.set(at.parent, at);
+  }
+
+  /** Open the parent of a version, if this or one that was made from it is open. */
+  private leave(version: Step<State>): void {
+    for (let at: Step<State> | undefined = this.current; at; at = at.parent)
+      if (at === version) return this.openVersion(version.parent!);
   }
 
   /** Whoever calls this has to tell the listeners. */

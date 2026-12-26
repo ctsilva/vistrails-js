@@ -8,7 +8,7 @@
       body {
         margin: 24px;
         display: grid;
-        grid-template-columns: minmax(0, 640px) 260px;
+        grid-template-columns: minmax(0, 640px) 340px;
         gap: 12px 24px;
         font:
           15px/1.5 system-ui,
@@ -20,14 +20,14 @@
       output {
         grid-column: 1 / -1;
       }
-      svg {
+      body > svg {
         background: #f1f6fa;
         border-radius: 8px;
         touch-action: none;
         user-select: none;
         cursor: grab;
       }
-      button {
+      header button {
         font: inherit;
         padding: 4px 12px;
         border: 1px solid #b9c3cf;
@@ -39,15 +39,6 @@
       input {
         font: inherit;
       }
-      .versions button {
-        display: block;
-        border: 0;
-        padding: 3px 10px;
-      }
-      .versions button[aria-current='true'] {
-        background: #1a62c5;
-        color: #fff;
-      }
     </style>
   </head>
   <body>
@@ -58,7 +49,7 @@
       <input id="file" type="file" accept=".json" aria-label="File" hidden />
       <label>Your name <input id="who" value="Ana" size="8" /></label>
     </header>
-    <svg viewBox="0 0 480 300" xmlns="http://www.w3.org/2000/svg" aria-label="Drawing"></svg>
+    <svg viewBox="0 0 480 360" xmlns="http://www.w3.org/2000/svg" aria-label="Drawing"></svg>
     <aside aria-label="Versions"></aside>
     <output>Drag a shape to move it. Double-click to delete it.</output>
     <script type="module" src="./page.js"></script>
