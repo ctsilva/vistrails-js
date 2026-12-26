@@ -3,6 +3,7 @@
  * Shows the pictures of the versions, newest first.
  */
 import type { Session, Version } from '@vistrails/dataflow';
+import { oldestFirst } from './dates.ts';
 import { create } from './elements.ts';
 
 export interface GalleryOptions {
@@ -18,7 +19,7 @@ export function drawGallery(
   { versions, current, preferred }: Pick<Session, 'versions' | 'current' | 'preferred'>,
   { detailOf, select, isShown, other }: GalleryOptions,
 ): void {
-  const cards = [...versions]
+  const cards = oldestFirst(versions)
     .reverse()
     .filter(isShown)
     .map((version) => {

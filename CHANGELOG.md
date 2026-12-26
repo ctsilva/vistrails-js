@@ -14,6 +14,9 @@ The packages have no releases yet, so everything is in one list, with the newest
     `when` replaces `created`, and `annotations` has the `picture` and `hidden`. The ID is a hash and replaces `uuid`.
   - `History` changes, and its methods no longer return a new one. `History.start(state, { label, who })` starts one.
   - `session.recordRun(engine.steps)` records what ran. `startApp` does this by itself. `saveDocument` no longer takes `steps`.
+  - `session.annotate(version, { label, note, picture, hidden, preferred })` replaces `rename`, `setPicture`, `hide`, `reveal`
+    and `togglePreferred`, and is like `history.annotate`.
+  - The type `Step` of `@vistrails/dataflow` is now `ModuleRun`, because `@vistrails/history` has steps of its own.
 - **Version 2 of the file format.** `openDocument` reads version 1. Older programs refuse the new files.
 - Apps that install the packages from a folder also need `@vistrails/history`.
 

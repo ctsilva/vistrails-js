@@ -6,26 +6,26 @@
  * its outputs. The data itself is not there. One more step for each run of a version lists all results that the
  * version has. Some of them can come from other versions.
  */
-import { Result, type History, type Step as HistoryStep } from '@vistrails/history';
+import { Result, type History, type Step } from '@vistrails/history';
 import type { PipelineDescription } from './description.ts';
 import type { Pipeline } from './pipeline.ts';
-import type { DataRef, Step, Steps } from './provenance.ts';
+import type { DataRef, ModuleRun, Steps } from './provenance.ts';
 import type { Failure } from './run-error.ts';
 
 /** A version of a pipeline, as a step of its history. */
-export type Version = HistoryStep<PipelineDescription>;
+export type Version = Step<PipelineDescription>;
 export type PipelineHistory = History<PipelineDescription>;
 
 /** The name of the version in a step. No port or module has a name like this. */
 const PIPELINE = '#pipeline';
 
 /** `how` of a module that ran. */
-interface ModuleRun {
+interface HowModuleRan {
   module: string;
   type: string;
   parameters: object;
-  signature: Step['signature'];
-  relations?: Step['relations'];
+  signature: ModuleRun['signature'];
+  relations?: ModuleRun['relations'];
   /** ISO 8601 timestamp. `when` is the end. */
   start?: string;
   /** Why it failed. Then it has no results. */
@@ -33,7 +33,7 @@ interface ModuleRun {
 }
 
 /** `how` of a run of a version. */
-interface VersionRun {
+interface HowVersionRan {
   /** The modules whose results are new. */
   ran: string[];
   failed?: string[];
@@ -42,8 +42,8 @@ interface VersionRun {
 /** What a history already has. */
 interface Known {
   count: number;
-  /** The last run with each signature. */
-  runs: Map<string, HistoryStep>;
+  /** By signature. A random module can give something else each time, for example to two people who worked apart. */
+  runs: Map<string, Step[]>;
   /** The versions with their failures, by ID. */
   versions: Map<string, Set<string>>;
 }
@@ -60,7 +60,7 @@ function knownIn(history: History): Known {
     const { id } = version.step;
     const failures = found.versions.get(id) ?? new Set();
     if (isModuleRun(step)) {
-      if (step.how.error === undefined) found.runs.set(step.how.signature, step);
+      if (step.how.error === undefined) addTo(found.runs, step.how.signature, step);
       else failures.add(failureKey(step.how.signature, step.how.error));
     } else if (isVersionRun(step)) found.versions.set(id, failures);
     if (failures.size) found.versions.set(id, failures);
@@ -69,8 +69,14 @@ function knownIn(history: History): Known {
   return found;
 }
 
-const isModuleRun = ({ how }: HistoryStep): boolean => typeof how?.signature === 'string';
-const isVersionRun = ({ how }: HistoryStep): boolean => Array.isArray(how?.ran);
+function addTo(runs: Known['runs'], signature: string, run: Step): void {
+  const known = runs.get(signature);
+  if (known) known.push(run);
+  else runs.set(signature, [run]);
+}
+
+const isModuleRun = ({ how }: Step): boolean => typeof how?.signature === 'string';
+const isVersionRun = ({ how }: Step): boolean => Array.isArray(how?.ran);
 const failureKey = (signature: string, message: string) => `${signature} ${message}`;
 
 export interface RunRecordOptions {
@@ -91,47 +97,59 @@ export function recordRun(
   const { runs, versions } = knownIn(history);
   const when = isOld ? null : undefined;
   const titleOf = (name: string) => pipeline.typeOf(name).title ?? name;
+  /** The runs that gave the results of this version, by signature. */
+  const own = new Map<string, Step>();
   const results: [string, Result[]][] = [];
   const ran: string[] = [];
   for (const { name } of pipeline.modules) {
     const signature = pipeline.signatures.get(name);
     const step = signature && steps.get(signature);
     if (!step) continue;
-    let run = runs.get(step.signature);
-    if (!run || !hasOutputs(run, step)) {
+    const inputs = resultsAt(step.inputs, own);
+    let run = runs.get(step.signature)?.find((known) => hasOutputs(known, step) && hasInputs(known, inputs));
+    if (!run) {
       const { type, parameters, relations, start, end } = step;
-      const how: ModuleRun = { module: name, type, parameters, signature: step.signature };
+      const how: HowModuleRan = { module: name, type, parameters, signature: step.signature };
       if (relations) how.relations = relations;
       if (start) how.start = start;
-      const from = { [PIPELINE]: version, ...resultsAt(step.inputs, runs) };
+      const from = { [PIPELINE]: version, ...inputs };
       run = history.record({ from, to: step.outputs, how, when: end ?? when, label: titleOf(name) });
-      runs.set(step.signature, run);
+      addTo(runs, step.signature, run);
       ran.push(name);
     }
+    own.set(step.signature, run);
     results.push([name, Object.values(run.to)]);
   }
   const old = versions.get(version.id);
   const failed = failures.filter(({ signature, message }) => !old?.has(failureKey(signature, message)));
   for (const { module, signature, message } of failed) {
     const { type } = pipeline.find(module)!;
-    const how: ModuleRun = { module, type, parameters: pipeline.parametersOf(module), signature, error: message };
+    const how: HowModuleRan = { module, type, parameters: pipeline.parametersOf(module), signature, error: message };
     const inputs: Record<string, DataRef> = {};
     for (const [port, source] of Object.entries(pipeline.sourcesOf(module)))
       inputs[port] = { step: pipeline.signatures.get(source.module)!, output: source.port };
-    const from = { [PIPELINE]: version, ...resultsAt(inputs, runs) };
+    const from = { [PIPELINE]: version, ...resultsAt(inputs, own) };
     history.record({ from, how, when, label: `${titleOf(module)} failed` });
   }
   if (!ran.length && !failed.length && (old || !results.length)) return;
-  const how: VersionRun = { ran, ...(failures.length && { failed: failures.map(({ module }) => module) }) };
+  const how: HowVersionRan = { ran, ...(failures.length && { failed: failures.map(({ module }) => module) }) };
   history.record({ from: { [PIPELINE]: version, ...Object.fromEntries(results) }, how, when, label: 'Run' });
 }
 
 /** A module that is random, or was adopted, can have other results with the same signature. */
-function hasOutputs(run: HistoryStep, { outputs }: Step): boolean {
+function hasOutputs(run: Step, { outputs }: ModuleRun): boolean {
   return Object.entries(outputs).every(([port, datum]) => run.to[port]?.value.id === datum.id);
 }
 
-function resultsAt(inputs: Step['inputs'], runs: Known['runs']): Record<string, Result> {
+/** Two draws of a random module can lead to equal results, and these still come from different ones. */
+function hasInputs({ from }: Step, inputs: Record<string, Result>): boolean {
+  return Object.entries(inputs).every(([port, { step }]) => {
+    const used = from[port];
+    return used instanceof Result && used.step === step;
+  });
+}
+
+function resultsAt(inputs: ModuleRun['inputs'], runs: ReadonlyMap<string, Step>): Record<string, Result> {
   return Object.fromEntries(
     Object.entries(inputs).map(([port, { step, output }]) => {
       const result = runs.get(step)?.to[output];
@@ -141,28 +159,55 @@ function resultsAt(inputs: Step['inputs'], runs: Known['runs']): Record<string, 
   );
 }
 
-/** Everything that a history says about what ran, as an engine keeps it. */
-export function stepsOf(history: PipelineHistory): Step[] {
-  const steps = new Map<string, Step>();
-  for (const run of history.steps) {
-    if (!isModuleRun(run) || run.how.error !== undefined) continue;
-    const { type, parameters, signature, relations, start }: ModuleRun = run.how;
-    const inputs: Step['inputs'] = {};
-    for (const [port, used] of Object.entries(run.from))
-      if (port !== PIPELINE && used instanceof Result)
-        inputs[port] = { step: used.step.how.signature, output: used.name };
-    const outputs = Object.fromEntries(Object.entries(run.to).map(([port, { value }]) => [port, value]));
-    const { when: end } = run.record;
-    steps.set(signature, {
-      signature: signature as Step['signature'],
-      type,
-      parameters,
-      inputs,
-      outputs,
-      ...(relations && { relations }),
-      ...(start && { start }),
-      ...(end && { end }),
-    });
-  }
-  return [...steps.values()];
+/**
+ * What a history says about what ran, as an engine keeps it.
+ *
+ * An engine has one result for each signature, but after a merge, a history can have several of a random module. So this
+ * starts with those of the open version, and leaves out what came from any other.
+ */
+export function stepsOf(history: PipelineHistory): ModuleRun[] {
+  const runs = history.steps.filter((step) => isModuleRun(step) && step.how.error === undefined);
+  const chosen = new Map<string, Step>();
+  const choose = (run: Step) => {
+    const { signature } = run.how as HowModuleRan;
+    const isPossible = inputsOf(run).every(([, { step }]) => chosen.get(step.how.signature) === step);
+    if (!chosen.has(signature) && isPossible) chosen.set(signature, run);
+  };
+  const shown = resultsOfVersion(history, history.current);
+  runs.filter((run) => shown.has(run)).forEach(choose);
+  runs.forEach(choose);
+  return runs.filter((run) => chosen.get(run.how.signature) === run).map(moduleRunOf);
+}
+
+/** The runs that gave a version its results, the last time that it ran. */
+function resultsOfVersion(history: PipelineHistory, version: Version): Set<Step> {
+  const isOwn = (used: unknown) => used instanceof Result && used.step === version;
+  const last = history.steps.filter((step) => isVersionRun(step) && isOwn(step.from[PIPELINE])).at(-1);
+  return new Set(
+    Object.values(last?.from ?? {})
+      .flat()
+      .map(({ step }) => step),
+  );
+}
+
+const inputsOf = ({ from }: Step) =>
+  Object.entries(from).filter(
+    (input): input is [string, Result] => input[0] !== PIPELINE && input[1] instanceof Result,
+  );
+
+function moduleRunOf(run: Step): ModuleRun {
+  const { type, parameters, signature, relations, start }: HowModuleRan = run.how;
+  const inputs = inputsOf(run).map(([port, { step, name }]) => [port, { step: step.how.signature, output: name }]);
+  const outputs = Object.entries(run.to).map(([port, { value }]) => [port, value]);
+  const { when: end } = run.record;
+  return {
+    signature,
+    type,
+    parameters,
+    inputs: Object.fromEntries(inputs),
+    outputs: Object.fromEntries(outputs),
+    ...(relations && { relations }),
+    ...(start && { start }),
+    ...(end && { end }),
+  };
 }

@@ -18,7 +18,9 @@ export interface DataRef {
   output: string;
 }
 
-export interface Step {
+/** What a module did: the step of an engine. `@vistrails/history` has steps of its own, for anything that happens, and
+ * `recordRun` makes one of those from each of these. */
+export interface ModuleRun {
   signature: ContentId;
   /** Name and version of the module type. */
   type: string;
@@ -36,7 +38,7 @@ export interface Step {
 }
 
 /** Steps by signature. */
-export type Steps = ReadonlyMap<string, Step>;
+export type Steps = ReadonlyMap<string, ModuleRun>;
 
 /**
  * - `done`: there is a result.
@@ -81,13 +83,13 @@ export function statusOf(pipeline: Pipeline, steps: Steps): Map<string, Status> 
 }
 
 /** The step of a module, if it ran. */
-export function stepOf(pipeline: Pipeline, steps: Steps, module: string): Step | undefined {
+export function stepOf(pipeline: Pipeline, steps: Steps, module: string): ModuleRun | undefined {
   return steps.get(pipeline.signatures.get(module) ?? '');
 }
 
 /** A step and everything that it depends on. Inputs come first. */
-export function lineage(steps: Steps, signature: ContentId): Step[] {
-  const found = new Set<Step>();
+export function lineage(steps: Steps, signature: ContentId): ModuleRun[] {
+  const found = new Set<ModuleRun>();
   const visit = (id: ContentId) => {
     const step = steps.get(id);
     if (!step) throw Error('Unknown step');

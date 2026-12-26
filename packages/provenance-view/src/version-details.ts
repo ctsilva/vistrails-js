@@ -3,8 +3,8 @@
  * Shows one version with its picture, name, action and note, and lets the user change them.
  */
 import type { Session, Version } from '@vistrails/dataflow';
+import { dateText } from './dates.ts';
 import { create, fillField, MAX_NAME } from './elements.ts';
-import { dateText } from './search.ts';
 
 export class VersionDetails {
   readonly element: HTMLElement;
@@ -65,12 +65,12 @@ export class VersionDetails {
 
   private connect(session: Session, version: Version): void {
     this.name.oninput = () => {
-      if (this.name.value.trim()) session.rename(version, this.name.value);
+      if (this.name.value.trim()) session.annotate(version, { label: this.name.value });
     };
     this.name.onblur = () =>
       (this.name.value = session.versions.find(({ id }) => id === version.id)?.label ?? version.label);
-    this.note.oninput = () => session.annotate(version, this.note.value);
-    this.prefer.onclick = () => session.togglePreferred(version);
-    this.hide.onclick = () => (version.annotations.hidden ? session.reveal(version) : session.hide(version));
+    this.note.oninput = () => session.annotate(version, { note: this.note.value });
+    this.prefer.onclick = () => session.annotate(version, { preferred: version.id !== session.preferred?.id });
+    this.hide.onclick = () => session.annotate(version, { hidden: !version.annotations.hidden });
   }
 }

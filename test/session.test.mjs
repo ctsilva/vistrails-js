@@ -17,16 +17,32 @@ function newSession() {
 test('notes, names and marks belong to versions', () => {
   const session = newSession();
   const { spring, summer } = session;
-  session.annotate(summer, ' why ');
+  session.annotate(summer, { note: ' why ' });
   assert.equal(summer.note, 'why');
-  session.annotate(summer, ' ');
+  session.annotate(summer, { note: ' ' });
   assert.equal(summer.note, '');
-  session.togglePreferred(spring);
-  session.togglePreferred(summer);
+  session.annotate(spring, { preferred: true });
+  session.annotate(summer, { preferred: true });
   assert.deepEqual([session.preferred, spring.annotations.preferred], [summer, undefined]);
-  session.togglePreferred(summer);
+  session.annotate(summer, { preferred: false });
   assert.equal(session.preferred, undefined);
-  assert.throws(() => session.rename(spring, ' '), /needs a name/);
+  assert.throws(() => session.annotate(spring, { label: ' ' }), /needs a name/);
+  assert.throws(() => session.annotate(spring, { picture: 'https://example.org/a.png' }), /data URL/);
+  assert.throws(() => session.annotate({ id: 'other' }, { note: 'x' }), /no such version/);
+});
+
+test('only one version is preferred, also after a merge', () => {
+  const session = newSession();
+  const { history, spring, summer } = session;
+  const fork = history.fork({ who: 'Ben' });
+  fork.annotate(fork.change('Autumn', weeks(30).toJSON()), { preferred: true });
+  session.annotate(summer, { preferred: true });
+  history.merge(fork);
+  session.annotate(spring, { preferred: true });
+  assert.deepEqual(
+    session.versions.filter(({ annotations }) => annotations.preferred),
+    [spring],
+  );
 });
 
 test('hiding a version hides what was made from it, and deletes nothing', () => {
@@ -37,13 +53,13 @@ test('hiding a version hides what was made from it, and deletes nothing', () => 
   session.propose('Autumn');
   session.accept();
   const autumn = session.current;
-  session.hide(summer);
+  session.annotate(summer, { hidden: true });
   assert.equal(session.current, spring);
   assert.deepEqual([spring, summer, autumn].map(isHidden), [false, true, true]);
-  session.reveal(summer);
+  session.annotate(summer, { hidden: false });
   assert.equal(isHidden(autumn), false);
   assert.equal(session.versions.length, 3);
-  assert.throws(() => session.hide(spring), /first version/);
+  assert.throws(() => session.annotate(spring, { hidden: true }), /first version/);
 });
 
 test('an edit is a draft, then a preview, then a version', () => {
@@ -83,8 +99,8 @@ test('rejecting a preview keeps what did not belong to it', () => {
   session.edit(weeks(30));
   session.propose('Autumn', { who: 'Assistant' });
   assert.equal(session.current.who, 'Assistant');
-  session.annotate(session.current, 'Not good');
-  session.annotate(session.spring, 'Kept');
+  session.annotate(session.current, { note: 'Not good' });
+  session.annotate(session.spring, { note: 'Kept' });
   assert.equal(session.history.versions.length, 2);
   session.reject();
   assert.deepEqual([session.versions.length, session.current, session.spring.note], [2, session.spring, 'Kept']);
@@ -135,7 +151,7 @@ test('a session remembers where redo goes', () => {
   const autumn = session.current;
   session.undo();
   assert.equal(session.redoTarget, autumn);
-  session.hide(autumn);
+  session.annotate(autumn, { hidden: true });
   assert.equal(session.redoTarget, undefined);
   session.redo();
   assert.equal(session.current, spring);
@@ -158,7 +174,7 @@ test('an adjustment is shown, and then kept or dropped', () => {
 
   session.adjust(weeks(27));
   // Notes and pictures can arrive meanwhile.
-  session.annotate(session.spring, 'Why');
+  session.annotate(session.spring, { note: 'Why' });
   assert.equal(min(), 27);
   session.commit();
   assert.deepEqual([session.isAdjusting, session.isDraft, min()], [false, true, 27]);

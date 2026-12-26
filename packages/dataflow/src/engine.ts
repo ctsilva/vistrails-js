@@ -15,7 +15,7 @@ import { describe, sizeOf, type DataType } from './data.ts';
 import { isView, type ModuleType, type Result } from './module-type.ts';
 import { indexTypes, type Available } from './package.ts';
 import type { Module, Pipeline } from './pipeline.ts';
-import type { DataRef, Step } from './provenance.ts';
+import type { DataRef, ModuleRun } from './provenance.ts';
 import { identifyRelations } from './relation-id.ts';
 import type { Relation } from './relation.ts';
 import { ResultStore } from './result-store.ts';
@@ -25,7 +25,7 @@ export interface EngineOptions {
   /** Keeps results of slow modules beyond the life of the engine. */
   cache?: ResultCache;
   /** A saved record. Its data is made again when something needs it. */
-  steps?: Iterable<Step>;
+  steps?: Iterable<ModuleRun>;
   /** Memory for results. Without it, the engine keeps them all. A single larger result still fits, and arrays that
    * several results share count in each of them. */
   maxBytes?: number;
@@ -38,7 +38,7 @@ export interface RunOptions {
   progress?: (module: string, value: unknown) => void;
   /** Called after each module that ran, so that its result is not lost if a later one fails or is
    * interrupted. */
-  finished?: (step: Step) => void;
+  finished?: (step: ModuleRun) => void;
 }
 
 type Outputs = Record<string, unknown>;
@@ -49,7 +49,7 @@ export class Engine {
   readonly maxBytes: number;
   private readonly typesById: ReadonlyMap<string, ModuleType>;
   private readonly cache?: ResultCache;
-  private readonly record = new Map<ContentId, Step>();
+  private readonly record = new Map<ContentId, ModuleRun>();
   private readonly results: ResultStore;
   /** Results that are being made again, so that nothing makes them twice at once. */
   private readonly loading = new Map<ContentId, Promise<Result>>();
@@ -68,7 +68,7 @@ export class Engine {
   }
 
   /** Everything that was computed, by signature. */
-  get steps(): ReadonlyMap<ContentId, Step> {
+  get steps(): ReadonlyMap<ContentId, ModuleRun> {
     return this.record;
   }
 
@@ -89,7 +89,7 @@ export class Engine {
       const sources = Object.values(pipeline.sourcesOf(module.name));
       if (sources.some((source) => !this.record.has(pipeline.signatures.get(source.module)!))) continue;
       const report = progress && ((value: unknown) => progress(module.name, value));
-      let step: Step;
+      let step: ModuleRun;
       try {
         step = await this.runModule(pipeline, module, signature, report);
       } catch (error) {
@@ -160,12 +160,12 @@ export class Engine {
 
   /** Put a result in the record, in place of any other with its signature. It is never forgotten, because running the
    * module might not give the same. */
-  adopt(step: Step, result: Result): void {
+  adopt(step: ModuleRun, result: Result): void {
     this.record.set(step.signature, step);
     this.store(step, result, true);
   }
 
-  private store(step: Step, result: Result, isAdopted = false): void {
+  private store(step: ModuleRun, result: Result, isAdopted = false): void {
     const type = this.typeOf(step);
     const { isSlow } = type;
     const isPinned = isAdopted || (type.isDeterministic === false && !type.restore);
@@ -173,7 +173,7 @@ export class Engine {
     this.results.set(step.signature, { result, bytes, isSlow, isPinned });
   }
 
-  typeOf({ type }: Pick<Step, 'type'>): ModuleType {
+  typeOf({ type }: Pick<ModuleRun, 'type'>): ModuleType {
     const found = this.typesById.get(type);
     if (!found) throw Error(`Unknown module type ${type}`);
     return found;
@@ -184,9 +184,9 @@ export class Engine {
     module: Module,
     signature: ContentId,
     progress?: (value: unknown) => void,
-  ): Promise<Step> {
+  ): Promise<ModuleRun> {
     const type = this.typeOf(module);
-    const inputs: Step['inputs'] = {};
+    const inputs: ModuleRun['inputs'] = {};
     for (const [port, from] of Object.entries(pipeline.sourcesOf(module.name)))
       inputs[port] = { step: pipeline.signatures.get(from.module)!, output: from.port };
     const values = await this.loadInputs(inputs);
@@ -203,7 +203,7 @@ export class Engine {
     const outputs = await describeOutputs(type, result.outputs);
     const { relations: given = [] } = result;
     const relations = await identifyRelations(given, { inputs, outputs }, this.record);
-    const step: Step = { signature, type: module.type, parameters, inputs, outputs, relations, start, end };
+    const step: ModuleRun = { signature, type: module.type, parameters, inputs, outputs, relations, start, end };
     this.checked.set(result, given);
     this.record.set(signature, step);
     this.store(step, result);
@@ -211,7 +211,7 @@ export class Engine {
     return step;
   }
 
-  private async loadInputs(inputs: Step['inputs']): Promise<Outputs> {
+  private async loadInputs(inputs: ModuleRun['inputs']): Promise<Outputs> {
     const values: Outputs = {};
     for (const [port, ref] of Object.entries(inputs)) values[port] = await this.value(ref);
     return values;
@@ -220,7 +220,7 @@ export class Engine {
   private async findCached(
     type: ModuleType,
     signature: ContentId,
-    refs: Step['inputs'],
+    refs: ModuleRun['inputs'],
     inputs: Outputs,
   ): Promise<Required<CachedStep> | undefined> {
     if (!this.isCached(type, refs)) return undefined;
@@ -236,7 +236,7 @@ export class Engine {
     }
   }
 
-  private async keep(type: ModuleType, step: Step, result: Result): Promise<void> {
+  private async keep(type: ModuleType, step: ModuleRun, result: Result): Promise<void> {
     if (!this.isCached(type, step.inputs)) return;
     try {
       await this.cache?.put(step.signature, type.restore ? { step } : { step, result });
@@ -247,11 +247,11 @@ export class Engine {
 
   /** Only slow results are worth keeping. A signature does not say what a random module gave, so nothing after one can be
    * shared with other engines. */
-  private isCached(type: ModuleType, inputs: Step['inputs']): boolean {
+  private isCached(type: ModuleType, inputs: ModuleRun['inputs']): boolean {
     return !!this.cache && !!type.isSlow && this.isRepeatable(type, inputs);
   }
 
-  private isRepeatable({ isDeterministic }: ModuleType, inputs: Step['inputs']): boolean {
+  private isRepeatable({ isDeterministic }: ModuleType, inputs: ModuleRun['inputs']): boolean {
     return isDeterministic !== false && Object.values(inputs).every(({ step }) => this.isStepRepeatable(step));
   }
 
@@ -265,14 +265,14 @@ export class Engine {
     return isRepeatable;
   }
 
-  private async assertRelations(step: Step, { relations = [] }: Result): Promise<void> {
+  private async assertRelations(step: ModuleRun, { relations = [] }: Result): Promise<void> {
     const id = await identifyRelations(relations, step, this.record);
     if (step.relations !== undefined && step.relations !== id)
       throw Error(`${this.typeOf(step).name} gave other relations than the recorded ones`);
   }
 }
 
-function restored(type: ModuleType, { outputs, parameters }: Step, inputs: Outputs): Result | undefined {
+function restored(type: ModuleType, { outputs, parameters }: ModuleRun, inputs: Outputs): Result | undefined {
   if (!type.restore) return undefined;
   const summaries = Object.fromEntries(Object.entries(outputs).map(([port, { summary }]) => [port, summary]));
   return type.restore(summaries, inputs, parameters);
@@ -286,20 +286,20 @@ function bytesOf(type: ModuleType, { outputs, relations = [] }: Result): number 
   return [...data, ...maps.map(({ byteLength }) => byteLength)].reduce((sum, bytes) => sum + bytes, 0);
 }
 
-async function describeOutputs(type: ModuleType, values: Outputs): Promise<Step['outputs']> {
-  const outputs: Step['outputs'] = {};
+async function describeOutputs(type: ModuleType, values: Outputs): Promise<ModuleRun['outputs']> {
+  const outputs: ModuleRun['outputs'] = {};
   for (const [port, dataType] of Object.entries<DataType<unknown>>(type.outputs))
     outputs[port] = await describe(dataType, values[port]);
   return outputs;
 }
 
-async function assertRecorded(type: ModuleType, step: Step, { outputs }: Result): Promise<void> {
+async function assertRecorded(type: ModuleType, step: ModuleRun, { outputs }: Result): Promise<void> {
   if (!hasSameOutputs(step.outputs, await describeOutputs(type, outputs)))
     throw Error(`${type.name} gave another result than the recorded one`);
 }
 
 /** Whether two records describe the same data. */
-export function hasSameOutputs(a: Step['outputs'], b: Step['outputs']): boolean {
+export function hasSameOutputs(a: ModuleRun['outputs'], b: ModuleRun['outputs']): boolean {
   const ports = Object.keys(a);
   return ports.length === Object.keys(b).length && ports.every((port) => a[port].id === b[port]?.id);
 }

@@ -3,6 +3,7 @@
  * Draws the outline of a history as a tree.
  */
 import type { Version } from '@vistrails/dataflow';
+import { oldestFirst } from './dates.ts';
 import { Diagram, type DiagramNode } from './diagram.ts';
 import { outlineVersions, type Outlined, type OutlineNode } from './outline.ts';
 
@@ -31,7 +32,7 @@ export class VersionTree {
   }
 
   draw(history: Outlined, options: TreeOptions): void {
-    const positions = new Map(history.versions.map(({ id }, i) => [id, i]));
+    const positions = new Map(oldestFirst(history.versions).map(({ id }, i) => [id, i]));
     this.diagram.update(
       this.outline(history, options).map((node) => ({
         ...describeNode(node, positions, history, options),

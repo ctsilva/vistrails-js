@@ -9,8 +9,8 @@ import { History, type SavedHistory } from '@vistrails/history';
 import type { Datum } from './data.ts';
 import type { PipelineDescription } from './description.ts';
 import { Pipeline } from './pipeline.ts';
-import type { Step } from './provenance.ts';
-import { stepsOf, type PipelineHistory } from './record.ts';
+import type { ModuleRun } from './provenance.ts';
+import { stepsOf, type PipelineHistory, type Version } from './record.ts';
 import { readVersion1 } from './version-1.ts';
 
 const FORMAT = 'vistrails-js';
@@ -27,13 +27,15 @@ export interface DocumentParts {
 /** What a file says. */
 export interface SavedDocument extends DocumentParts {
   /** What the versions computed, for an engine. Every step comes after those that it uses. */
-  steps: Step[];
+  steps: ModuleRun[];
 }
 
 /** Write a file. What ran is only in it if the session or `recordRun` recorded it. */
 export function saveDocument({ history, extra }: DocumentParts): string {
   const types = new Set(
-    history.versions.flatMap(({ state }) => Pipeline.open([], state).expanded.modules.map(({ type }) => type)),
+    history.versions
+      .flatMap(descriptionsOf)
+      .flatMap((description) => Pipeline.open([], description).expanded.modules.map(({ type }) => type)),
   );
   const app = { name: FORMAT, version: VERSION, types: [...types].sort() };
   return JSON.stringify({ ...history.toJSON(), app, extra }, null, 1);
@@ -56,16 +58,19 @@ export function openDocument(text: string, { who }: { who?: string } = {}): Save
     if (isOld) assertSteps(file.steps);
     const history = isOld ? readVersion1(file) : History.open<PipelineDescription>(file as SavedHistory);
     history.who = who;
-    for (const { state, annotations } of history.versions) {
-      Pipeline.open([], state);
-      if (annotations.arrangement) Pipeline.open([], annotations.arrangement as PipelineDescription);
-    }
+    for (const description of history.versions.flatMap(descriptionsOf)) Pipeline.open([], description);
     const steps = stepsOf(history);
     assertSteps(steps);
     return { history, steps, ...(file.extra === undefined ? {} : { extra: file.extra }) };
   } catch (error) {
     throw Error(`The file is damaged: ${(error as Error).message}`, { cause: error });
   }
+}
+
+/** The pipeline of a version, and how the user arranged it, which can have other views. */
+function descriptionsOf({ state, annotations }: Version): PipelineDescription[] {
+  const { arrangement } = annotations as { arrangement?: PipelineDescription };
+  return arrangement ? [state, arrangement] : [state];
 }
 
 function parse(text: string): any {
@@ -76,10 +81,10 @@ function parse(text: string): any {
   }
 }
 
-function assertSteps(steps: unknown): asserts steps is Step[] {
+function assertSteps(steps: unknown): asserts steps is ModuleRun[] {
   if (!Array.isArray(steps)) throw Error('It has no record');
-  const known = new Map<string, Step>();
-  for (const step of steps as Step[]) {
+  const known = new Map<string, ModuleRun>();
+  for (const step of steps as ModuleRun[]) {
     const isStep = isObject(step) && [step.parameters, step.inputs, step.outputs].every(isObject);
     if (!isStep || typeof step.signature !== 'string' || typeof step.type !== 'string') throw Error('Invalid step');
     if (known.has(step.signature)) throw Error(`Two steps have the signature ${step.signature}`);

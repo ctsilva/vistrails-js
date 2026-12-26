@@ -9,7 +9,16 @@
 import { Arrays, type ArrayOptions, type SavedArrays } from './arrays.ts';
 import { contentId, type ContentId } from './content-id.ts';
 import { freeze, fromPlain, toPlain } from './plain.ts';
-import { Result, resultOf, STATE, Step, type Annotations, type StepRecord, type Used } from './step.ts';
+import {
+  assertAnnotations,
+  Result,
+  resultOf,
+  STATE,
+  Step,
+  type Annotations,
+  type StepRecord,
+  type Used,
+} from './step.ts';
 
 const FORMAT = 'provenance/1';
 
@@ -40,7 +49,7 @@ export interface NewStep {
   from?: Record<string, Used | readonly Used[]>;
   /** What was made, by name: JSON data, which can have typed arrays in it. */
   to?: Record<string, unknown>;
-  /** What was done, as JSON data. */
+  /** What was done, as JSON data, which can have typed arrays in it. */
   how?: unknown;
   /** By default, who works now. */
   who?: string;
@@ -212,10 +221,10 @@ export class History<State = any> {
 
   /** Say that something led to something else, such as a picture that was made from a version. */
   record({ to = {}, ...step }: NewStep): Step<State> {
-    return this.recordKept(
-      step,
-      Object.fromEntries(Object.entries(to).map(([name, value]) => [name, this.keep(value)])),
-    );
+    const made = Object.entries(to).map(([name, value]) => [name, this.keep(value)]);
+    const recorded = this.recordKept(step, Object.fromEntries(made));
+    this.tell();
+    return recorded;
   }
 
   /** Everything that led to a step, from the first to the step itself. */
@@ -278,6 +287,7 @@ export class History<State = any> {
     return () => this.listeners.delete(listener);
   }
 
+  /** Whoever calls this has to tell the listeners. */
   private recordKept(
     { from = {}, how, who = this.who, when = new Date(), label }: Omit<NewStep, 'to'>,
     to: Record<string, ContentId>,
@@ -290,12 +300,11 @@ export class History<State = any> {
     const step = this.add({
       ...(used.length && { from: Object.fromEntries(used) }),
       ...(Object.keys(to).length && { to }),
-      ...(how !== undefined && { how: structuredClone(how) }),
+      ...(how !== undefined && { how: toPlain(how, this.arrays) }),
       ...(who !== undefined && { who }),
       ...(when !== null && { when: new Date(when).toISOString() }),
     });
     if (label !== undefined) annotate(step, { label });
-    this.tell();
     return step;
   }
 
@@ -318,7 +327,13 @@ export class History<State = any> {
       name,
       Array.isArray(one) ? one.map(find) : find(one),
     ]);
-    const step = new Step<State>(id, record, Object.fromEntries(from), (hash) => this.dataOf(hash));
+    const step = new Step<State>(
+      id,
+      record,
+      Object.fromEntries(from),
+      (hash) => this.dataOf(hash),
+      (plain) => fromPlain(plain, this.arrays),
+    );
     this.byId.set(id, step);
     if (step.isVersion) this.versionList.push(step);
     return step;
@@ -361,6 +376,7 @@ const usedBy = (step: Step): readonly Result[] => Object.values(step.from).flat(
 
 /** What was there before stays the same object, so that others can tell what changed. */
 function annotate(step: Step, annotations: Annotations): void {
+  assertAnnotations(annotations);
   const all = { ...step.annotations, ...freeze(structuredClone(annotations)) };
   step.annotations = Object.freeze(Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined)));
 }

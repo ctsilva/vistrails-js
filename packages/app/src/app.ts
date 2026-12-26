@@ -225,7 +225,7 @@ export class App {
     const isDecided = session.pipeline === pipeline && !session.isAdjusting && !session.isDraft;
     // This tells everybody again, and then the picture is the same.
     if (picture && isDecided && session.current.annotations.picture !== picture)
-      session.setPicture(session.current, picture);
+      session.annotate(session.current, { picture });
   }
 
   private notify(): void {

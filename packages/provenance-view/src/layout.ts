@@ -10,7 +10,7 @@
  */
 
 export interface LayoutNode {
-  /** Position of the parent in the list, before that of the node. Null only for the first. */
+  /** Position of the parent in the list, before that of the node. A root has none. */
   parent: number | null;
   /** 1 by default. */
   width?: number;
@@ -37,11 +37,16 @@ interface Placement {
 }
 
 /**
- * Find the center `x` and the row `y` of each node. The tree starts at x = 0.
+ * Find the center `x` and the row `y` of each node. The tree starts at x = 0. Histories that were put together can have
+ * several roots, which are then next to each other.
  * @param gap - Least space between two nodes of a row.
  */
 export function treeLayout(nodes: readonly LayoutNode[], gap = 0): { x: number; y: number }[] {
-  return new TreeLayout(nodes, gap).place();
+  if (nodes.filter(({ parent }) => parent === null).length < 2) return new TreeLayout(nodes, gap).place();
+  // A root above the others, which nobody sees
+  const joined = nodes.map(({ parent, width }) => ({ parent: parent === null ? 0 : parent + 1, width }));
+  const [, ...points] = new TreeLayout([{ parent: null, width: 0 }, ...joined], gap).place();
+  return points.map(({ x, y }) => ({ x, y: y - 1 }));
 }
 
 class TreeLayout {

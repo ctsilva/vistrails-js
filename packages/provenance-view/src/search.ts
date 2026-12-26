@@ -3,6 +3,7 @@
  * Finds versions by their words.
  */
 import type { Version } from '@vistrails/dataflow';
+import { dateText } from './dates.ts';
 
 /**
  * Find the versions that contain every word of the query, in any order and case.
@@ -22,10 +23,4 @@ export function findVersions(
     if (words.every((word) => text.includes(word))) found.add(version.id);
   }
   return found;
-}
-
-/** Date and time in the style of the user's language. */
-export function dateText({ when }: Version): string {
-  if (!when) return '';
-  return when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }

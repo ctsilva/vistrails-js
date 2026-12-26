@@ -39,6 +39,8 @@ missing:
   has about 3 MB without any results, and saving takes about 0.2 seconds.
 - The panel shows the versions, but not when each module ran or what failed. It also has no button to put two files together.
   `history.steps` and `history.merge` have both.
+- An app that is running does not get the results of a history that it merges. It computes them again, and a random module
+  can then give something else than what the other person saw.
 - If two people wrote different notes on one version, merging keeps the one that is here, and does not say so.
 - A change that fails before it becomes a version is not recorded.
 - The packages are not on npm, so an app has to be next to this repository.

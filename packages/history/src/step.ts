@@ -13,7 +13,7 @@ export interface StepRecord {
   from?: Record<string, string | string[]>;
   /** What was made, by name, as hashes of the data. */
   to?: Record<string, ContentId>;
-  /** What was done, as JSON data. */
+  /** What was done, as JSON data. `Step.how` has the typed arrays in it. */
   how?: any;
   who?: string;
   /** ISO 8601 timestamp of the end. Left out if nobody knows. */
@@ -62,15 +62,19 @@ export class Step<State = any> {
   readonly to: Readonly<Record<string, Result>>;
   /** Do not set this. */
   annotations: Readonly<Annotations> = Object.freeze({});
+  private readonly openPlain: (plain: unknown) => any;
+  private openedHow: { value: any } | undefined;
 
   constructor(
     id: ContentId,
     record: StepRecord,
     from: Record<string, Result | readonly Result[]>,
     open: (hash: ContentId) => unknown,
+    openPlain: (plain: unknown) => unknown,
   ) {
     this.id = id;
     this.record = record;
+    this.openPlain = openPlain;
     this.from = Object.freeze(from);
     const results = Object.entries(record.to ?? {}).map(([name, hash]) => [
       name,
@@ -87,8 +91,10 @@ export class Step<State = any> {
     return this.annotations.note ?? '';
   }
 
+  /** What was done. It cannot be changed. */
   get how(): any {
-    return this.record.how;
+    this.openedHow ??= { value: this.openPlain(this.record.how) };
+    return this.openedHow.value;
   }
 
   get who(): string | undefined {
@@ -116,6 +122,20 @@ export class Step<State = any> {
     const before = this.isVersion ? this.from[STATE] : undefined;
     return before instanceof Result ? before.step : undefined;
   }
+}
+
+/** @throws If what everybody knows by these names is something else. Annotations have no hash, so in a file, anything can
+ * be there. A picture from another server would tell it who opens the file. */
+export function assertAnnotations(annotations: Annotations): void {
+  if (typeof annotations !== 'object' || !annotations || Array.isArray(annotations))
+    throw Error('Annotations need names');
+  const { label, note, picture, hidden, preferred } = annotations;
+  if (label !== undefined && typeof label !== 'string') throw Error('A label must be text');
+  if (note !== undefined && typeof note !== 'string') throw Error('A note must be text');
+  if (picture !== undefined && (typeof picture !== 'string' || !picture.startsWith('data:')))
+    throw Error('A picture must be a data URL');
+  for (const mark of [hidden, preferred])
+    if (mark !== undefined && typeof mark !== 'boolean') throw Error('A mark must be true or false');
 }
 
 /** Whether a version, or one that it was made from, is hidden. */

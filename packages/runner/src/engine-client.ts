@@ -5,7 +5,14 @@
  * The page keeps the record of every step, which is enough to show versions and the state of a pipeline. The data
  * stays in the worker until the page asks for it.
  */
-import { RunError, type ContentId, type DataRef, type Pipeline, type Step, type Verdict } from '@vistrails/dataflow';
+import {
+  RunError,
+  type ContentId,
+  type DataRef,
+  type Pipeline,
+  type ModuleRun,
+  type Verdict,
+} from '@vistrails/dataflow';
 import type { AppRequests, OwnRequest, Reply, ReplyMessage, Request, RequestMessage } from './protocol.ts';
 
 /** The page stopped the request. This is not a failure. */
@@ -17,7 +24,7 @@ export class Cancelled extends Error {
 
 export interface ClientOptions {
   /** A module ran. Its step is already in the record. */
-  finished?(step: Step): void;
+  finished?(step: ModuleRun): void;
   /** Receives what a running module reports. */
   progress?(module: string, value: unknown): void;
   /** How many values to keep on the page. */
@@ -32,7 +39,7 @@ interface Pending {
 const MAX_VALUES = 1000;
 
 export class EngineClient<App extends AppRequests> {
-  private readonly record = new Map<ContentId, Step>();
+  private readonly record = new Map<ContentId, ModuleRun>();
   private readonly startWorker: () => Worker;
   private readonly options: ClientOptions;
   private worker: Worker | undefined;
@@ -53,13 +60,13 @@ export class EngineClient<App extends AppRequests> {
   }
 
   /** Everything that ran, by signature. It is always the same map. */
-  get steps(): ReadonlyMap<ContentId, Step> {
+  get steps(): ReadonlyMap<ContentId, ModuleRun> {
     return this.record;
   }
 
   /** Start over. Whoever still waits for something from before gets a `Cancelled`.
    * @param steps - What already ran. This becomes the whole record. */
-  open(request: Request<App, 'open'>, steps: Iterable<Step> = []): Promise<Reply<App, 'open'>> {
+  open(request: Request<App, 'open'>, steps: Iterable<ModuleRun> = []): Promise<Reply<App, 'open'>> {
     const known = [...steps];
     this.forget();
     this.record.clear();
@@ -134,7 +141,7 @@ export class EngineClient<App extends AppRequests> {
     this.failAll(new Cancelled());
   }
 
-  private send(type: string, request: unknown, steps?: Step[]): Promise<any> {
+  private send(type: string, request: unknown, steps?: ModuleRun[]): Promise<any> {
     this.worker ??= this.start();
     const message: RequestMessage = { id: ++this.count, type, request, steps };
     this.worker.postMessage(message);

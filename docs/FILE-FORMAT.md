@@ -50,7 +50,7 @@ UTF-16 codes, and numbers and strings written as JavaScript does.
 These can change at any time, and an app can add its own. Known names are
 
 - `note`: text that someone wrote
-- `picture`: a small image, as a data URL
+- `picture`: a small image, as a data URL. Other addresses are refused, because they could tell who opens a file.
 - `hidden`: `true` if a version is hidden, along with everything made from it
 - `preferred`: `true` for the best version
 - `arrangement`: a pipeline that computes the same as that of the version, but is shown in another way. Someone moved a module, or
@@ -62,12 +62,17 @@ In `data`, `{ "array": "Float32Array", "sha256": "…" }` stands for a typed arr
 order. `arrays` has a list `arrays` with each of them, and its `blocks`, which are positions in the list `blocks`. The bytes of an array are
 those of its blocks, one after the other. Blocks are base64, and arrays can share them.
 
-A pipeline has such arrays only in parameters.
+`how` can have such arrays as well. A pipeline has them only in parameters.
+
+### Numbers
+
+In `data` and `how`, `{ "number": "Infinity" }` stands for a number that JSON does not have. The others are `-Infinity`
+and `NaN`.
 
 ## Versions
 
 A step is a version if it has `state` in `to`. This is the whole pipeline, unlike in VisTrails, where a version has the
-actions that lead to it. `state` in `from` is the version that it was made from. Only the first has none. If the app knows what changed,
+actions that lead to it. `state` in `from` is the version that it was made from. Only the first has none, and in files that were put together, there can be several of these. If the app knows what changed,
 `how` has the names of modules that were `added`, `changed`, `removed`, `moved` or `regrouped`. In a pipeline,
 
 - a module has a `name` that is unique in the pipeline, a `type`, and `parameters`. Parameters that the module chooses

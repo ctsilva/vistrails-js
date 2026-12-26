@@ -28,7 +28,7 @@ const CASES = {
     const { app, drawn } = await window.start();
     await app.change('scale', { by: 3 });
     await window.wait(20);
-    app.session.annotate(app.session.current, 'A note');
+    app.session.annotate(app.session.current, { note: 'A note' });
     await app.change('text', { unit: 'km' });
     await window.wait(20);
     return [drawn, app.session.isPreview];
@@ -111,6 +111,22 @@ const CASES = {
     const { by } = app.pipeline.find('scale').parameters;
     return [made, versions.map(({ label }) => label), by, app.session.isDraft, app.session.isPreview];
   },
+  async 'shows a history that was started apart and merged'() {
+    const { History } = window.packages;
+    const { app } = await window.start();
+    const { session, panel } = app;
+    document.body.append(panel.element);
+    panel.setOpen(true);
+    const other = History.start({ modules: [], connections: [] }, { label: 'Older', when: '2020-01-01' });
+    session.history.merge(other);
+    await app.perform('Newest', 'scale', { by: 3 });
+    const names = (selector) => [...panel.element.querySelectorAll(selector)].map(({ textContent }) => textContent);
+    const tree = names('.pv-node b');
+    panel.element.querySelector('.pv-tools button:nth-of-type(2)').click();
+    const gallery = names('.pv-gallery b');
+    panel.element.remove();
+    return [tree, gallery];
+  },
   async 'connects all kinds of fields'() {
     const { app } = await window.start();
     const form = document.createElement('form');
@@ -148,6 +164,10 @@ const EXPECTED = {
   'runs in a worker': [['2,4m', '3,6m'], 'Scale: by 3', ['3,6m']],
   'keeps a failure that the user can repair': [true, -1, 'fine', true, '4,8m'],
   'makes each action a version': [[true, true, false, false], ['Start', 'First', 'Second'], 8, false, false],
+  'shows a history that was started apart and merged': [
+    ['Start', 'Older', 'Newest'],
+    ['Newest', 'Start', 'Older'],
+  ],
   'connects all kinds of fields': [
     ['2', false, true, false],
     { by: 7, isRounded: true, mode: 'b', unit: 'km' },

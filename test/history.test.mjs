@@ -157,3 +157,47 @@ test('two people can work apart, and put it together', () => {
   assert.throws(() => (merged.label = 'Other'), TypeError);
   assert.equal(History.open(history.save()).versions.length, 3);
 });
+
+test('what JSON does not have is there after saving, or never was', () => {
+  const own = Object.assign(Object.create(null), { x: 1 });
+  const state = { limits: [-Infinity, Infinity, NaN], when: new Date(0), left: undefined, list: [undefined], own };
+  const how = { max: Infinity, min: undefined, weights: Float32Array.of(1, 2) };
+  const history = History.start(state);
+  const step = history.record({ from: { state: history.current }, how });
+  own.x = 2;
+  for (const opened of [history, History.open(history.save())]) {
+    assert.deepEqual(opened.state, {
+      limits: [-Infinity, Infinity, NaN],
+      when: '1970-01-01T00:00:00.000Z',
+      list: [null],
+      own: { x: 1 },
+    });
+    assert.deepEqual({ ...opened.step(step.id).how }, { max: Infinity, weights: Float32Array.of(1, 2) });
+  }
+  assert.throws(() => history.change('Map', new Map()), /JSON data/);
+});
+
+test('listeners hear of a change once, when it is there', () => {
+  const history = History.start(0);
+  const seen = [];
+  history.subscribe(() => seen.push(history.state));
+  history.change('One', 1);
+  history.record({ from: { state: history.current } });
+  assert.deepEqual(seen, [1, 1]);
+});
+
+test('a file cannot have annotations that mean something else', () => {
+  const history = History.start(0);
+  const { id } = history.current;
+  for (const [annotations, message] of [
+    [{ picture: 'https://example.org/a.png' }, /data URL/],
+    [{ picture: 5 }, /data URL/],
+    [{ note: 5 }, /note must be text/],
+    [{ hidden: 'no' }, /true or false/],
+    ['text', /need names/],
+  ]) {
+    const file = { ...history.toJSON(), annotations: { [id]: annotations } };
+    assert.throws(() => History.open(file), message);
+  }
+  assert.throws(() => History.open({ ...history.toJSON(), labels: { [id]: 5 } }), /label must be text/);
+});

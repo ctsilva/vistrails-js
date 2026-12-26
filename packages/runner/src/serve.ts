@@ -2,7 +2,7 @@
  * @module Serve
  * The worker's side: answers the requests of a page with an engine.
  */
-import { Pipeline, RunError, verify, type Engine, type RunOptions, type Step } from '@vistrails/dataflow';
+import { Pipeline, RunError, verify, type Engine, type RunOptions, type ModuleRun } from '@vistrails/dataflow';
 import type {
   AppRequests,
   EngineRequests,
@@ -25,7 +25,7 @@ export type Handlers<App extends AppRequests> = {
    * @param steps - What already ran, for example in a saved project. */
   open(
     request: Request<App, 'open'>,
-    steps: readonly Step[],
+    steps: readonly ModuleRun[],
   ): Opened<Reply<App, 'open'>> | Promise<Opened<Reply<App, 'open'>>>;
 } & {
   [Type in OwnRequest<App>]: (

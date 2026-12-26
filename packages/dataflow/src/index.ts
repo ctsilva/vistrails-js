@@ -4,7 +4,7 @@
  *
  * - A `Pipeline` says what to compute: modules with parameters, and connections between them.
  * - `defineComposite` makes a module type from a pipeline.
- * - An `Engine` runs pipelines, and records a `Step` for each module that ran.
+ * - An `Engine` runs pipelines, and records a `ModuleRun` for each module that ran.
  * - A `History` has the versions of a pipeline, as a tree, and what ran for them. It is that of `@vistrails/history`.
  * - `saveDocument` and `openDocument` write and read a file with the versions and the record.
  * - A `Session` is what an app holds while someone works: the current pipeline and the history.
@@ -52,8 +52,8 @@ export {
   statusOf,
   stepOf,
   type DataRef,
+  type ModuleRun,
   type Status,
-  type Step,
   type Steps,
 } from './provenance.ts';
 export { recordRun, type PipelineHistory, type RunRecordOptions, type Version } from './record.ts';

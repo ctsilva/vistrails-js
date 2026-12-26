@@ -8,10 +8,10 @@
  */
 import type { ContentId } from '@vistrails/history';
 import type { Result } from './module-type.ts';
-import type { Step } from './provenance.ts';
+import type { ModuleRun } from './provenance.ts';
 
 export interface CachedStep {
-  step: Step;
+  step: ModuleRun;
   /** Left out if the module can restore its outputs from the summaries in the step. */
   result?: Result;
 }

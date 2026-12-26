@@ -48,7 +48,6 @@ test('tree layout spreads small subtrees between large ones', () => {
 test('tree layout handles a long history and rejects a broken one', () => {
   const chain = treeLayout(Array.from({ length: 50000 }, (_, i) => ({ parent: i ? i - 1 : null })));
   assert.deepEqual(chain.at(-1), { x: 0.5, y: 49999 });
-  assert.throws(() => treeLayout([{ parent: null }, { parent: null }]), /Multiple roots/);
   assert.throws(() => treeLayout([{ parent: null }, { parent: 1 }]), /Invalid parent/);
 });
 
@@ -64,6 +63,17 @@ function historyOf(parents, current, changes = {}) {
 }
 const idsOf = (versions) => versions.map(({ id }) => id);
 const shown = (nodes) => nodes.map(({ version, parent, skipped }) => [version.id, parent, idsOf(skipped)]);
+
+test('histories that were put together have several trees, next to each other', () => {
+  const nodes = [null, 0, 0, null, 3].map((parent) => ({ parent }));
+  assert.deepEqual(treeLayout(nodes), [
+    { x: 1, y: 0 },
+    { x: 0.5, y: 1 },
+    { x: 1.5, y: 1 },
+    { x: 2.5, y: 0 },
+    { x: 2.5, y: 1 },
+  ]);
+});
 
 test('an outline collapses long runs of routine versions', () => {
   const chain = [null, 0, 1, 2, 3, 4];

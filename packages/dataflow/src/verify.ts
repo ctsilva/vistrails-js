@@ -5,7 +5,7 @@
 import { Engine, hasSameOutputs } from './engine.ts';
 import { isView } from './module-type.ts';
 import type { Pipeline } from './pipeline.ts';
-import type { Step } from './provenance.ts';
+import type { ModuleRun } from './provenance.ts';
 
 /**
  * - `verified`: computing it again gave the same outputs and relations.
@@ -39,7 +39,13 @@ export async function verify(engine: Engine, { expanded: pipeline }: Pipeline): 
   return verdicts;
 }
 
-async function repeat(engine: Engine, fresh: Engine, pipeline: Pipeline, name: string, step: Step): Promise<Verdict> {
+async function repeat(
+  engine: Engine,
+  fresh: Engine,
+  pipeline: Pipeline,
+  name: string,
+  step: ModuleRun,
+): Promise<Verdict> {
   const type = engine.typeOf(step);
   if (type.isDeterministic === false) {
     fresh.adopt(step, await engine.load(step.signature));

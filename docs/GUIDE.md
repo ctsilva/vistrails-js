@@ -14,7 +14,7 @@ This is for people who make apps or modules. For those who use an app, there is 
 | --- | --- |
 | What should be computed? | `Pipeline`: modules, their parameters and connections |
 | How does it run? | `Engine`: runs what has not run yet, and keeps the results |
-| What was computed, and from what? | `Step`: the record of one module that ran |
+| What was computed, and from what? | `ModuleRun`: the record of one module that ran, in `engine.steps` |
 | How did the user get here? | `History`: a tree of versions, each with its whole pipeline, and what ran for them |
 
 A `Session` joins them for an app. There is always one current pipeline. The user changes it, it
@@ -329,7 +329,7 @@ session.edit(session.pipeline.configure('smooth', { weight: 0.9 })); // a draft
 await engine.run(session.pipeline);
 session.propose('Smoother'); // now it is a preview
 session.recordRun(engine.steps); // what ran belongs to it
-session.annotate(session.current, 'Less noise at night');
+session.annotate(session.current, { note: 'Less noise at night' });
 session.accept(); // or session.reject()
 
 session.undo(); // to the parent
@@ -354,7 +354,8 @@ Settings that were only tried are not recorded. `session.versions` has all versi
 - `annotations`, with a `picture` of the result as a data URL, or `hidden`, which hides it along with everything made from
   it. Nothing is ever deleted. An app can add its own.
 
-One version can be marked as preferred: `session.preferred`.
+`session.annotate(version, { … })` changes these, and `undefined` removes one. One version can be `preferred`, which is
+`session.preferred`. Hiding the current version goes to its parent.
 
 ### What came from what
 

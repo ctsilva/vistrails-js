@@ -291,7 +291,7 @@ export class ProvenancePanel {
     const rename =
       isLocked || isComparing || session.isDraft
         ? undefined
-        : (version: Version, label: string) => session.rename(version, label);
+        : (version: Version, label: string) => session.annotate(version, { label });
     if (this.view === 'tree')
       this.tree.draw(session, { ...options, rename, found, showsHidden, isPreview: session.isPreview });
     else {

@@ -7,7 +7,7 @@
 import { History } from '@vistrails/history';
 import type { PipelineDescription } from './description.ts';
 import { Pipeline } from './pipeline.ts';
-import type { Step } from './provenance.ts';
+import type { ModuleRun } from './provenance.ts';
 import { recordRun, type Version } from './record.ts';
 
 interface OldVersion {
@@ -26,7 +26,7 @@ interface OldVersion {
 
 export interface OldFile {
   history: { versions: OldVersion[]; current: number; preferred?: number };
-  steps: Step[];
+  steps: ModuleRun[];
 }
 
 /** @throws If the versions do not form one tree. */

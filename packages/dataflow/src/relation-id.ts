@@ -6,7 +6,7 @@
  * says the same have the same ID, and a module can list its relations and pairs in any order.
  */
 import { contentId, digest, type ContentId } from '@vistrails/history';
-import type { Step } from './provenance.ts';
+import type { ModuleRun } from './provenance.ts';
 import { assertFits, pairsOf, type Relation } from './relation.ts';
 
 type Ends = Omit<Relation, 'map'>;
@@ -17,8 +17,8 @@ const ENDS = ['input', 'from', 'output', 'to'] as const;
  * @throws If they do not fit the data. */
 export async function identifyRelations(
   relations: readonly Relation[],
-  { inputs, outputs }: Pick<Step, 'inputs' | 'outputs'>,
-  steps: ReadonlyMap<string, Step>,
+  { inputs, outputs }: Pick<ModuleRun, 'inputs' | 'outputs'>,
+  steps: ReadonlyMap<string, ModuleRun>,
 ): Promise<ContentId> {
   // Several relations can be between the same elements. A trace follows them all, so they count as one.
   const found = new Map<string, { ends: Ends; lists: Uint32Array[] }>();
