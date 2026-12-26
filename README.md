@@ -205,7 +205,7 @@ document.body.append(panel.element);
 - The dataflow is drawn as there, with ports and the same colors for modules that have to run or cannot.
 - A history has one version per accepted result, not one per action, unless the app asks for that.
 - Users change a pipeline through the interface of an app. The editor is optional.
-- It does not read or write `.vt` files.
+- Its `.vt` files also have the workflows, the history and the data, but in another form. It does not read those of VisTrails yet.
 
 ## Development
 

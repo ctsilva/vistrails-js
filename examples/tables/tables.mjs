@@ -18,6 +18,25 @@ const read = {
   parameters: { text: { label: 'Text', kind: 'file' } },
 };
 
+/** Its data is not in the pipeline, so a file has it only if it was packed. */
+const readWeb = defineModule({
+  name: 'table.web',
+  title: 'Table from the web',
+  description: 'Reads a table with commas from a web address. The server has to allow this.',
+  icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18',
+  category: 'Data',
+  tags: 'csv url download internet',
+  outputs: { table },
+  defaults: { address: '' },
+  parameters: { address: { label: 'Address' } },
+  async run(_, { address }) {
+    if (!address) throw Error('Enter the address of a table');
+    const response = await fetch(address).catch(() => undefined);
+    if (!response?.ok) throw Error(`There is no table at ${address}`);
+    return readTable.run({}, { text: await response.text() });
+  },
+});
+
 const joinTables = {
   ...join,
   description: 'Adds the columns of the right table to the rows of the left one.',
@@ -98,5 +117,5 @@ export const tables = createPackage({
   name: 'table',
   title: 'Tables',
   description: 'Reads, changes and shows tables.',
-  modules: [read, joinTables, filterRows, sort, sumGroups, showTable, barChart],
+  modules: [read, readWeb, joinTables, filterRows, sort, sumGroups, showTable, barChart],
 });

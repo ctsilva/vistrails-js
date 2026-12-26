@@ -7,6 +7,14 @@
     <link rel="stylesheet" href="./page.css" />
   </head>
   <body>
+    <header>
+      <strong>Tables</strong>
+      <button id="open" type="button">Open</button>
+      <button id="save" type="button">Save</button>
+      <button id="pack" type="button" title="For people who cannot get the data themselves">Save with data</button>
+      <input id="file" type="file" accept=".vt,.json" aria-label="File" hidden />
+      <output></output>
+    </header>
     <main id="editor"></main>
     <div id="versions"></div>
     <script type="module" src="./page.js"></script>

@@ -9,8 +9,39 @@ body {
     14px/1.45 system-ui,
     sans-serif;
 }
-#editor {
+body {
+  display: flex;
+  flex-direction: column;
   height: 100vh;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+header button {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+header output {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#editor {
+  flex: 1;
+  min-height: 0;
+}
+#editor .vt-editor {
+  height: 100%;
 }
 #versions {
   position: fixed;

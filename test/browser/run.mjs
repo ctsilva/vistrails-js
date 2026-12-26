@@ -18,6 +18,7 @@ const NAMES =
         'modules-page',
         'maps',
         'start',
+        'tables-file',
         'javascript',
       ];
 const TIMEOUT_MS = 10_000;

@@ -101,6 +101,18 @@ const CASES = {
     const inEngine = opened.engine.data;
     return [drawn, redrawn, packed.missing, again.missing, steps.map((step) => [inEngine.has(step), data.has(step)])];
   },
+  async 'opens a file whose pipeline fails here'() {
+    const { app } = await window.start();
+    const { read, scale, text } = window.packages;
+    const broken = { ...read, run: () => Promise.reject(Error('Not here')) };
+    const errors = [];
+    const { startApp, Pipeline } = window.packages;
+    const pipeline = new Pipeline([broken, scale, text]);
+    const views = { text: () => {} };
+    const failed = ({ message }) => errors.push(message);
+    const opened = await startApp({ pipeline, views, saved: app.save(), failed });
+    return [opened.session.versions.length, errors.includes('Not here')];
+  },
   async 'keeps a failure that the user can repair'() {
     const { EngineClient } = window.packages;
     const engine = new EngineClient(() => new Worker(new URL('./worker.js', location.href), { type: 'module' }));
@@ -250,6 +262,7 @@ const EXPECTED = {
     ['Start', 'Scale: by 3'],
     ['3,6m', '2,4m'],
   ],
+  'opens a file whose pipeline fails here': [1, true],
   'packs the data, in the page and in a worker': [
     ['2,4m'],
     ['2,4m'],

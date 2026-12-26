@@ -203,6 +203,17 @@ A module that says "Needs an input" has to be connected. If a module fails, the 
 
 On a Mac, use ⌘ instead of Ctrl.
 
+### Save, and send it to someone
+
+Above the editor of **Tables** are three buttons:
+
+- **Save** makes a file with the modules, all versions and your notes. Tables that you chose from your computer are in it too.
+- **Save with data** also adds what came from outside, here with the module **Table from the web**. Use it to send your work to someone, or to
+  keep it for years: addresses stop working, and the file does not need them.
+- **Open** shows what is in such a file. If some data cannot be found, you still see the versions, and a message says what is missing.
+
+A change that you have not accepted is not saved. The page tells you.
+
 ### Two kinds of undo
 
 The editor and the panel both have **Undo**, and they do different things:

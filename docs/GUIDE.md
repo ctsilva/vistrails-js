@@ -649,6 +649,9 @@ const bare = await pruneFile(file); // only the history
 The versions and the record stay complete. Data that is a parameter, and summaries, are part of them, so they stay too. What
 came from outside may be gone for good, so keep the old file until you are sure.
 
+`startApp` also opens a file whose data is not there. Its versions and notes can be seen, and what cannot run or be drawn goes to
+`failed`.
+
 Without `startApp`, use `packDocument(engine, text)` with the text of `saveDocument`, and `openFile(file)`, which returns
 `{ history, steps, extra, data }`. The last one is for `new Engine(types, { steps, data })`. With an engine in a worker,
 `client.pack(text)` does the same, and the worker has to open the file in its own `open`, because the data is needed there.

@@ -52,11 +52,14 @@ export interface AppOptions {
 }
 
 /** Start an app, and draw its views.
- * @throws If the pipeline cannot run or the saved text is not a file of this library. */
+ *
+ * A saved file always opens, because its versions and notes are worth seeing even if its data is out of reach. What cannot
+ * run or be drawn then goes to `failed`.
+ * @throws If a new pipeline cannot run, or `saved` is not a file of this library. */
 export async function startApp(options: AppOptions): Promise<App> {
-  const { saved, who } = options;
+  const { saved, who, failed = console.error } = options;
   const app = new App(options, typeof saved === 'object' ? await openFile(saved, { who }) : undefined);
-  await app.refresh();
+  await (saved ? app.refresh().catch(failed) : app.refresh());
   return app;
 }
 
