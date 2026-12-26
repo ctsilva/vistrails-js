@@ -3,7 +3,8 @@
  * Shows the pipeline of a session, and the settings and the result of the module that the user
  * selects. Groups and composites open and close only here, and the versions stay as they are.
  */
-import { statusOf, stepOf, type Pipeline, type Steps } from '@vistrails/dataflow';
+import { statusOf, stepOf, type ModuleRun, type Pipeline, type Steps } from '@vistrails/dataflow';
+import { dateText, durationText } from './dates.ts';
 import { create } from './elements.ts';
 import { PipelineGraph } from './pipeline-graph.ts';
 import { groupText, linesOf, titleOf } from './words.ts';
@@ -123,6 +124,7 @@ export class DataflowView {
       create('b', {}, this.titleOf(selected)),
       ...(inside ? [create('p', {}, `Made of ${groupText(pipeline, selected)}`)] : []),
       create('ul', {}, ...this.linesOf(selected).map((line) => create('li', {}, line))),
+      ...(step?.end ? [create('p', {}, ranText(step))] : []),
       create('details', {}, create('summary', {}, 'Full record'), create('pre', {}, record)),
     );
     // What is inside an open composite belongs to it.
@@ -131,4 +133,11 @@ export class DataflowView {
     remove.onclick = () => actions.remove?.(selected);
     this.details.append(remove);
   }
+}
+
+/** When a module ran, and how long that took. */
+function ranText({ start, end }: ModuleRun): string {
+  const when = new Date(end!);
+  const duration = start ? ` · ${durationText(when.getTime() - Date.parse(start))}` : '';
+  return `Ran ${dateText({ when })}${duration}`;
 }

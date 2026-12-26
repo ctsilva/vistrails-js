@@ -17,7 +17,8 @@ import { contentId, type Annotations } from '@vistrails/history';
 import type { Available } from './package.ts';
 import { Pipeline, type PipelineDescription } from './pipeline.ts';
 import type { Steps } from './provenance.ts';
-import { recordRun, type PipelineHistory, type RunRecordOptions, type Version } from './record.ts';
+import type { Failure } from './run-error.ts';
+import { recordAttempt, recordRun, type PipelineHistory, type RunRecordOptions, type Version } from './record.ts';
 import { computationsOf } from './signatures.ts';
 
 /** Anything with the ID of a version. */
@@ -59,6 +60,11 @@ export class Session {
   /** The version that the user marked as the best one. */
   get preferred(): Version | undefined {
     return this.shown.preferred;
+  }
+
+  /** Everything that was recorded, including the runs of a preview. */
+  get steps(): readonly Version[] {
+    return this.shown.steps;
   }
 
   /** Who works here now. */
@@ -190,8 +196,7 @@ export class Session {
   propose(label: string, { who }: { who?: string } = {}): void {
     const { draft } = this;
     if (!draft) return;
-    const changes = Object.entries(draft.changesFrom(this.pipelineOf(this.current)));
-    const how = Object.fromEntries(changes.filter(([, names]) => names.length));
+    const how = this.changesIn(draft);
     this.change(() => {
       this.proposal = this.history.fork();
       this.proposal.change(label, draft.toJSON(), { how, who });
@@ -227,6 +232,15 @@ export class Session {
     this.change(() => recordRun(this.shown, this.current, this.pipelineOf(this.current), steps, options));
   }
 
+  /** Record that the draft failed. It stays a draft, and the history says what was tried, and why it failed.
+   * @param label - What it would have been called as a version. */
+  recordFailure(label: string, failures: readonly Failure[]): void {
+    const { draft, history } = this;
+    if (!draft) return;
+    const changes = this.changesIn(draft);
+    this.change(() => recordAttempt(history, history.current, draft, { label, changes, failures }));
+  }
+
   /** Say something about a version, as `history.annotate` does.
    * @throws If a version should be hidden or preferred during a preview. */
   annotate(version: VersionId, annotations: Annotations): void {
@@ -241,6 +255,12 @@ export class Session {
       this.draft = null;
       this.trial = null;
     });
+  }
+
+  /** The names of the modules that differ from the current version, by what was done. */
+  private changesIn(draft: Pipeline): Record<string, readonly string[]> {
+    const changes = Object.entries(draft.changesFrom(this.pipelineOf(this.current)));
+    return Object.fromEntries(changes.filter(([, names]) => names.length));
   }
 
   /** A version cannot change, so how it is shown is an annotation. */

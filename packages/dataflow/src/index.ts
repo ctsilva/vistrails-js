@@ -22,6 +22,7 @@ export {
 export { contentId, digest, History, isHidden, type ContentId } from '@vistrails/history';
 export { describe, type DataType, type Datum } from './data.ts';
 export { defineModule, listOf, type ModuleDefinition } from './define.ts';
+export { defineEach, itemsOf, type EachOptions } from './each.ts';
 export { openDocument, saveDocument, type DocumentParts, type SavedDocument } from './document.ts';
 export { Engine, type EngineOptions, type RunOptions } from './engine.ts';
 export { knownParameters } from './expand.ts';
@@ -59,6 +60,7 @@ export {
 export { recordRun, type PipelineHistory, type RunRecordOptions, type Version } from './record.ts';
 export { NO_ELEMENT, type ElementMap, type Relation } from './relation.ts';
 export { RunError, type Failure } from './run-error.ts';
+export { listRuns, type ListedModule, type ListedRun } from './run-list.ts';
 export { Session } from './session.ts';
 export { createSettings } from './settings.ts';
 export { follow, trace, type Descendants, type Origin } from './trace.ts';

@@ -176,6 +176,30 @@ const CASES = {
     await window.wait(20);
     return old.map(({ pipeline }) => pipeline.find('scale').parameters.by);
   },
+  async 'lists what ran and what failed'() {
+    const { app } = await window.start();
+    const { session, panel } = app;
+    document.body.append(panel.element);
+    panel.setOpen(true);
+    await app.change('scale', { by: 3 });
+    session.accept();
+    await app.change('scale', { by: -1 });
+    await window.wait(20);
+    const tab = [...panel.element.querySelectorAll('.pv-tools button')].find(
+      ({ textContent }) => textContent === 'Log',
+    );
+    tab.click();
+    const items = [...panel.element.querySelectorAll('.pv-runs > li')].map((item) => [
+      item.querySelector('button').textContent,
+      ...[...item.querySelectorAll('li')].map((module) => module.firstChild.textContent),
+    ]);
+    // A click goes to the version.
+    panel.element.querySelector('.pv-runs > li:last-child button').click();
+    await window.wait(20);
+    const { label } = session.current;
+    panel.element.remove();
+    return [items, label];
+  },
   async 'connects all kinds of fields'() {
     const { app } = await window.start();
     const form = document.createElement('form');
@@ -220,6 +244,14 @@ const EXPECTED = {
   'draws one after another, and only the newest': [['2,4'], ['2,4', '3,6', '7,14']],
   'draws again after a drawing that failed': [['2,4', '4,8'], true],
   'a form that was disconnected does nothing': [2, 2, 2, 3],
+  'lists what ran and what failed': [
+    [
+      ['Scale: by -1 failed, from Scale: by 3', 'Scale: Too small'],
+      ['Scale: by 3', 'Scale'],
+      ['Start', 'read', 'Scale'],
+    ],
+    'Start',
+  ],
   'connects all kinds of fields': [
     ['2', false, true, false],
     { by: 7, isRounded: true, mode: 'b', unit: 'km' },

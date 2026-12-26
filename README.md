@@ -1,52 +1,72 @@
 # vistrails-js
 
-Dataflow and provenance for web apps, after [VisTrails](https://www.vistrails.org/).
+Provenance for web apps, after [VisTrails](https://www.vistrails.org/).
 
-An app built on it describes its work as a **pipeline** of modules. An engine runs what changed, records what
-each module did and who asked for it, and keeps the versions that the user accepted as a tree. So an app gets caching, undo, a history
-with notes, and an answer to "where does this come from?" without writing them.
+An app built on it remembers how everything in it was made. People can go back to any version, continue from there in another
+direction, and ask where a result came from. The app gets this without writing it.
 
-## A question to start with
+## The model
 
-In the [Birds example](examples/birds), a bar says that 10 birds were seen in woodland. If the season starts in week 22, it
-says 8. Which observation disappeared? Can you go back, try other weeks, and keep both? And what would a colleague need to
-check your answer?
+There is one idea: **a step says that something led to something else.** Here Ana draws, and Ben tries something different:
 
-<img src="public/pictures/birds-versions.jpg" width="480" alt="The Birds example with three versions: the start, and two seasons that were made from it">
+```js
+import { History } from '@vistrails/history';
 
-There are three kinds of answers, and an app gets all of them.
+const drawing = History.start([], { who: 'Ana' });
+drawing.change('Add box', ['box']);
+drawing.change('Add circle', ['box', 'circle']);
 
-**What was computed?** The pipeline says so. When the weeks change, only the last two computations run again.
+drawing.undo();
+drawing.change('Add triangle', ['box', 'triangle'], { who: 'Ben' });
 
-```text
-sightings ─┐
-           ├─ join ── choose weeks ── count ── chart
-species ───┘
+const picture = drawing.record({
+  label: 'Picture',
+  from: { drawing: drawing.current },
+  to: { file: 'drawing.png' },
+});
+
+console.log(drawing.versions.length); // 4
+console.log(drawing.trace(picture).map(({ label }) => label)); // ['Start', 'Add box', 'Add triangle', 'Picture']
 ```
 
-**What did I try?** The versions say so. Both seasons were made from the start, and none replaced another.
+Nothing was lost. Ana's circle is on a branch of its own, and the picture knows what it was made from:
 
 ```text
-Up to week 30:  woodland 10, grassland 11
-├── Weeks 22–30:  woodland 8, grassland 7
-└── Weeks 23–30:  woodland 8
+Start ── Add box ─┬─ Add circle
+                  └─ Add triangle ── Picture
 ```
 
-The woodland bar is the same in both, so a number alone does not say which version it is from. The Bobolinks of week 22 make
-the difference.
+The same kind of step describes everything that happens in an app:
 
-**Which data is behind it?** A trace says so, from the bar back to the rows of the tables.
+| What happened | From | To |
+| --- | --- | --- |
+| Someone changed something | the version before | a new version |
+| Someone went back and tried something else | the same version again | another version, so there is a branch |
+| A module ran | a version, and the results that it used | its results |
+| A change failed | a version | what was tried, and why it failed |
+| A picture or a file was made | a version | the picture |
 
-```text
-woodland 10
-├── week 19  Wood Thrush     2
-├── week 23  Indigo Bunting  3
-└── week 24  Wood Thrush     5
-```
+Each step can say **how** it was done, in the words of the app, **who** did it, and **when**. An assistant is a "who" like any
+other.
 
-So two Wood Thrushes of week 19 disappeared. In the example, click **woodland** below the chart to see this list, and it
-follows when you change the weeks. A colleague needs the saved file and the modules. The file has the tables, all versions, and a record that can be
-[checked](docs/GUIDE.md#checking-a-record).
+A step cannot be changed, because its name is a hash of what it says. So histories that people made apart can be put together, and
+the same step is there only once. Names and notes are kept beside the steps, and can change.
+
+This is a small app that uses nothing else, the [Shapes example](examples/shapes). Ben's versions are orange, and the last
+line is where the picture came from:
+
+<img src="public/pictures/shapes-example.jpg" width="720" alt="A drawing with three shapes. Next to it is a tree of versions with two branches, one of them by Ben, and below it the versions that led to the picture.">
+
+## If your app computes something
+
+Then describe the work as a **pipeline** of modules, such as "read, smooth, count". This adds three things:
+
+- **It runs only what changed.** Going back to an earlier version runs nothing again.
+- **It records each run**: which module, with which parameters, on which data, how long it took, and why it failed.
+- **It traces single elements.** Click a bar, and see the rows of the table behind it.
+
+The runs are steps in the same history. The [Birds example](examples/birds) shows what this is good for: it finds out which
+observation disappeared from a chart.
 
 ## Packages
 
@@ -73,33 +93,12 @@ npm run example   # which sightings are behind each bar?
 npm run dev       # then open the address that it prints
 ```
 
-`npm run example` prints this:
-
-```text
-grassland: 11 birds, from
-   { species: 'Bobolink', week: 18, count: 4 }
-   { species: 'Bobolink', week: 22, count: 7 }
-   { species: 'Bobolink', habitat: 'grassland' }
-
-woodland: 10 birds, from
-   { species: 'Wood Thrush', week: 19, count: 2 }
-   { species: 'Indigo Bunting', week: 23, count: 3 }
-   { species: 'Wood Thrush', week: 24, count: 5 }
-   { species: 'Indigo Bunting', habitat: 'woodland' }
-   { species: 'Wood Thrush', habitat: 'woodland' }
-
-From week 22: [ { label: 'grassland', value: 7 }, { label: 'woodland', value: 8 } ]
-Changing the weeks ran only table.filter/1 and table.sum/1
-```
-
-So 2 of the 10 woodland birds are Wood Thrushes of week 19, and they are gone if the season starts in week 22.
-
 The page of `npm run dev` has all tutorials and examples. In the tutorials, you can change the code and run it:
 
 - **Just enough JavaScript**: what the other tutorials use, for people who know another language
 - **Your first app**: modules, a pipeline, a form and versions, step by step
 - **An app that you have**: adds versions, files and tracing to an app that works, step by step
-- **Provenance with shapes**: a drawing app that remembers everything, without a pipeline
+- **Provenance with shapes**: a drawing app that remembers everything, without a pipeline. It explains the model above
 - **Your own modules**: modules for images, and the editor in which people connect them
 - **Maps with Autark**: a map linked with a chart, and the data behind each number
 
@@ -110,7 +109,7 @@ Also:
 - [User's guide](docs/USERS-GUIDE.md): for people who use an app, without programming
 - [Cookbook](docs/COOKBOOK.md): why didn't my module run, and other questions
 - [examples/temperatures.mjs](examples/temperatures.mjs): the shortest complete pipeline
-- [examples/birds](examples/birds): a small app with the provenance panel
+- [examples/birds](examples/birds): a small app with a pipeline and the panel, and a question that it answers
 - [examples/tables](examples/tables): the editor, with modules for tables
 - [examples/shapes](examples/shapes): a drawing app with versions and no pipeline, whose files can be merged
 - [Changelog](CHANGELOG.md): what is new

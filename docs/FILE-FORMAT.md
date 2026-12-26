@@ -126,6 +126,12 @@ After its modules, each run of a version has one more step, without `to`. In `fr
 module a list of its results. `how` has the names of the modules that `ran`, and of those that `failed`. The other
 results are from earlier runs. So a program can tell which results a version has without knowing about signatures.
 
+### Changes that failed
+
+A change that failed is no version. It is a step from the version that someone changed, as `#pipeline`, to an `attempt`, which
+is the pipeline that was tried. `how` says what was changed, as for a version, and has a list of `failures`. Each has the `module`, its
+`title`, its `signature`, and the `message`. The same failure is only there once for each version.
+
 ### Relations
 
 The relations themselves are not in the file. A program finds out by running the module again, and the hash tells whether

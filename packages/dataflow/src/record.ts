@@ -5,6 +5,8 @@
  * Each module that ran is a step, from the version that it ran for and the results that it used, to a `Datum` for each of
  * its outputs. The data itself is not there. One more step for each run of a version lists all results that the
  * version has. Some of them can come from other versions.
+ *
+ * A change that failed never became a version. It is a step from the version that someone changed to an attempt.
  */
 import { Result, type History, type Step } from '@vistrails/history';
 import type { PipelineDescription } from './description.ts';
@@ -17,10 +19,10 @@ export type Version = Step<PipelineDescription>;
 export type PipelineHistory = History<PipelineDescription>;
 
 /** The name of the version in a step. No port or module has a name like this. */
-const PIPELINE = '#pipeline';
+export const PIPELINE = '#pipeline';
 
 /** `how` of a module that ran. */
-interface HowModuleRan {
+export interface HowModuleRan {
   module: string;
   type: string;
   parameters: object;
@@ -39,6 +41,12 @@ interface HowVersionRan {
   failed?: string[];
 }
 
+/** `how` of a change that failed, next to the names of the modules that were changed. */
+export interface HowAttemptFailed {
+  /** With what people call each module. */
+  failures: (Failure & { title: string })[];
+}
+
 /** What a history already has. */
 interface Known {
   count: number;
@@ -46,18 +54,25 @@ interface Known {
   runs: Map<string, Step[]>;
   /** The versions with their failures, by ID. */
   versions: Map<string, Set<string>>;
+  /** The failures of changes that did not become versions, by the ID of the version that was changed. */
+  attempts: Map<string, Set<string>>;
 }
 
 const known = new WeakMap<History, Known>();
 
 function knownIn(history: History): Known {
-  const found = known.get(history) ?? { count: 0, runs: new Map(), versions: new Map() };
+  const found = known.get(history) ?? { count: 0, runs: new Map(), versions: new Map(), attempts: new Map() };
   known.set(history, found);
   const { steps } = history;
   for (const step of steps.slice(found.count)) {
     const version = step.from[PIPELINE];
     if (!(version instanceof Result)) continue;
     const { id } = version.step;
+    if (isAttempt(step)) {
+      const all = [...(found.attempts.get(id) ?? []), ...step.how.failures.map(failureKeyOf)];
+      found.attempts.set(id, new Set(all));
+      continue;
+    }
     const failures = found.versions.get(id) ?? new Set();
     if (isModuleRun(step)) {
       if (step.how.error === undefined) addTo(found.runs, step.how.signature, step);
@@ -75,9 +90,11 @@ function addTo(runs: Known['runs'], signature: string, run: Step): void {
   else runs.set(signature, [run]);
 }
 
-const isModuleRun = ({ how }: Step): boolean => typeof how?.signature === 'string';
-const isVersionRun = ({ how }: Step): boolean => Array.isArray(how?.ran);
+export const isModuleRun = ({ how }: Step): boolean => typeof how?.signature === 'string';
+export const isVersionRun = ({ how }: Step): boolean => Array.isArray(how?.ran);
+export const isAttempt = ({ how }: Step): boolean => Array.isArray(how?.failures);
 const failureKey = (signature: string, message: string) => `${signature} ${message}`;
+const failureKeyOf = ({ signature, message }: Failure) => failureKey(signature, message);
 
 export interface RunRecordOptions {
   failures?: readonly Failure[];
@@ -134,6 +151,26 @@ export function recordRun(
   if (!ran.length && !failed.length && (old || !results.length)) return;
   const how: HowVersionRan = { ran, ...(failures.length && { failed: failures.map(({ module }) => module) }) };
   history.record({ from: { [PIPELINE]: version, ...Object.fromEntries(results) }, how, when, label: 'Run' });
+}
+
+/** Record a change that failed, so that it did not become a version. The same failure is not recorded again.
+ * @param changes - What was changed, as in `how` of a version. */
+export function recordAttempt(
+  history: PipelineHistory,
+  version: Version,
+  pipeline: Pipeline,
+  { label, changes, failures }: { label: string; changes: object; failures: readonly Failure[] },
+): void {
+  const old = knownIn(history).attempts.get(version.id);
+  if (failures.every((failure) => old?.has(failureKeyOf(failure)))) return;
+  const how = {
+    ...changes,
+    failures: failures.map(({ module, signature, message }) => {
+      const { title = module } = pipeline.expanded.typeOf(module);
+      return { module, title, signature, message };
+    }),
+  };
+  history.record({ from: { [PIPELINE]: version }, to: { attempt: pipeline.toJSON() }, how, label: `${label} failed` });
 }
 
 /** A module that is random, or was adopted, can have other results with the same signature. */

@@ -6,6 +6,7 @@ import {
   Engine,
   History,
   listOf,
+  listRuns,
   openDocument,
   Pipeline,
   recordRun,
@@ -132,4 +133,78 @@ test('a file lists the types of views that were only added', () => {
   session.edit(pipeline.add('map', views[1]));
   assert.equal(session.history.versions.length, 1);
   assert.deepEqual(JSON.parse(saveDocument({ history: session.history })).app.types, ['chart/1', 'map/1']);
+});
+
+test('the list of runs says what ran, what was there, and what failed', async () => {
+  const add = defineModule({
+    name: 'add',
+    title: 'Add',
+    outputs: { days },
+    run: (_, { by }) => ({ outputs: { days: [by] } }),
+    defaults: { by: 1 },
+  });
+  const half = defineModule({
+    name: 'half',
+    title: 'Half',
+    inputs: { days },
+    outputs: { days },
+    defaults: { limit: 9 },
+    run({ days }, { limit }) {
+      if (days[0] > limit) throw Error('Too much');
+      return { outputs: { days } };
+    },
+  });
+  const types = [add, half];
+  const pipeline = new Pipeline(types).add('add', add).add('half', half).connect('add.days', 'half.days');
+  const engine = new Engine(types);
+  const session = new Session(types, History.start(pipeline.toJSON(), { who: 'Ana' }));
+  await engine.run(pipeline);
+  session.recordRun(engine.steps);
+
+  // A change of the second module uses the result of the first.
+  const limited = pipeline.configure('half', { limit: 5 });
+  await engine.run(limited);
+  session.edit(limited);
+  session.propose('Limit 5');
+  session.recordRun(engine.steps);
+  assert.equal(listRuns(session.steps)[0].version.label, 'Limit 5', 'a preview is there too');
+  session.accept();
+
+  const wrong = limited.configure('add', { by: 10 });
+  const { failures } = await engine.run(wrong).catch((error) => error);
+  session.edit(wrong);
+  // The same mistake again is nothing new.
+  for (let i = 0; i < 2; i++) session.recordFailure('Add 10', failures);
+  session.reject();
+  session.history.record({ from: { shown: session.current }, to: { picture: 'x' }, label: 'Picture' });
+
+  const listed = (steps) =>
+    listRuns(steps).map(({ step, version, isAttempt, modules, reused }) => [
+      step.label,
+      version.label,
+      isAttempt,
+      modules.map(({ title, error }) => error ?? title).join(),
+      reused,
+    ]);
+  const expected = [
+    ['Picture', 'Limit 5', false, '', 0],
+    ['Add 10 failed', 'Limit 5', true, 'Too much', 0],
+    ['Run', 'Limit 5', false, 'Half', 1],
+    ['Run', 'Start', false, 'Add,Half', 0],
+  ];
+  assert.deepEqual(listed(session.steps).toSorted(), expected.toSorted());
+  assert.ok(
+    listRuns(session.steps).every(
+      ({ step, modules }) => step.who === 'Ana' && modules.every(({ duration, error }) => error || duration >= 0),
+    ),
+  );
+
+  // It is all in the file, and is neither a version nor a result.
+  const opened = reopen(session.history);
+  assert.deepEqual(listed(opened.history.steps).toSorted(), expected.toSorted());
+  assert.equal(opened.history.versions.length, 2);
+  const attempt = opened.history.steps.find(({ how }) => how?.failures);
+  assert.deepEqual([attempt.how.changed, attempt.who], [['add'], 'Ana']);
+  assert.equal(new Pipeline(types, attempt.to.attempt.value).find('add').parameters.by, 10);
+  assert.equal(opened.steps.length, 3);
 });

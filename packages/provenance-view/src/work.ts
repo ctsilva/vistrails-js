@@ -16,6 +16,8 @@ export interface Work {
   readonly preferred: Version | undefined;
   readonly undoTarget: Version | undefined;
   readonly redoTarget: Version | undefined;
+  /** Everything that was recorded, also what is no version. */
+  readonly steps: readonly Step[];
   /** Who works here now. */
   readonly who: string | undefined;
   /** Changes whenever there is something to draw. */
@@ -54,6 +56,10 @@ class HistoryWork implements Work {
 
   get preferred(): Version | undefined {
     return this.history.preferred;
+  }
+
+  get steps(): readonly Version[] {
+    return this.history.steps;
   }
 
   get who(): string | undefined {

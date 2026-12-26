@@ -5,13 +5,13 @@ nobody else has used them yet.
 
 What is done is in the [changelog](../CHANGELOG.md).
 
-## Next, in order
+## Later, in no fixed order
 
-1. **Running a module once for each item of a list.**
-2. **Exploring parameters** in a grid of results, and comparing the data of two versions. The panel already compares their
-   settings.
-
-Faceta and birdvis-js still have file formats of their own, and could use the common one.
+- **Exploring parameters** in a grid of results, and comparing the data of two versions. The panel already compares their
+  settings.
+- **Merging in the panel.** `history.merge` works, but there is no button for it, and it does not say if two people wrote
+  different notes on one version.
+- **Packages on npm**, once the API is stable.
 
 ## Upgrades
 
@@ -37,12 +37,10 @@ missing:
 - In files from before the record had relations, `verify` can only compare the output values.
 - Every version has its whole pipeline, so files of large pipelines grow quickly. With 50 versions of 500 modules, a file
   has about 3 MB without any results, and saving takes about 0.2 seconds.
-- The panel shows the versions, but not when each module ran or what failed. It also has no button to put two files together.
-  `history.steps` and `history.merge` have both.
+- With `defineEach`, all items run again if one changes.
 - An app that is running does not get the results of a history that it merges. It computes them again, and a random module
   can then give something else than what the other person saw.
 - If two people wrote different notes on one version, merging keeps the one that is here, and does not say so.
-- A change that fails before it becomes a version is not recorded.
 - The packages are not on npm, so an app has to be next to this repository.
 - Changes of views, such as zooming or colors, can only be undone in the editor.
 - Ports are fixed. A view of any number of inputs has to declare them all.

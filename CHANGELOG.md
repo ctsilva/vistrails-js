@@ -39,6 +39,9 @@ The packages have no releases yet, so everything is in one list, with the newest
 
 ### Added
 
+- **A log in the panel**: what ran for each version, how long it took, and what failed. `listRuns` gives it to other programs.
+- **Changes that failed are recorded**, with what was tried and why it failed. Before, they left no trace.
+- **Running a module for each item of a list**: `defineEach` and `itemsOf`.
 - **The version tree looks as in VisTrails**: blue ellipses for your versions, orange ones for those of others, and a golden
   border for the current one.
 - **The panel shows any history**, also without a pipeline: `panel.show(history)`.

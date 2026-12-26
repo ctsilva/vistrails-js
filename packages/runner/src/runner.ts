@@ -8,7 +8,7 @@
  *
  * `adjust` is for changes that follow the pointer. They run too, but only `commit` makes an edit of the last one.
  */
-import { isView, statusOf, type Pipeline, type Session, type Steps } from '@vistrails/dataflow';
+import { isView, RunError, statusOf, type Pipeline, type Session, type Steps } from '@vistrails/dataflow';
 import { Cancelled } from './engine-client.ts';
 
 /** What runs the pipelines, such as an `EngineClient`. */
@@ -142,6 +142,8 @@ export class Runner {
         if (hasRun && this.session === session && session.settled === pipeline) this.propose(session, pipeline);
       } catch (error) {
         if (this.session !== session) return;
+        if (error instanceof RunError && session.settled === pipeline)
+          session.recordFailure(this.nameOf(session, pipeline), error.failures);
         if (this.actions.keepsFailures && !(error instanceof Cancelled)) {
           this.actions.failed(error);
           this.isDecided = false;
@@ -165,9 +167,12 @@ export class Runner {
   }
 
   private propose(session: Session, pipeline: Pipeline): void {
-    const before = session.pipelineOf(session.current);
-    session.propose(this.actions.nameVersion(pipeline, before, session.versions.length));
+    session.propose(this.nameOf(session, pipeline));
     session.recordRun(this.engine.steps);
+  }
+
+  private nameOf(session: Session, pipeline: Pipeline): string {
+    return this.actions.nameVersion(pipeline, session.pipelineOf(session.current), session.versions.length);
   }
 
   private isSlow(pipeline: Pipeline): boolean {

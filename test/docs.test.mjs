@@ -44,10 +44,10 @@ test('what the guide says about saving works', async () => {
   assert.deepEqual(await opened.reopenedEngine.value(result), [19, 24]);
 });
 
-test('the README shows what the example prints', () => {
+test('the README of Birds shows what the example prints', () => {
   const file = new URL('../examples/birds/count.mjs', import.meta.url).pathname;
   const printed = execFileSync(process.execPath, ['--conditions=vistrails-source', file], { encoding: 'utf8' });
-  assert.ok(read('README.md').includes('```text\n' + printed.trim() + '\n```'));
+  assert.ok(read('examples/birds/README.md').includes('```text\n' + printed.trim() + '\n```'));
 });
 
 /** The code of the cells of a tutorial that have an attribute. */
@@ -96,29 +96,38 @@ test('the solution of the tutorial leads the trace to the source', async () => {
   assert.deepEqual(await originOf(types.replace(old, () => solution)), [[28, 126, 153, true]]);
 });
 
-test('the code of the cookbook runs as it is printed, and prints what it says', async () => {
-  const [setup, ...entries] = [...read('docs/COOKBOOK.md').matchAll(/```js\n(.*?)```/gs)].map(([, code]) => code);
+/** Run code from a page as it is printed, in the folder of the repository, and compare what it prints with its comments.
+ * @returns How many lines it prints. */
+async function runPrinted(code) {
   // Node and the text use other quotes and spaces.
   const plain = (text) => text.replace(/[\s'"]/g, '');
+  const options = ['--conditions=vistrails-source', '--input-type=module', '--eval', code];
   const cwd = new URL('..', import.meta.url).pathname;
-  const counts = await Promise.all(
-    entries.map(async (code) => {
-      const options = ['--conditions=vistrails-source', '--input-type=module', '--eval', `${setup}\n${code}`];
-      const { stdout } = await promisify(execFile)(process.execPath, options, { cwd });
-      const promised = [...code.matchAll(/console\.log\(.*\/\/ (.*)$/gm)].map(([, text]) => text);
-      assert.equal(plain(stdout), plain(promised.join('')), code);
-      return promised.length;
-    }),
-  );
+  const { stdout } = await promisify(execFile)(process.execPath, options, { cwd });
+  const promised = [...code.matchAll(/console\.log\(.*\/\/ (.*)$/gm)].map(([, text]) => text);
+  assert.equal(plain(stdout), plain(promised.join('')), code);
+  return promised.length;
+}
+
+const codeIn = (file) => [...read(file).matchAll(/```js\n(.*?)```/gs)].map(([, code]) => code);
+
+test('the model in the README works as it is printed', async () => {
+  assert.equal(await runPrinted(codeIn('README.md')[0]), 2);
+});
+
+test('the code of the cookbook runs as it is printed, and prints what it says', async () => {
+  const [setup, ...entries] = codeIn('docs/COOKBOOK.md');
+  const counts = await Promise.all(entries.map((code) => runPrinted(`${setup}\n${code}`)));
   assert.equal(
     counts.reduce((sum, count) => sum + count),
-    15,
+    18,
   );
 });
 
 test('everything that the documentation links to is there', () => {
   const files = [
     'README.md',
+    'examples/birds/README.md',
     'CHANGELOG.md',
     ...['GUIDE', 'USERS-GUIDE', 'COOKBOOK', 'FILE-FORMAT', 'ROADMAP'].map((name) => `docs/${name}.md`),
   ];
@@ -146,8 +155,8 @@ test('everything that the documentation links to is there', () => {
   assert.ok(count > 10);
 });
 
-test('the numbers about birds in the README are right', async () => {
-  const readme = read('README.md');
+test('the numbers in the README of Birds are right', async () => {
+  const readme = read('examples/birds/README.md');
   const engine = new Engine(birds.birdModules);
   const runFrom = async (min) => {
     const pipeline = birds.birdsPerHabitat.configure('season', { column: 'week', max: 30, min });

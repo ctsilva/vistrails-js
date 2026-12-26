@@ -223,6 +223,32 @@ the modules inside are there, and an old version still computes what it did if y
 `pipeline.compose(group, { name, title })` makes a composite from a group, and `pipeline.expand(name)` makes a group from
 a composite. Neither changes a result, so there is no new version.
 
+## Once for each item
+
+To do the same with several things, such as ten scans or the tables of ten years, make a list of them flow through the
+pipeline. `itemsOf(type)` describes a list, and `defineEach(type)` makes a module type that runs another one for each item:
+
+```js
+import { defineEach, itemsOf } from '@vistrails/dataflow';
+
+const smoothEach = defineEach(smooth); // takes itemsOf(mesh), and gives itemsOf(mesh)
+```
+
+Several of them after each other do several things with each item. A module that takes `itemsOf(mesh)` itself puts the results
+together, and a view can draw the whole list.
+
+If the module has several inputs, `over` says which ones take a list: `defineEach(align, { over: ['scan', 'pose'] })`. These lists
+need the same length, and go together. The other inputs and the parameters are the same for all items.
+
+The type is called `smooth.each` and has the version of `smooth`, unless you give it others. If an item fails, the message says
+which one.
+
+A list of meshes has two kinds of elements: the items, in the set `mesh[]`, and the elements inside, such as all `vertices`, one mesh
+after the other. `trace` and `follow` work with both, so a point leads back to the scan that it is from, and to the point there.
+
+In the record, this is one run. If one item changes, all of them run again. A [composite](#modules-made-of-modules) cannot run
+for each item, but the modules inside it can.
+
 ## Starting an app
 
 Most apps have one pipeline, some views and the panel. `startApp` from `@vistrails/app` connects them, along with the
@@ -379,6 +405,12 @@ history.usesOf(read); // every result that depends on it
 
 Such a search is plain JavaScript: `how` of a run has its `module`, `type`, `parameters`, `start`, and an `error` if it failed.
 
+`listRuns(history.steps)` puts this in order, as the **Log** of the panel shows it: what ran for each version, how long each
+module took, how many results were reused, and what failed.
+
+A change that fails does not become a version, but it is recorded too, with the pipeline that was tried. `startApp` and the
+`Runner` do this. If you run pipelines yourself, call `session.recordFailure(label, error.failures)` for a `RunError`.
+
 ### Working apart
 
 `history.fork({ who: 'Assistant' })` is another history that starts with everything. What happens in it changes nothing
@@ -486,7 +518,7 @@ changed since the one before, and the buttons change the session directly. Set `
 more then, such as loading data.
 
 It has the version tree, the gallery, search, details, a comparison of two versions, undo and redo, previews, and the pipeline with
-the state of each module. An app without a pipeline can show its `History` in the same way. Then there is no dataflow and no
+the state of each module. The **Log** lists what ran and what failed. An app without a pipeline can show its `History` in the same way. Then there is no dataflow and no
 preview, and the comparison lists what differs in the states. Give it `differences` if the app can say this better, and
 `describe` for a few words about a version. For the gallery, annotate versions with a `picture`.
 

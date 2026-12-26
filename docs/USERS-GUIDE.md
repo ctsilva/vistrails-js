@@ -110,6 +110,7 @@ them, and **Done** ends the comparison.
 | **Tree** | All versions, and which was made from which. Click the current one to change its name. |
 | **Gallery** | Their pictures, with the newest first |
 | **Dataflow** | How the result was computed, see below |
+| **Log** | What ran for each version, how long it took, and what failed, with the newest first. Click a name to go to that version. |
 | **−**, **+**, **Fit** | Make the tree or the dataflow smaller or larger, or show all of it. A pinch, or the wheel with Ctrl or Cmd, does the same around the pointer. |
 | **Accept**, **Reject** | Keep a preview as a version, or forget it |
 | **☆ Prefer** | Marks the best version with a star. Only one can have it. |
@@ -221,7 +222,7 @@ The editor and the panel both have **Undo**, and they do different things:
 | My last result is not there. | It was probably a preview that you did not accept. Set the same values again. |
 | A version is not in the tree. | It can be hidden, or stand behind a **+** on a line. Tick **Hidden**, or search for it. |
 | My change made no version. | It only changed how the result looks, not the result. |
-| A field went back to its old value. | The computation failed with the new one. Try another value. |
+| A field went back to its old value. | The computation failed with the new one. **Log** says why. Try another value. |
 | The new version is in the wrong place. | It goes below the version that you were looking at. Go to the right one, set the same values again, and hide the other. |
 | It says "Needs to run". | Click **Run**, see [Computations that take long](#computations-that-take-long). |
 | Modules are red. | See [If a module is missing](#if-a-module-is-missing). |

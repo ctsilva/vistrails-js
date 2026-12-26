@@ -13,6 +13,7 @@ import { DataflowView, type DataflowActions } from './dataflow-view.ts';
 import { listDifferences, type Difference } from './differences.ts';
 import { create } from './elements.ts';
 import { drawGallery } from './gallery.ts';
+import { drawRuns, hasRuns } from './runs.ts';
 import { findVersions } from './search.ts';
 import { listStateDifferences } from './state-differences.ts';
 import { VersionDetails } from './version-details.ts';
@@ -50,9 +51,11 @@ export interface PanelActions {
   verify?: () => void;
 }
 
-type View = 'tree' | 'gallery' | 'dataflow';
+type View = 'tree' | 'gallery' | 'dataflow' | 'runs';
 
 const textButton = (text: string, onclick?: () => void) => create('button', { type: 'button', onclick }, text);
+
+const hasHidden = ({ versions }: Work) => versions.some(({ annotations }) => annotations.hidden);
 
 export class ProvenancePanel {
   readonly element: HTMLElement;
@@ -79,6 +82,7 @@ export class ProvenancePanel {
     tree: textButton('Tree', () => this.setView('tree')),
     gallery: textButton('Gallery', () => this.setView('gallery')),
     dataflow: textButton('Dataflow', () => this.setView('dataflow')),
+    runs: textButton('Log', () => this.setView('runs')),
   };
   private readonly query = create('input', {
     type: 'search',
@@ -268,29 +272,44 @@ export class ProvenancePanel {
     for (const button of [this.before, this.reject, this.accept, this.runDraft]) button.disabled = this.isLocked;
     if (!isPreview) this.before.ariaPressed = 'false';
     if (!this.isOpen) return;
-    this.zoom.enter(this.view === 'gallery' ? undefined : this.view);
+    this.zoom.enter(this.view === 'tree' || this.view === 'dataflow' ? this.view : undefined);
     this.drawBody(work);
     this.zoom.keepHeight();
   }
 
   private drawBody(work: Work): void {
+    this.tabs.runs.hidden = !hasRuns(work);
+    if (this.view === 'runs' && this.tabs.runs.hidden) this.view = 'tree';
     const showsDataflow = this.view === 'dataflow';
+    const showsRuns = this.view === 'runs';
     for (const [view, tab] of Object.entries(this.tabs)) tab.setAttribute('aria-pressed', String(view === this.view));
-    this.query.hidden = showsDataflow;
-    this.details.element.hidden = showsDataflow || this.isComparing;
-    this.comparison.element.hidden = showsDataflow || !this.isComparing;
+    this.query.hidden = showsDataflow || showsRuns;
+    this.details.element.hidden = showsDataflow || (this.isComparing && !showsRuns);
+    this.comparison.element.hidden = showsDataflow || showsRuns || !this.isComparing;
     this.verify.hidden = !showsDataflow || !this.actions.verify;
     this.verify.disabled = this.isLocked || work.isDraft;
     if (this.dataflow) this.dataflow.details.hidden = !showsDataflow;
+    if (showsRuns) return this.drawRuns(work);
     if (!showsDataflow) return this.drawVersions(work);
     this.hiddenLabel.hidden = true;
     this.canvas.classList.remove('pv-locked');
     this.dataflow!.draw(work.settled!, this.isLocked);
   }
 
+  private drawRuns(work: Work): void {
+    this.hiddenLabel.hidden = !hasHidden(work);
+    const isLocked = this.isLocked || work.isPreview;
+    this.canvas.classList.toggle('pv-locked', isLocked);
+    drawRuns(this.canvas, work, {
+      select: (version) => isLocked || this.select(version),
+      isShown: (version) => this.showHidden.checked || !isHidden(version),
+    });
+    this.details.draw(work, this.describe(work.current).action);
+  }
+
   private drawVersions(work: Work): void {
     const { versions } = work;
-    this.hiddenLabel.hidden = !versions.some(({ annotations }) => annotations.hidden);
+    this.hiddenLabel.hidden = !hasHidden(work);
     const showsHidden = this.showHidden.checked;
     const found = this.query.value.trim()
       ? findVersions(versions, this.query.value, (version) => Object.values(this.describe(version)).join(' '))

@@ -7,7 +7,7 @@ for a chart. To try an answer, put this into a file `try.mjs` in the folder of t
 below it:
 
 ```js
-import { Engine, History, Pipeline, Session, statusOf, trace } from '@vistrails/dataflow';
+import { defineEach, defineModule, Engine, History, itemsOf, Pipeline, Session, statusOf, trace } from '@vistrails/dataflow';
 import { Cancelled } from '@vistrails/runner';
 import {
   birdModules,
@@ -17,6 +17,7 @@ import {
   join,
   readTable,
   sum,
+  table,
 } from './examples/birds/birds.mjs';
 
 const engine = new Engine(birdModules);
@@ -36,6 +37,7 @@ A test does the same with every answer. In an app made with `startApp`, use `app
 - [Why didn't a color make a version?](#why-didnt-a-color-make-a-version)
 - [Why did my trace stop early?](#why-did-my-trace-stop-early)
 - [What came from this data?](#what-came-from-this-data)
+- [How do I run a module for each of several files?](#how-do-i-run-a-module-for-each-of-several-files)
 - [Which method changes the pipeline?](#which-method-changes-the-pipeline)
 - [A group or a composite?](#a-group-or-a-composite)
 - [When does a module type need a new version?](#when-does-a-module-type-need-a-new-version)
@@ -149,6 +151,39 @@ const modules = (steps) => steps.flatMap(({ how }) => how?.module ?? []);
 console.log(modules(history.usesOf(runOf('species')))); // ['join','season','count']
 console.log(modules(history.trace(runOf('join')))); // ['sightings','species','join']
 ```
+
+## How do I run a module for each of several files?
+
+Let one module give a list, and make the next ones with `defineEach`. Here are the sightings of two years:
+
+```js
+const readYears = defineModule({
+  name: 'read-years',
+  outputs: { tables: itemsOf(table) },
+  defaults: { years: [] },
+  run: (_, { years }) => ({ outputs: { tables: years } }),
+});
+const filterEach = defineEach(filter);
+const years = [
+  [{ week: 18 }, { week: 25 }],
+  [{ week: 23 }, { week: 40 }],
+];
+const pipeline = new Pipeline([readYears, filterEach])
+  .add('read', readYears, { years })
+  .add('season', filterEach, { column: 'week', min: 20, max: 30 })
+  .connect('read.tables', 'season.table');
+const eachYear = new Engine(pipeline.types);
+await eachYear.run(pipeline);
+
+const seasons = pipeline.output('season.table');
+console.log(await eachYear.value(seasons)); // [[{ week: 25 }], [{ week: 23 }]]
+const [origin] = await trace(eachYear, seasons, 'rows', [1]);
+console.log(origin.elements); // [2]
+const [year] = await trace(eachYear, seasons, 'table[]', [1]);
+console.log(year.elements); // [1]
+```
+
+Rows are counted through all tables, so row 2 is the first one of the second year. See [Once for each item](GUIDE.md#once-for-each-item).
 
 ## Which method changes the pipeline?
 
