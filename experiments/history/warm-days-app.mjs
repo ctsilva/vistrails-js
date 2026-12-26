@@ -31,7 +31,10 @@ async function show() {
   const data = { days: read.to.days.value, smooth: smooth.to.days.value, months: warm.to.months.value };
   const svg = drawChart(data, flow.pipelineOf().parametersOf('chart'));
   document.querySelector('img').src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
-  const ran = history.steps.slice(before).map(({ label }) => label);
+  const ran = history.steps
+    .slice(before)
+    .filter(({ how }) => how?.module)
+    .map(({ label }) => label);
   document.querySelector('output').textContent = `Ran: ${ran.join(', ') || 'nothing'}`;
   localStorage.setItem('warm-days', history.save());
 }

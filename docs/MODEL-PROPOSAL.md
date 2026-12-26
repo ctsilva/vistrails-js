@@ -307,8 +307,9 @@ a `record`, from the version and the results that it used, to its own results. `
 - **`how` is free for a dataflow**, because pipelines can be compared. The app does not have to say what changed.
 - **Names for runs**, in `how`: `module`, `type`, `parameters`, `start`, and `error` if it failed. `when` is the end. A run that failed
   has no results.
-- **A run belongs to the version that it first ran for.** A later version with the same result records nothing. vistrails-js finds the
-  result by its signature, but a program that knows only the model cannot tell which results a version has.
+- **A run belongs to the version that it first ran for.** A later version can use the same result. So there is one more step for each
+  version that runs, with all its results in `from`, and in `how` the names of the modules that `ran`. The others were reused. This is
+  like the execution log of VisTrails. A program that knows only the model can use it, and does not need signatures.
 - **All results are in the file.** Our own file keeps only summaries, and makes the data again. The model allows a result
   without its data, but the API does not yet.
 - **Results have to be JSON data or typed arrays.** A `DataType` can take a value apart, but not put it together again.

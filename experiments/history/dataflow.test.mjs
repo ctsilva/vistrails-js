@@ -49,7 +49,13 @@ test('each module that runs is a step, and versions share them', async () => {
   await flow.run();
   assert.equal(ran.length, 4);
   // What depends on the data that was read
-  assert.deepEqual(labels(history.usesOf(flow.runOf('read'))), ['Smooth', 'Count warm days', 'Count warm days']);
+  assert.deepEqual(labels(history.usesOf(flow.runOf('read'))), [
+    'Smooth',
+    'Count warm days',
+    'Run',
+    'Count warm days',
+    'Run',
+  ]);
 });
 
 test('a saved history has the results, so nothing runs again', async () => {
@@ -64,7 +70,7 @@ test('a saved history has the results, so nothing runs again', async () => {
   await opened.run();
   const run = opened.runOf('warm');
   assert.deepEqual(run.to.months.value, flow.runOf('warm').to.months.value);
-  assert.deepEqual(labels(opened.history.usesOf(run)), ['Chart']);
+  assert.deepEqual(labels(opened.history.usesOf(run)), ['Run', 'Chart']);
   // The engine has the same record as before, with the relations between days and months
   assert.deepEqual(new Map(opened.engine.steps), new Map(flow.engine.steps));
   const [relation] = await opened.engine.relations(opened.pipelineOf().signatures.get('warm'));
@@ -82,4 +88,34 @@ test('what failed is recorded, and what does not depend on it still runs', async
   assert.ok(new Date(how.start) <= when);
   const opened = History.open(history.save());
   assert.equal(opened.steps.filter(({ how }) => how?.error).length, 1);
+});
+
+test('a program that knows only the model can tell which results a version has', async () => {
+  const { flow, history, ran } = start();
+  await flow.run();
+  const limit = set(flow, 'warm', { limit: 15 });
+  await flow.run();
+  const color = set(flow, 'chart', { color: '#000000' });
+  await flow.run();
+  // Going back, or opening the file, is no other run
+  history.go(limit);
+  await flow.run();
+  const opened = await Dataflow.open(History.open(history.save()), types);
+  await opened.run();
+  assert.equal(opened.history.steps.length, history.steps.length);
+
+  const runs = History.open(history.save()).steps.filter(({ how }) => how?.ran);
+  assert.deepEqual(
+    runs.map(({ how }) => how.ran),
+    [['read', 'smooth', 'warm'], ['warm'], []],
+  );
+  assert.deepEqual(
+    runs.map(({ from }) => from['#pipeline'].step.id),
+    [limit.parent, limit, color].map(({ id }) => id),
+  );
+  const [first, second, third] = runs.map(({ from }) => from);
+  assert.equal(second.smooth[0], first.smooth[0]);
+  assert.notEqual(second.warm[0], first.warm[0]);
+  assert.equal(third.warm[0], second.warm[0]);
+  assert.equal(ran.length, 4);
 });

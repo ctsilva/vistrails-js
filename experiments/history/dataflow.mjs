@@ -4,6 +4,9 @@
  *
  * `how` has the module, its type, its parameters and when it started. `when` is when it was done. If it
  * failed, there is an `error` in place of results.
+ *
+ * One more step for each run of a version lists the results that the version has, by module. `ran` in its
+ * `how` says which of them were new. The others were there from other versions.
  */
 import { describe, Engine, isView, Pipeline } from '../../packages/dataflow/src/index.ts';
 import { identifyRelations } from '../../packages/dataflow/src/relation-id.ts';
@@ -17,6 +20,8 @@ export class Dataflow {
   #runs = new Map();
   #pipelines = new WeakMap();
   #running = Promise.resolve();
+  /** The last run of each version. */
+  #latest = new Map();
 
   constructor(history, available) {
     this.history = history;
@@ -27,7 +32,10 @@ export class Dataflow {
   /** Use a saved history. Nothing that it has runs again. */
   static async open(history, available) {
     const dataflow = new Dataflow(history, available);
-    for (const step of history.steps) if (step.from[PIPELINE]) await dataflow.#adopt(step);
+    for (const step of history.steps) {
+      if (step.how?.ran) dataflow.#latest.set(step.from[PIPELINE].step, step);
+      else if (step.from[PIPELINE]) await dataflow.#adopt(step);
+    }
     return dataflow;
   }
 
@@ -54,6 +62,8 @@ export class Dataflow {
   async #runVersion(version) {
     const pipeline = this.pipelineOf(version).expanded;
     const failures = [];
+    const ran = [];
+    const start = new Date().toISOString();
     for (const { name, type } of pipeline.modules) {
       const signature = pipeline.signatures.get(name);
       if (!signature || pipeline.unavailable.has(name) || isView(pipeline.typeOf(name))) continue;
@@ -71,8 +81,24 @@ export class Dataflow {
       const { parameters } = this.engine.steps.get(signature);
       const to = relations.length ? { ...outputs, [RELATIONS]: relations } : outputs;
       this.#runs.set(signature, this.history.record({ from, to, how: { ...how, parameters }, label }));
+      ran.push(name);
     }
+    this.#recordRun(version, { ran, start, failed: failures.map(({ how }) => how.module) });
     return failures;
+  }
+
+  /** Say which results a version has, unless its last run already says the same. */
+  #recordRun(version, { ran, start, failed }) {
+    const pipeline = this.pipelineOf(version).expanded;
+    const results = pipeline.modules.flatMap(({ name }) => {
+      const run = this.#runs.get(pipeline.signatures.get(name));
+      const outputs = Object.values(run?.to ?? {}).filter((result) => result.name !== RELATIONS);
+      return outputs.length ? [[name, outputs]] : [];
+    });
+    if (this.#latest.has(version) && !ran.length && !failed.length) return;
+    const how = { ran, start, ...(failed.length && { failed }) };
+    const from = { [PIPELINE]: version, ...Object.fromEntries(results) };
+    this.#latest.set(version, this.history.record({ from, how, label: 'Run' }));
   }
 
   /** The step that made the results of a module in the open version. It can be older than the version. */
