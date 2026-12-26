@@ -5,6 +5,8 @@ Provenance for web apps, after [VisTrails](https://www.vistrails.org/).
 An app built on it remembers how everything in it was made. People can go back to any version, continue from there in another
 direction, and ask where a result came from. The app gets this without writing it.
 
+**[Try the tutorials and examples](https://ctsilva.github.io/vistrails-js/)** in your browser.
+
 ## What provenance is
 
 For a painting, provenance is the record of where it came from and whose hands it passed through. A result on a computer has such
@@ -127,7 +129,7 @@ npm run example   # which sightings are behind each bar?
 npm run dev       # then open the address that it prints
 ```
 
-The page of `npm run dev` has all tutorials and examples. In the tutorials, you can change the code and run it:
+The page of `npm run dev` has all tutorials and examples. It is also [online](https://ctsilva.github.io/vistrails-js/). In the tutorials, you can change the code and run it:
 
 - **Just enough JavaScript**: what the other tutorials use, for people who know another language
 - **Your first app**: modules, a pipeline, a form and versions, step by step
